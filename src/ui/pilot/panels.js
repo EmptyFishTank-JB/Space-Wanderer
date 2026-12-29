@@ -232,7 +232,7 @@ export function panelsOps(pl) {
     else if (pl.panel.kind === 'galaxy') {
       pl.panel.gal = pl.galaxyData();
       pl.panel.gal.realistic = pl.galMapView() === 'realistic';
-      pl.panel.gal.names = pl.namesOn(); pl.panel.gal.bubbles = pl.bubblesOn(); pl.panel.gal.territory = profile.galTerritory; applyTolerances(profile);
+      pl.panel.gal.names = pl.namesOn(); pl.panel.gal.bubbles = pl.bubblesOn(); applyTolerances(profile);
       if (pl.panel.gal.bubbles) for (const s of pl.panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = pl.popOf(s);
       pl.panel.gal.sysSize = sysSizeOf(profile.galSysSize); pl.panel.gal.popScale = popScaleOf(profile.galPopScale);
       for (const s of pl.panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = pl.popOf(s); // (the population scales a system's size)

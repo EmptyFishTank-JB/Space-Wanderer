@@ -605,7 +605,7 @@ export function bubbleSet(gal, mw, stars = bubbleStars(gal, mw), hereIn = null) 
   return set;
 }
 /**
- * A hash of a sphere set (drawBubbles' and drawHaze's: what their pictures are kept by), kept on a stable set (bubbleSet) once worked out.
+ * A hash of a sphere set (territory.js drawHaze's: what its picture is kept by), kept on a stable set (bubbleSet) once worked out.
  */
 export function setHash(bubbles) {
   if (bubbles.stable && bubbles.hs !== undefined) return bubbles.hs;
@@ -615,7 +615,7 @@ export function setHash(bubbles) {
   return hs;
 }
 /**
- * The bubbles as spheres in space, for the 3D bubbles (render/bubbles3d.js): each settled system (items: { pos, faction,
+ * The bubbles as spheres in space, for the territory haze (territory.js drawHaze, render/haze.js): each settled system (items: { pos, faction,
  * pop }) a sphere at its star's place (ly) with its radius from its population (bubbleRadius), one faction's to a list.
  * Returns { spheres: [{ pos, r, fi }], facs: [faction ids, fi indexing them] }.
  */

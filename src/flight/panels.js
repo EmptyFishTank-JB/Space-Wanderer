@@ -5,12 +5,7 @@
 // record, and launching). The system map has its own module (sysmap.js).
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
-import { renderBubbles, renderScene, buildScene, nextStep, BUBBLE_MS, BUBBLE_HARD_MS, BUBBLE_MAX, bubbleSmooth } from '../render/bubbles3d.js';
-import { FillCache, bubbleClose } from '../render/bubblefill.js';
-import { renderBubblesGpu, gpuStepState, bubbleBinning, bubblesPending } from '../render/gpu/bubbles-gl.js';
-import { territoryOf, drawHaze } from './territory.js';
-import { mapGlGeneration } from '../render/gpu/mapgl.js';
-import { smoothingNow } from './tolerances.js';
+import { drawHaze } from './territory.js';
 import { craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { drawCraftBars } from './craftbars.js';
 import { fieldLabel } from './race.js';
@@ -25,26 +20,8 @@ function textStar(ctx, s, x, y, c, a = 1) {
   text(ctx, t, x, y, c, a);
   for (const [dx, dy] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) px(ctx, c, ax + dx, y + dy, a);
 }
-// the faction bubbles as real 3D volumes (render/bubbles3d.js): each settled system a sphere in space, a faction's
-// merging into one shell, two factions' meeting at a wall only where the spheres really intersect, every pixel a ray
-// through the glass shells (a farther bubble shows through a nearer), the clouds sampled by place in space so they stick
-// to the bubbles as the camera turns. Worked out per pixel inside the bubbles only, quantized; the picture is reused
-// while the camera, the bubbles and the clouds' drift (stepped BUBBLE_FPS times a second) stand still, and where a
-// crowded map costs more than BUBBLE_MS the rays are cast per 2x2 or 3x3 block instead (and at most BUBBLE_MAX bubbles).
-/** Camera-still frames before the processor's AUTO draws the exact smooth unions, and what such a picture may cost (ms) when it is worked out at the finest step that fits. */
-const REFINE_FRAMES = 6, REFINE_MS = 60, STILL_GPU_MS = 120, SETTLE_MS = 10, STILL_MAX = 1500; // (the nearest this many bubbles when the finest picture is worked out over frames: the moving budget's 500 cap is for a frame that must be quick)
-/** A still map's finest picture, worked out a few rows at a time (SETTLE_MS a frame) where it costs more than REFINE_MS in one go: { sig, sc (the scene), t, y (the next row), rows (rows a frame), ms (spent so far) }. The picture on show is the coarse one until the last row is in. */
-let settleJob = null, settleTs = null;
-let stillFrames = 0, lastCamKey = '', shadeMs = 0, shadeAt = 1;
-/** The finest ray step (1 or 2, else 3) whose estimated cost fits `budget` (ms): what a picture took at step `at` (ms), scaled by the steps' area (x `dearer`, 3, for the exact march over the shade the processor measured). */
-const finestStep = (ms, at, budget, dearer = 1) => { for (let st = 1; st < 3; st++) if (!ms || ms * dearer * (at / st) ** 2 <= budget) return st; return 3; };
-const refineStep = () => finestStep(shadeMs, shadeAt, REFINE_MS, 3); // (the processor's exact picture of a still map)
-let bubImg = null, bubCtx = null, bubData = null, bubSig = '', bubStep = 1, bubGl = null;
-/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls, gpu (drawn on the card) }; force: a ray step to hold (1, 2 or 3), or 0; smoothUsed (out: the mode the last picture was drawn in); smoothMode: 'march' to have the smooth unions marched exactly (on either path), or null / 'shade' for the default, the blended normals on the hard spheres (bubbles3d.js shadeCos2; the card's shader does the same); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; cap: the most bubbles to draw whatever the path (the harness's), 0 for each path's own; noWalls: no walls on the card (the probe page's, dev/map-gpu-probe.html). The ray step is each path's own, moved by what its pictures cost (the processor's by its own time, bubStep; the card's by the card's, a timer query's or an occasional 1-pixel sync's: render/gpu/bubbles-gl.js gpuStepState), both by the same rule (bubbles3d.js nextStep), and drawn the same way: 1/step the resolution, scaled up whole in blocks. */
+/** What the last territory picture cost (for whoever is measuring; territory.js drawHaze fills it): { ms, step, n (spheres drawn), walls, gpu (drawn on the card), fillRegions, fillMs, fillBusy }; forceGpu: the harness's path (true, false or null); fillSync: the filled pockets worked out at once (the still shots and the tests). (Some fields are the removed bubble view's, kept so the harnesses that read them still run.) */
 export const bubbleStats = { ms: 0, step: 1, settle: 1, n: 0, walls: 0, force: 0, gpu: false, forceGpu: null, cap: 0, fillRegions: 0, fillMs: 0, fillBusy: false, fillSync: false, smoothMode: null, smoothUsed: '', noWalls: false };
-/** The filled territory of the bubbles (render/bubblefill.js): worked out FILL_MS a frame for as long as it takes (fillSync: all at once, for the still shots and the tests), cached by the sphere set and the closing size. */
-const fillCache = new FillCache(4, 8); // (8 requests of the same sphere set before work starts: was 12)
-export const FILL_MS = 5; // (a frame's share of the fill's work, ms: was 3, which took 4 to 6 s on a slow processor after the map stopped)
 /**
  * Whether the map may use the card (setMapGpu; ?mapgpu=0 in the address turns it off). It was opt-in (?mapgpu=1) while the map's card
  * path still drew half the map on the processor and laid a 2D layer over the card's frame (2026-12-21: docs/galmap-perf/). Since stage 3
@@ -57,14 +34,10 @@ export let MAP_GPU = typeof location !== 'undefined' && !/[?&]mapgpu=0\b/.test(l
 export function setMapGpu(on) { MAP_GPU = !!on; }
 const SOFTWARE_MAP = { path: 'software', reason: 'map-gpu-off', softwareGpu: false, gpu: '' };
 const liveRenderer = () => (MAP_GPU ? gfxLive.renderer : SOFTWARE_MAP);
-/** The last picture's inputs { bubbles, cam, W, H, t, view } (for the harness: the parity page draws the same scene both ways from it). */
-export const bubbleLast = {};
-const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
-const BUBBLE_FPS = 6; // the clouds' drift is stepped this often (and the picture is reused while nothing else changed: an idle map costs one drawImage)
 /**
- * What draws the bubbles: 'gpu' (WebGL2 on the map's own canvas, render/gpu/bubbles-gl.js: every pixel, no cap to speak of)
- * when the RENDERER row says GPU and the card can run (renderer: graphics.js live.renderer, the app's gpuDecide), else 'cpu'
- * (the rays on the processor as ever). opts.gpu (true or false) overrides it, for the tests and the parity page.
+ * What draws the territory haze (territory.js drawHaze; the name is the removed bubble view's): 'gpu' (WebGL2 on the map's own canvas,
+ * render/gpu/haze-gl.js) when the RENDERER row says GPU and the card can run (renderer: graphics.js live.renderer, the app's gpuDecide),
+ * else 'cpu' (render/haze.js on the processor). opts.gpu (true or false) overrides it, for the tests and the parity page.
  */
 export function bubblePath(renderer, opts = {}) {
   if (opts.gpu === true || opts.gpu === false) return opts.gpu ? 'gpu' : 'cpu';
@@ -84,89 +57,6 @@ export const geoPath = (renderer, opts = {}) => bubblePath(renderer, { gpu: opts
 export const STAR_BUDGET_GPU = 12000;
 /** What the last frame's geometry cost, for whoever is measuring: gpu (drawn on the card), full (stage 3: the whole map was the card's frame), ms (the card's passes: recording is in drawGalaxy's own time), passes, instances, replayed (passes the processor drew from the recording), composites (drawImages of the card's canvas into the map's context: one a frame), uploads (instance buffer uploads), draws (draw calls), skipped (frames the card's canvas held unchanged), pictures (processor pictures sent up: a fallback's only); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; finish: wait for the card after each pass (timing). */
 export const geoStats = { gpu: false, full: false, ms: 0, passes: 0, instances: 0, replayed: 0, composites: 0, uploads: 0, draws: 0, skipped: 0, pictures: 0, stars: 0, forceGpu: null, finish: false };
-/**
- * bubbles: galview.js bubbleSpheres' result { spheres: [{ pos, r, fi }], facs }; cam: { C, f, r, u, cx, cy, foc } (the
- * map's camera: eye, forward, right, up, the screen's middle, the focal length); view: { x0, y0, x1, y1 } the window.
- * opts.step forces the ray step (1, 2 or 3) for a still shot (the processor's); opts.max the most bubbles (the processor's
- * BUBBLE_MAX, the card's GPU_MAX); opts.gpu true or false forces the card or the processor (see bubblePath). The card's
- * picture is the same rules over every pixel, at full resolution every time; it falls back to the processor's where
- * there's no card, it was lost or it failed.
- */
-export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 0, x1: W, y1: H }, opts = {}) {
-  if ((opts.gpu === undefined && bubbleStats.forceGpu != null) || (!opts.max && bubbleStats.cap)) opts = { ...opts, gpu: opts.gpu === undefined && bubbleStats.forceGpu != null ? bubbleStats.forceGpu : opts.gpu, max: opts.max || bubbleStats.cap || undefined };
-  if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); bubData = bubCtx && bubCtx.createImageData(W, H); bubSig = ''; bubGl = null; }
-  if (!bubbles.spheres.length) return;
-  const path = bubblePath(liveRenderer(), opts), ts = Math.floor(t * BUBBLE_FPS);
-  let fill = null; // (the filled territory, if there is anything to draw it on: no canvas, no work)
-  if (path === 'gpu' || bubCtx) {
-    fillCache.budget = bubbleStats.fillSync ? 1e12 : FILL_MS;
-    fill = fillCache.request(bubbles.spheres, bubbleClose());
-  }
-  const fillOn = fill && fill.regions.length ? fill : null;
-  bubbleStats.fillBusy = fillCache.active; bubbleStats.fillRegions = fill ? fill.regions.length : 0; bubbleStats.fillMs = fill ? fill.stats.ms : 0;
-  Object.assign(bubbleLast, { bubbles, cam, W, H, t, view, fill: fillOn });
-  // the smooth unions' mode (src/flight/tolerances.js, the BUBBLE SMOOTHING row): forced by the harness (bubbleStats.smoothMode), else the setting's. AUTO marches
-  // on the card (its ray step absorbs it), and on the processor once the camera has stood still REFINE_FRAMES frames (shade while it moves, then one exact picture)
-  let camKey = '';
-  for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) camKey += `,${Math.round(v * 1e4)}`;
-  stillFrames = camKey === lastCamKey ? stillFrames + 1 : 0; lastCamKey = camKey;
-  const setting = smoothingNow(), forcedMode = bubbleStats.smoothMode;
-  // a still map on the card: the finest ray step its measured cost allows (STILL_GPU_MS: the picture is reused between the clouds' drifts, BUBBLE_FPS a second), not the moving budget's
-  const g0 = path === 'gpu' && !opts.step && !bubbleStats.force && stillFrames >= REFINE_FRAMES ? gpuStepState() : null, stillStep = g0 && g0.ms > 0 ? finestStep(g0.ms, g0.step, STILL_GPU_MS) : 0;
-  const smoothMode = forcedMode || (setting === 'fast' ? 'shade' : setting === 'exact' || path === 'gpu' || stillFrames >= REFINE_FRAMES ? 'march' : 'shade');
-  // a still map on the processor is drawn at step 1 whatever that costs, a few rows a frame (settleJob), with the clouds' drift held until it is in
-  const settling = path === 'cpu' && !!bubCtx && !opts.step && !bubbleStats.force && !forcedMode && stillFrames >= REFINE_FRAMES && refineStep() > 1;
-  if (!settling) { settleJob = null; settleTs = null; } else if (settleTs === null) settleTs = ts;
-  const tsUse = settling ? settleTs : ts;
-  let sig = `${path === 'gpu' ? `g${mapGlGeneration()}${bubbleBinning()}` : 'c'}${settling ? 's' : ''},${W},${H},${tsUse},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0},${bubbleSmooth()},${smoothMode},${stillStep},${bubbleStats.noWalls ? 'nw' : ''}`, hs = 0;
-  for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
-  hs = setHash(bubbles); // (stage 5: kept on a set that stands from frame to frame, galview.js bubbleSet)
-  sig += `,${bubbles.facs.join()},${hs},${fillOn ? fillOn.sig : '-'}`;
-  if (path === 'gpu' && bubblesPending()) bubSig = ''; // (the card's world has newcomers still to place, ADD_MAX a frame: drawn again till they are in, the map still or not)
-  if (settling && sig !== bubSig) {
-    const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t1 = performance.now();
-    if (!settleJob || settleJob.sig !== sig) settleJob = { sig, sc: buildScene(bubbles.spheres, cols, cam, { w: W, h: H }, view, { max: opts.max || STILL_MAX, fill: fillOn, smoothMode }), t: tsUse / BUBBLE_FPS, y: view.y0, rows: 6, ms: 0 };
-    const j = settleJob;
-    for (;;) {
-      const t2 = performance.now(), y1 = Math.min(view.y1, j.y + j.rows);
-      renderScene(j.sc, j.t, bubData.data, 1, { from: j.y, to: y1 });
-      j.y = y1;
-      const dt = performance.now() - t2;
-      j.rows = Math.max(1, Math.min(60, Math.round(j.rows * Math.min(4, SETTLE_MS / Math.max(dt, 0.2)))));
-      if (j.y >= view.y1 || performance.now() - t1 >= SETTLE_MS) break;
-    }
-    j.ms += performance.now() - t1;
-    bubbleStats.settle = Math.min(1, (j.y - view.y0) / Math.max(1, view.y1 - view.y0));
-    if (j.y >= view.y1) {
-      bubbleStats.ms = j.ms; bubbleStats.step = 1; bubbleStats.n = j.sc.n; bubbleStats.walls = j.sc.nw; bubbleStats.gpu = false; bubbleStats.smoothUsed = smoothMode;
-      bubCtx.putImageData(bubData, 0, 0);
-      bubGl = null; bubSig = sig; settleJob = null;
-    }
-  } else if (sig !== bubSig) {
-    bubbleStats.settle = 1;
-    const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t0 = performance.now();
-    let drawn = null;
-    if (path === 'gpu') {
-      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { facs: bubbles.facs, setSig: `${bubbles.spheres.length}:${bubbles.facs.join()}:${hs}`, max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred), smoothMode, step: opts.step || bubbleStats.force || stillStep, noWalls: bubbleStats.noWalls });
-      if (drawn) { bubGl = drawn; bubbleStats.ms = performance.now() - t0; bubbleStats.step = drawn.step || 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
-    }
-    bubbleStats.smoothUsed = smoothMode;
-    if (!drawn) { // (the processor's: asked for, or the card could not draw it this time)
-      if (!bubCtx) return;
-      const t1 = performance.now(), forced = opts.step || bubbleStats.force, refine = smoothMode === 'march' && !forcedMode && setting === 'auto', step = forced || (refine ? refineStep() : bubStep); // (the exact picture of a still map: the finest step its cost allows)
-      const got = renderBubbles(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX, fill: fillOn, smoothMode }); // (the smooth unions on the processor: 'shade', the cheap way (blended normals), while the camera moves; 'march', exact and about three times as dear, once it is still)
-      bubbleStats.ms = performance.now() - t1; bubbleStats.step = step; if (!refine) { shadeMs = bubbleStats.ms; shadeAt = step; } bubbleStats.n = got.n; bubbleStats.walls = got.walls; bubbleStats.gpu = false;
-      if (!forced && !refine) bubStep = nextStep(bubStep, bubbleStats.ms, BUBBLE_MS, BUBBLE_HARD_MS);
-      bubCtx.putImageData(bubData, 0, 0);
-      bubGl = null;
-    }
-    bubSig = sig; // (a card that couldn't draw leaves the processor's picture: asked again when something changes, the card's generation included)
-  }
-  // (the card's picture goes into the map's one frame, at this place among its passes, when there is one; else it is drawn into the context here)
-  if (bubGl && bubGl.layer && frameNow && frameNow.deferred) frameNow.bubbles(bubGl.layer);
-  else if (frameNow && frameNow.full) { if (!bubGl && bubImg) frameNow.picture(bubImg, { slot: 'bubbles', stamp: bubSig, w: W, h: H }); } // (the processor's picture in the whole map's frame: sent up when it changed)
-  else { const src = bubGl ? bubGl.canvas : bubImg; if (src) ctx.drawImage(src, 0, 0); }
-}
 /** The stars radiusAt asks for (the route's stops, where you are), by id, in one pass over the stars (not a map of every one of them each frame). */
 function starsById(gal) {
   const want = new Set([gal.here && gal.here.id, ...(gal.route ? gal.route.stops.map((st) => st.id) : [])]), m = new Map();
@@ -183,7 +73,7 @@ function starsById(gal) {
 let NAMED = new WeakSet();
 export const NAME_HOLD = 12;
 const BYID = { frame: -2, epoch: -1, want: '', stars: -1, m: null };
-/** The geometry's frame that drawGalaxy has open while it calls drawBubbles (the bubbles' picture is laid in it), else null. */
+/** The geometry's frame that drawGalaxy has open while it draws the territory (the haze's picture is laid in it), else null. */
 let frameNow = null;
 /**
  * Draws the emblem of each system's faction at its star: `stars` (each with .faction), `at(s)` -> [x, y, q] (its screen
@@ -219,7 +109,7 @@ import { crumbs } from './outfitmenu.js';
 import { drawMwGrid, drawMwSectors, drawMwSectorNames, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas, starRpx } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
-import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleSet, setHash, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU, gridFocusFade } from './galview.js';
+import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleSet, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU, gridFocusFade } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -722,7 +612,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const bStars = gal.bubbles !== false ? gal.mwBub || bubbleStars(gal, M) : null; // (once a frame: the bubbles' spheres and the emblems both take them; stage 5: gathered in galmw.js drawMwStars' pass)
   if (gal.bubbles !== false) {
     const set = bubbleSet(gal, M, bStars, gal.here && gal.here.id != null ? byId.get(gal.here.id) != null : null); // (stage 5: the last frame's set while it stands)
-    const drawTerritory = territoryOf(gal.territory) === 'haze' ? (...a) => drawHaze(...a, {}, { frame: frameNow, renderer: liveRenderer(), pathOf: bubblePath, stats: bubbleStats }) : drawBubbles; // (the setting: haze, or the bubbles as they were)
+    const drawTerritory = (...a) => drawHaze(...a, {}, { frame: frameNow, renderer: liveRenderer(), pathOf: bubblePath, stats: bubbleStats }); // (the haze: the bubble view, the glass spheres, was removed: docs/DECISIONS.md 2026-12-29)
     frameNow = gx; try { drawTerritory(ctx, set, { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) }); } finally { frameNow = null; }
   }
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star

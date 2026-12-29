@@ -1,22 +1,17 @@
-// The galaxy map's faction bubbles through the game's own drawGalaxy (src/flight/panels.js), for the screenshots in
-// docs/galmap-markers (tools/galmap-bubbles-shots.mjs drives it through galmap-bubbles.html; the GPU parity page uses it
-// too). galmapShooter(ctx)(opts) draws one frame:
+// The galaxy map through the game's own drawGalaxy (src/flight/panels.js), for the screenshots and the harnesses (dev/galmap-stage3.js, the
+// benchmark, the GPU parity page). The territory is the haze (the bubble view, the glass spheres, was removed: docs/DECISIONS.md 2026-12-29). galmapShooter(ctx)(opts) draws one frame:
 //   { focus: [x, y, z] ly, yaw, pitch, dist }            the camera, as the map's
 //   { real: true }                                       the Milky Way's own stars round it (the real seed)
 //   { synthetic: [{ pos, faction, r }] }                 or a made-up layout of settled systems (r: the bubble's radius, ly)
 //   { pick: [x, y, z] }                                  the star the map has picked (its pop, name and sight); pickLines: its info lines
 //   { here: [x, y, z] }                                  where you are (only for the real stars' budget)
-//   { gpu: true | false, cap: n, step: 1..3 }            the card's bubbles (render/gpu/bubbles-gl.js) or the processor's; at most cap bubbles; the processor's ray step
+//   { gpu: true | false }                                the card's territory haze (render/gpu/haze-gl.js) and geometry, or the processor's
 //   { geo: true | false }                                the card's geometry (render/gpu/mapgeo-gl.js: grid, stems, stars, lines, arrows) or the processor's; gpu alone sets both
-//   { bubbles: false }                                   no faction bubbles (the geometry alone, for its own parity)
+//   { bubbles: false }                                   no faction territory (the geometry alone, for its own parity)
 //   { budget: n }                                        the most stars (the map's own 3,000 by default; the card's STAR_BUDGET_GPU is what the game gives it)
 //   { realistic: true, vert: true, show: {...} }         the realistic view, the vertical movement mode's arrows, the DISPLAY switches
 //   { route: { done, fueled, unfueled }, lanes: n }      a plotted route over the nearest stars (the first done, the next fueled, the rest not), and jump lanes among the n nearest
-//   { close: ly }                                        the bubbles' closing size (render/bubblefill.js: pockets and gaps narrower than it fill); 0 for none; the default BUBBLE_CLOSE. The fill is worked out whole before the shot (bubbleStats.fillSync)
-//   { smoothMode: 'march' }                              the processor's smooth unions marched exactly (like the card's; its own default is the cheap blended-normal shading)
-//   { smooth: ly }                                       the blend of one faction's overlapping bubbles (render/bubbles3d.js: a smooth union, bridging gaps up to half of it); 0 for the hard seams; the default BUBBLE_SMOOTH
-//   { territory: 'haze' | 'bubbles' }                   how the map shows territory (src/flight/territory.js); the shooter's own default is the bubbles, as the tools that use it were made for
-//   { noWalls: true }                                    the card's bubbles with no walls (the probe page's)
+//   { close: ly }                                        the territory's closing size (render/bubblefill.js: pockets and gaps narrower than it fill); 0 for none; the default BUBBLE_CLOSE. The fill is worked out whole before the shot (bubbleStats.fillSync)
 //   { mode: 'state' }                                    a map mode (src/flight/mapmode.js) coloring the stars by its category (the legend is the side panel's, not drawn here)
 //   { deck: false }                                      the stars recorded by the processor each frame (stage 4), not the card's star deck (stage 5)
 //   { landmarkStars: true }                              Sol and Sagittarius A* always among the stars, as the game's map has them
@@ -31,7 +26,6 @@ import { drawGalaxy, bubbleStats, geoStats, setMapGpu } from '../src/flight/pane
 import { modeColor } from '../src/flight/mapmode.js';
 import { hex } from '../src/render/gfx.js';
 import { setBubbleClose, BUBBLE_CLOSE } from '../src/render/bubblefill.js';
-import { setBubbleSmooth, BUBBLE_SMOOTH } from '../src/render/bubbles3d.js';
 import { live as gfxLive } from '../src/render/graphics.js';
 import { setStarDeck } from '../src/render/gpu/mapgeo-gl.js';
 
@@ -91,15 +85,11 @@ export const galmapShooter = (ctx) => (o) => {
       stops: chain.map((st, i) => ({ id: st.id, pos: st.pos, done: i < (o.route.done || 0), fueled: i < (o.route.done || 0) + (o.route.fueled || 0), scoop: i % 2 === 0 })) };
   }
   if (o.lanes) { const near = byD.slice(0, o.lanes); lanes = []; for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (Math.hypot(...near[i].pos.map((x, k) => x - near[j].pos[k])) < 9) lanes.push([near[i], near[j]]); }
-  const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', sysSize: o.size, popScale: o.pop, territory: o.territory || 'bubbles', stemR: STEM_RADIUS_DEFAULT,
+  const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', sysSize: o.size, popScale: o.pop, stemR: STEM_RADIUS_DEFAULT,
     mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: 1, stemR: STEM_RADIUS_DEFAULT, markR: MARK_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
   const ui = { cam, sel, vert: !!o.vert };
-  setBubbleSmooth(o.smooth ?? BUBBLE_SMOOTH); // (the blend of one faction's overlapping bubbles, ly; 0 for the hard seams)
   setBubbleClose(o.close ?? BUBBLE_CLOSE); bubbleStats.fillSync = o.fillSync ?? true; // (a still shot: the filled territory worked out whole; o.fillSync false spreads it over frames as the game does, dev/benchmark.html)
-  bubbleStats.smoothMode = o.smoothMode || null; // (the processor's smooth unions: 'march' for the exact ones, else its cheap shading)
-  bubbleStats.noWalls = !!o.noWalls;
-  bubbleStats.force = o.step || 0; // (a still shot at a fixed ray step)
-  bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)
+  bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; // (the card's haze or the processor's)
   gfxLive.renderer = { path: o.gpu ? 'gpu' : 'software', reason: 'setting', softwareGpu: false, gpu: '' };
   geoStats.forceGpu = o.geo != null ? !!o.geo : o.gpu == null ? null : !!o.gpu; geoStats.finish = !!o.finish; // (the card's geometry or the processor's; gpu alone sets both)
   setStarDeck(o.deck !== false); // (stage 5: the card's star deck, or with deck: false stage 4's stars recorded by the processor each frame)

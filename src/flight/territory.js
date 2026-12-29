@@ -1,9 +1,8 @@
-// How the galaxy map shows faction territory: HAZE (a volume glow, render/haze.js, on the card gpu/haze-gl.js) or BUBBLES (the
-// glass spheres of render/bubbles3d.js, panels.js drawBubbles, exactly as they were). The setting is kept with the record
-// (profile.galTerritory, a row of the map's VIEW group like the settled mark's), HAZE is the default, and the address's
-// ?territory=bubbles|haze overrides it for testing. drawHaze is drawBubbles' counterpart: the same spheres, colors, filters,
-// visibility and zoom (the caller hands it bubbleSpheres' result), the same filled pockets (render/bubblefill.js), the same
-// path choice (the card when the RENDERER row says GPU and the map's card is on, else the processor) and the same one-frame layer.
+// How the galaxy map shows faction territory: as HAZE (a volume glow, render/haze.js, on the card gpu/haze-gl.js), the one way since the
+// BUBBLES view (the glass spheres) was removed (docs/DECISIONS.md, 2026-12-29). The VIEW group's FACTION TERRITORY row turns it on and off
+// (profile.galBubbles, the key it always had). A record kept with galTerritory 'bubbles', and the address's old ?territory=bubbles, draw the haze.
+// drawHaze takes galview.js bubbleSpheres' result (the spheres, colors, filters, visibility and zoom), the filled pockets (render/bubblefill.js),
+// the path choice (the card when the RENDERER row says GPU and the map's card is on, else the processor) and the one-frame layer.
 import { renderHaze, hazeDims, hazeBlobs } from '../render/haze.js';
 import { FillCache, bubbleClose } from '../render/bubblefill.js';
 import { renderHazeGpu, hazeWorldMode } from '../render/gpu/haze-gl.js';
@@ -12,28 +11,13 @@ import { FACTION_COLORS } from '../render/emblems.js';
 import { setHash } from './galview.js';
 
 export const TERRITORIES = [
-  { id: 'haze', label: 'Haze', note: 'a soft glow in each faction\'s color, one cloud for each faction, no surface at all (the default)' },
-  { id: 'bubbles', label: 'Bubbles', note: 'glass spheres with a rim, walls where two factions meet, the map\'s first look' },
+  { id: 'haze', label: 'Haze', note: 'a soft glow in each faction\'s color, one cloud for each faction, no surface at all' },
 ];
 export const TERRITORY_DEFAULT = 'haze';
-/** The map's VIEW row for it: a picker like the settled mark's. */
-export const TERRITORY_ROW = { id: 'galTerritory', label: 'Territory', kind: 'cycle', group: 'VIEW' };
-/** A kept or typed value as a territory ('haze' | 'bubbles'); anything else, or none, is the default. */
+/** A kept or typed value as a territory: 'haze' (the only one; 'bubbles', the removed view, and anything else are null, so the default). */
 export const territoryIs = (v) => (TERRITORIES.some((t) => t.id === v) ? v : null);
-/** The address's ?territory= (a query string), or null. */
-export function territoryFrom(search) {
-  let v = null;
-  try { v = new URLSearchParams(search || '').get('territory'); } catch { /* not a query */ }
-  return territoryIs(v && v.toLowerCase());
-}
-let override = typeof location !== 'undefined' ? territoryFrom(location.search) : null;
-/** Sets the testing override (the tests, the harness; null clears it). */
-export function setTerritoryOverride(v) { override = territoryIs(v); }
-/** The territory in force: the address's override, else the kept setting, else the default. */
-export const territoryOf = (v) => override || territoryIs(v) || TERRITORY_DEFAULT;
-/** The other one (dir steps through the list). */
-export const nextTerritory = (v, dir = 1) => TERRITORIES[(TERRITORIES.findIndex((t) => t.id === (territoryIs(v) || TERRITORY_DEFAULT)) + (dir || 1) + TERRITORIES.length * 4) % TERRITORIES.length].id; // (the kept setting's next one: the address's override does not move it)
-export const territoryLabel = (v) => TERRITORIES.find((t) => t.id === territoryOf(v)).label.toUpperCase();
+/** The territory in force: always the haze (a kept 'bubbles' included). */
+export const territoryOf = (v) => territoryIs(v) || TERRITORY_DEFAULT;
 
 const fillCache = new FillCache(4, 8); // (8 requests of the same sphere set before work starts: was 12)
 const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
@@ -44,7 +28,7 @@ export const hazeStats = { ms: 0, n: 0, blobs: 0, gpu: false, bw: 0, bh: 0, forc
 export const hazeLast = {};
 
 /**
- * The map's territory as haze. Arguments as panels.js drawBubbles (ctx, bubbles { spheres, facs }, cam, W, H, t, view, opts: { gpu, max }),
+ * The map's territory as haze. Arguments: ctx, bubbles (galview.js bubbleSpheres' { spheres, facs }), cam, W, H, t, view, opts: { gpu, max },
  * and env: { frame (the geometry's open frame, or null), renderer (what the RENDERER row has made live), pathOf(renderer, opts) ('gpu' or
  * 'cpu', panels.js bubblePath), stats (panels.js bubbleStats: the harness's forced path, the fill's budget and what it reads back) }.
  * The picture is made again only when the camera, the spheres, the closing size or the path change, and reused (one drawImage) otherwise.

@@ -1,5 +1,5 @@
 // The galaxy map's filled pockets, photographed: dev/galmap-bubbles.html in headless Chromium (Playwright from $PLAYWRIGHT or
-// /opt/node-tools/node_modules/playwright), the game's own drawGalaxy and drawBubbles. Each case of dev/galmap-cases.js
+// /opt/node-tools/node_modules/playwright), the game's own drawGalaxy (the territory as haze since the bubble view was removed, 2026-12-29). Each case of dev/galmap-cases.js
 // POCKET_SHOTS (and the real view near Sol) is drawn twice, before (close: 0, no fill: what the map drew until now) and after
 // (the default closing size, render/bubblefill.js), by the processor at ray step 1. Writes docs/galmap-markers/pockets-*.png at
 // deviceScaleFactor 1 (the 320x180 raster itself) and *-3x.png (a 3x capture, cropped to the bubble for the made-up cases: the same

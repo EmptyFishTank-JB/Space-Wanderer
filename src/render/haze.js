@@ -1,4 +1,4 @@
-// The galaxy map's territory as a HAZE: the same spheres, colors and filled pockets as the faction bubbles (render/bubbles3d.js),
+// The galaxy map's territory as a HAZE: the same spheres, colors and filled pockets as the faction bubbles had (the glass view, removed 2026-12-29),
 // drawn as a volume glow with no surface, wall or rim at all. Pure functions over typed arrays (no canvas, no card): the processor
 // rasterizes here, the card's shader (gpu/haze-gl.js) does the same sums over the same instance list, so the two pictures match.
 //
@@ -25,7 +25,7 @@ export const HAZE_DN = 4; // the integral's unit (ly): x = I / DN
 export const HAZE_D0 = 7; // the glow's saturation (ly of line integral): a = HAZE_A (1 - exp(-D / HAZE_D0))
 export const HAZE_A = 0.62; // the densest glow's opacity
 export const HAZE_DIV = 4, HAZE_MIN_W = 80, HAZE_MAX_W = 128; // the buffer is the picture's width over HAZE_DIV texels, between these
-export const HAZE_NEAR = 0.3; // the eye's near plane (ly), as the map's projection has it (bubbles3d.js NEAR)
+export const HAZE_NEAR = 0.3; // the eye's near plane (ly), as the map's projection has it (galview.js project)
 export const ENCLOSED_W = 8; // a foreign sphere inside a filled pocket weighs this much more in the colors (its own cell, as the bubbles cut it out)
 export const BLOB_EDGE = 2; // a filled pocket's balls: the blocks they gather (ly)
 export const BLOB_MAX = 1500; // and the most of them

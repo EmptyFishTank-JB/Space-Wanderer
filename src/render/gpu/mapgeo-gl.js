@@ -182,7 +182,7 @@ const starsKey = (u) => [...u.C, ...u.f, ...u.u, u.cx, u.cy, u.foc, u.dist, u.MW
  * One frame of the map's geometry on the card. rec: the normal pass's recording (over), add: the stars' (additive); both are
  * handed to the map's drawing as its context (the recorder has the calls the drawing makes). flush(ctx[, which]) ends a pass
  * (the recording emptied): on the real frame (deferred) it only keeps the pass, in order, for present(); a stand-in's draws
- * it on the spot. bubbles(layer): the bubbles' picture (renderBubblesGpu's .layer) laid at this place in the order.
+ * it on the spot. bubbles(layer): the territory's picture (the haze's .layer, haze-gl.js) laid at this place in the order.
  * present(ctx): the frame drawn on the card and put into ctx (the map's 2D context) with one drawImage, or, if the card
  * can't, drawn by the processor from the recordings. w, h: the window in UI units; scale: the UI's (ctx's transform).
  */
@@ -251,7 +251,7 @@ export class GeoFrame {
    * processor's rules for a frame the card could not draw.
    */
   stars(d, u, cpu) { this.segs.push({ stars: { deck: d, u, cpu, stamp: d.stamp }, clip: this.clip }); }
-  /** The bubbles' picture (a layer of renderBubblesGpu) laid here among the passes. */
+  /** The territory's picture (a layer of the haze, haze-gl.js renderHazeGpu) laid here among the passes. */
   bubbles(layer) { this.segs.push({ layer }); }
   /**
    * The galaxy's own picture (galdisk-gl.js) laid here: spec { view, alpha, x0, y0, w, h (the window, UI units), key (what it depends on),
