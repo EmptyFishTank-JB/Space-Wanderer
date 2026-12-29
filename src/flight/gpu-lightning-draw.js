@@ -15,7 +15,7 @@ export const FLASH_LOOK = { core: 3.2, coreLdr: 1.25, glowPx: 7, tint: [0.62, 0.
  * The sprites' and elves' look (tle3d.js; RESEARCH.md section 6): faint, no white core. The first color blue-violet (the H2 continuum's visible tail, a sprite's tendrils and an
  * elf), the second a pink (the Balmer H-alpha line with it: a sprite's body and lingering tops). Unverified: no one has seen their color on a giant.
  */
-export const TLE_LOOK = { core: 0.55, coreLdr: 0.4, glowPx: 5, c1: [0.5, 0.52, 1.0], c2: [1.0, 0.5, 0.78], g1: [0.42, 0.4, 0.95], g2: [0.85, 0.4, 0.75] };
+export const TLE_LOOK = { core: 0.3, coreLdr: 0.25, glowPx: 5, c1: [0.5, 0.52, 1.0], c2: [1.0, 0.5, 0.78], g1: [0.42, 0.4, 0.95], g2: [0.85, 0.4, 0.75] };
 
 const made = new WeakMap();
 function stateOf(GA) {

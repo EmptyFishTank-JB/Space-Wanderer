@@ -760,7 +760,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!(A && C)) { this.cpuSync('bolts'); return super.drawBolts(t, A); }
     // (the 3D flashes in the storm: their own pass, docs/lightning/; the screen-laid bolts (the cloud race's) as before)
     const E = this.boltEye, b3 = (this.bolts || []).some((q) => q.b3 && q.ph);
-    this.stats.flashSegs = 0;
+    this.stats.flashSegs = 0; this.stats.tleSegs = 0;
     if (b3 && E) {
       try {
         const P = (this.flashPack = packFlashes(this.bolts, E, this.flashPack ? this.flashPack.data : undefined));

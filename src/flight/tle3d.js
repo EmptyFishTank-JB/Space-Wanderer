@@ -62,7 +62,7 @@ export function tlePlan(F, force = null) {
  */
 export function spriteShape(ev) {
   if (ev.geo) return ev.geo;
-  const R = rng(ev.seed), hk = ev.hk, out = [], spread = 4 + 3 * ev.cols;
+  const R = rng(ev.seed), hk = ev.hk, out = [], spread = hk * (10 + 6 * ev.cols);
   for (let c = 0; c < ev.cols; c++) {
     const cx = ev.x + (R() - 0.5) * 2 * spread, cy = ev.y + (R() - 0.5) * 2 * spread, scale = 0.7 + 0.5 * R();
     const z0 = hk * (SPRITE.head[0] + (SPRITE.head[1] - SPRITE.head[0]) * R()), zt = z0 + hk * (14 + 10 * R()) * scale, zTop = hk * (SPRITE.top[0] + (SPRITE.top[1] - SPRITE.top[0]) * R());
@@ -70,13 +70,13 @@ export function spriteShape(ev) {
     let p = [cx, cy, z0];
     for (let k = 1; k <= 3; k++) {
       const q = [cx + (R() - 0.5) * 1.5, cy + (R() - 0.5) * 1.5, z0 + ((zt - z0) * k) / 3];
-      out.push({ a: p, b: q, hw: hk * (1.6 + 1.4 * R()) * scale, part: 0, f: 0 });
+      out.push({ a: p, b: q, hw: hk * (2.5 + 2 * R()) * scale, part: 0, f: 0 });
       p = q;
     }
     // the crown: strands up and out, curling over at the top
     const ns = 4 + Math.floor(3 * R());
     for (let j = 0; j < ns; j++) {
-      const a = 6.2832 * (j + R() * 0.6) / ns, ca = Math.cos(a), sa = Math.sin(a), w = hk * (5 + 6 * R()) * scale, up = Math.max(hk * 6, zTop - zt);
+      const a = 6.2832 * (j + R() * 0.6) / ns, ca = Math.cos(a), sa = Math.sin(a), w = hk * (12 + 14 * R()) * scale, up = Math.max(hk * 6, zTop - zt);
       const m = [cx + ca * w * 0.5, cy + sa * w * 0.5, zt + up * 0.7], e = [cx + ca * w, cy + sa * w, zt + up * (0.55 + 0.2 * R())];
       out.push({ a: [cx, cy, zt], b: m, hw: hk * (2.2 + 1.6 * R()) * scale, part: 1, f: 0 }, { a: m, b: e, hw: hk * (2 + 1.4 * R()) * scale, part: 1, f: 0.5 });
     }
@@ -84,13 +84,13 @@ export function spriteShape(ev) {
     const nt = 3 + Math.floor(3 * R()), zLow = hk * (SPRITE.low[0] + (SPRITE.low[1] - SPRITE.low[0]) * R());
     for (let j = 0; j < nt; j++) {
       const steps = 4, dz = (z0 - zLow) * (0.6 + 0.4 * R()) / steps;
-      let q0 = [cx + (R() - 0.5) * 2, cy + (R() - 0.5) * 2, z0], dx = (R() - 0.5) * 2.5, dy = (R() - 0.5) * 2.5;
+      let q0 = [cx + (R() - 0.5) * 4, cy + (R() - 0.5) * 4, z0], dx = (R() - 0.5) * 5, dy = (R() - 0.5) * 5;
       for (let k = 1; k <= steps; k++) {
-        dx += (R() - 0.5) * 2.5; dy += (R() - 0.5) * 2.5;
+        dx += (R() - 0.5) * 5; dy += (R() - 0.5) * 5;
         const q1 = [q0[0] + dx * hk, q0[1] + dy * hk, q0[2] - dz], f = k / steps;
-        out.push({ a: q0, b: q1, hw: hk * (1.3 - 0.85 * f) * scale, part: 2, f });
+        out.push({ a: q0, b: q1, hw: hk * (2 - 1.3 * f) * scale, part: 2, f });
         if (k === 2 && R() < 0.5) {
-          let b0 = q1, bx = dx + (R() - 0.5) * 5, by = dy + (R() - 0.5) * 5;
+          let b0 = q1, bx = dx + (R() - 0.5) * 10, by = dy + (R() - 0.5) * 10;
           for (let m = 1; m <= 2; m++) { const b1 = [b0[0] + bx * hk, b0[1] + by * hk, b0[2] - dz * 0.8]; out.push({ a: b0, b: b1, hw: hk * 0.5, part: 2, f: 0.5 + 0.25 * m }); b0 = b1; }
         }
         q0 = q1;
@@ -126,7 +126,7 @@ export function eachTle(F, fn) {
     const g = ev.k * F.night;
     if (ev.type === 'elf') {
       // (the ring as the frames catch it: growing out from the stroke's point, fading; brighter here and there round it)
-      const u = a / ev.end, r = ev.r1 * (0.3 + 0.7 * Math.sqrt(u)), L = g * 0.6 * tleEnvelope(ev, a), hw = ev.thick * (1 + 0.6 * u), N = 64;
+      const u = a / ev.end, r = ev.r1 * (0.3 + 0.7 * Math.sqrt(u)), L = g * 0.22 * tleEnvelope(ev, a), hw = ev.thick * (1 + 0.6 * u), N = 64;
       if (L < 0.004) continue;
       let p0 = null;
       for (let i = 0; i <= N; i++) {
@@ -137,7 +137,7 @@ export function eachTle(F, fn) {
       continue;
     }
     for (const s of spriteShape(ev)) {
-      const L = g * tleEnvelope(ev, a, s.part) * (s.part === 1 ? 0.7 : s.part === 2 ? 0.6 * (1 - 0.5 * s.f) : 1);
+      const L = g * tleEnvelope(ev, a, s.part) * (s.part === 1 ? 0.3 : s.part === 2 ? 0.35 * (1 - 0.5 * s.f) : 0.45);
       if (L < 0.004) continue;
       fn(s.a, s.b, s.hw, L, s.part === 2 ? 0 : 1);
       n++;
