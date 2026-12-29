@@ -105,19 +105,34 @@ function addMesh(soup, mesh, M, A, keys, matIdx) {
 export function splitSoup(soup, maxTris = BAKE.chunkTris) {
   const n = soup.count, cen = new Float32Array(n * 3), P = soup.p;
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) cen[i * 3 + c] = (P[i * 9 + c] + P[i * 9 + 3 + c] + P[i * 9 + 6 + c]) / 3;
-  const all = new Uint32Array(n);
-  for (let i = 0; i < n; i++) all[i] = i;
-  const out = [], stack = n ? [all] : [];
+  const ids = new Uint32Array(n);
+  for (let i = 0; i < n; i++) ids[i] = i;
+  // (in place: each range split at its median by a quickselect along its longest side, not sorted; a million and a half triangles in well under a second)
+  const out = [], stack = n ? [[0, n]] : [];
   while (stack.length) {
-    const ids = stack.pop();
-    if (ids.length <= maxTris) { out.push(ids); continue; }
+    const [a, b] = stack.pop();
+    if (b - a <= maxTris) { out.push(ids.slice(a, b)); continue; }
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const i of ids) for (let c = 0; c < 3; c++) { const v = cen[i * 3 + c]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; }
-    const ax = hi[0] - lo[0] >= hi[1] - lo[1] && hi[0] - lo[0] >= hi[2] - lo[2] ? 0 : hi[1] - lo[1] >= hi[2] - lo[2] ? 1 : 2;
-    const s = Array.from(ids).sort((a, b) => cen[a * 3 + ax] - cen[b * 3 + ax]), mid = s.length >> 1;
-    stack.push(Uint32Array.from(s.slice(0, mid)), Uint32Array.from(s.slice(mid)));
+    for (let k = a; k < b; k++) { const i = ids[k] * 3; for (let c = 0; c < 3; c++) { const v = cen[i + c]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; } }
+    const ax = hi[0] - lo[0] >= hi[1] - lo[1] && hi[0] - lo[0] >= hi[2] - lo[2] ? 0 : hi[1] - lo[1] >= hi[2] - lo[2] ? 1 : 2, mid = (a + b) >> 1;
+    select(ids, a, b - 1, mid, cen, ax);
+    stack.push([a, mid], [mid, b]);
   }
   return out;
+}
+/** Hoare's quickselect: ids[lo..hi] reordered so ids[k] is the k-th by its middle's coordinate on axis ax, smaller ones before it, larger after. */
+function select(ids, lo, hi, k, cen, ax) {
+  while (hi > lo) {
+    const m = (lo + hi) >> 1, a = cen[ids[lo] * 3 + ax], b = cen[ids[m] * 3 + ax], c = cen[ids[hi] * 3 + ax];
+    const pv = a < b ? (b < c ? b : a < c ? c : a) : a < c ? a : b < c ? c : b; // (the median of three)
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (cen[ids[i] * 3 + ax] < pv) i++;
+      while (cen[ids[j] * 3 + ax] > pv) j--;
+      if (i <= j) { const t = ids[i]; ids[i] = ids[j]; ids[j] = t; i++; j--; }
+    }
+    if (k <= j) hi = j; else if (k >= i) lo = i; else return;
+  }
 }
 
 /**

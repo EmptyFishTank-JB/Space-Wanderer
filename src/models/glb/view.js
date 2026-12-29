@@ -20,7 +20,7 @@ export const GLB_FOCAL_REF = 160 / Math.tan(0.625);
  * (the card bytes of zones kept loaded, past which far ones go), minPx (a chunk smaller than this on screen is not drawn: sub-pixel), loads (files
  * loading at once), outsideReach (m: how near a doorway to the outside must be, from outside, for its zone to load).
  */
-export const GLB_BUDGET = { uploadBytes: 6 << 20, zoneBytes: 256 << 20, minPx: 0.3, loads: 2, outsideReach: 250 };
+export const GLB_BUDGET = { uploadBytes: 4 << 20, zoneBytes: 256 << 20, minPx: 0.3, loads: 2, outsideReach: 250 };
 
 const EMPTY = new Map();
 let nextEntry = 1;

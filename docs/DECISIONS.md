@@ -29,7 +29,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   decodes far slower, for files about as small; a streamed zone needs the fast decode. **Rejected:** a Draco decoder in the game; leaving files uncompressed.
 - **Static meshes merged into chunks of 16,384 triangles; shared meshes and `kit_*` drawn as instances; doors, lifts and hatches kept as parts on their
   hinges.** **Why:** a Blender export is an object per node; a draw and a record table per object would be thousands; merged chunks cull well and upload in
-  one step within the frame's budget (6 MB). Sub-pixel chunks and kit pieces are not drawn (0.3 px).
+  one step within the frame's budget (4 MB: SwiftShader copies about 0.6 ms a MB, so a frame's uploads stay a few milliseconds). Sub-pixel chunks and kit pieces are not drawn (0.3 px).
 - **The axes:** `game = (X, Z, Y)` from a +Y-up file (Blender's default), `(X, -Y, Z)` from a +Z-up one; which, by `manifest.json`'s `up`, else the scene's
   custom property `up`, else +Y (glTF's rule). Both are mirrors of Blender's frame, as `tools/blender/hdlib.py` already has it.
 - **Zones are lit as a hangar** (an even light and a light from above, no star through the walls) until `light_*` markers light them.

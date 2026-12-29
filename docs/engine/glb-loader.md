@@ -82,7 +82,7 @@ taken into its frame; tested to project every point where its parent would).
 
 | | default | where |
 |---|---|---|
-| first uploads in a frame | 6 MB (one chunk always goes) | `GLB_BUDGET.uploadBytes`; `?budget=MB` on the dev page |
+| first uploads in a frame | 4 MB, about three chunks (one chunk always goes) | `GLB_BUDGET.uploadBytes`; `?budget=MB` on the dev page |
 | zones kept on the card | 256 MB (their chunks; the processor keeps a copy for a lost card) | `GLB_BUDGET.zoneBytes`, or the set's `budget.zoneBytes`; `?zonemb=` |
 | smallest drawn | 0.3 px | `GLB_BUDGET.minPx` |
 | files loading at once | 2 | `GLB_BUDGET.loads` |
