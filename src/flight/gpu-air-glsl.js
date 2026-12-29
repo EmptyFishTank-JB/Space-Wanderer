@@ -100,7 +100,6 @@ void apWay(vec3 d, float s, float sH, ivec2 r, bool occl, out vec3 Tr, out vec3 
   float base = U_DECK.x - 2.7 * k - 1.22 * U_DECK.z;
   vec3 tau = vec3(0.0), tlN = vec3(0.0), tlD = vec3(0.0), Lp = vec3(0.0);
   float tp = s0, Tp = 1.0;
-  if (occl) { Air a0 = alongRay(r, s0); Lp = a0.L; Tp = a0.T; }
   for (int i = 1; i <= AP_N + AP_F; i++) {
     if (i > AP_N && sH >= s) break;
     float t = i <= AP_N ? s0 + (sH - s0) * pow(float(i) / float(AP_N), 1.6) : sH + (s - sH) * pow(float(i - AP_N) / float(AP_F), 1.6), tm = 0.5 * (tp + t), dt = t - tp;
@@ -117,10 +116,12 @@ void apWay(vec3 d, float s, float sH, ivec2 r, bool occl, out vec3 Tr, out vec3 
     float dark = h < 0.0 ? max(0.0, 1.0 + h / U_RT.z) : 1.0;
     vec3 J = (U_AP1.w * sunLv * (ph * cl.x * rl.x + cl.y * rl.y) * dark) * Ts + U_CA.xyz * ((0.06 + 0.94 * sunLv) * 0.8 * (cl.x + cl.y) * dark);
     float occ = 1.0;
-    if (occl) {
+    if (occl && i > AP_N) {
+      // (behind where it is half hidden: the light hidden by the march's own cloud, and the march's light from there dimmed from where it comes; in front, as before the re-tune:
+      // the march's light up to there as from there)
+      if (i == AP_N + 1) { Air a0 = alongRay(r, sH); Lp = a0.L; Tp = a0.T; tlN = a0.L * T0; tlD = a0.L; }
       Air a = alongRay(r, t);
-      if (i > AP_N) occ = 0.5 * (Tp + a.T); // (behind where it is half hidden, the light hidden by the march's own cloud; in front, as before the re-tune)
-      Tp = a.T;
+      occ = 0.5 * (Tp + a.T); Tp = a.T;
       vec3 dL = max(a.L - Lp, vec3(0.0));
       tlN += dL * (T0 * exp(-0.5 * dTau)); tlD += dL; Lp = a.L;
     }
@@ -128,7 +129,7 @@ void apWay(vec3 d, float s, float sH, ivec2 r, bool occl, out vec3 Tr, out vec3 
     tau += dTau;
   }
   Tr = exp(-tau);
-  if (occl) tl = mix(Tr, tlN / max(tlD, vec3(1e-6)), step(vec3(1e-3), tlD)); else tl = sqrt(Tr);
+  tl = occl && sH < s ? mix(exp(-tau * 0.5), tlN / max(tlD, vec3(1e-6)), step(vec3(1e-3), tlD)) : sqrt(Tr); // (no cloud on the way: as from half way, as before)
 }
 void apRay(vec3 d, float s, out vec3 Tr, out vec3 Li) { vec3 tl; apWay(d, s, s, ivec2(0), false, Tr, Li, tl); }
 `;
@@ -800,6 +801,14 @@ RayV rayV(ivec2 r, bool ap) {
 void addRay(RayV v, float w, inout float T, inout vec3 L, inout float bgK, inout vec3 apT, inout vec3 apL, inout vec3 apTl) {
   T += v.T * w; L += v.L * w; bgK += v.bg * w; apT += (v.apT - 1.0) * w; apL += v.apL * w; apTl += (v.tl - 1.0) * w;
 }
+// (a ray's guide from three texels: its light, T and whether it ends on something, and the clear air's light; what the air lets through taken as its square root)
+float guideAt(ivec2 r, bool ap) {
+  vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0);
+  int dd = int(b.w + 0.5), done = dd & 3;
+  float T = done == 1 ? 0.0 : done == 3 ? 1.0 : a.y, bg = done == 1 || done == 3 ? 1.0 : float(dd >> 2);
+  vec3 L = done == 3 ? vec3(0.0) : vec3(a.z, a.w, b.x), aL = ap ? texelFetch(uApB, r, 0).rgb : vec3(0.0);
+  return dot(L * (ap ? 0.85 : 1.0) + aL + vec3(128.0 * T * bg * (ap ? 0.6 : 1.0)), vec3(0.3, 0.5, 0.2));
+}
 float edgeGuide(RayV v) { return dot(v.L * v.tl + v.apL + (128.0 * v.T * v.bg) * v.apT, vec3(0.3, 0.5, 0.2)); }
 float apKnee(float x) { float r = 255.0 - ${flt(AP.knee)}; return x <= ${flt(AP.knee)} ? x : ${flt(AP.knee)} + r * (1.0 - exp(-(x - ${flt(AP.knee)}) / r)); }
 vec3 apKnee(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m <= ${flt(AP.knee)} ? c : c * (apKnee(m) / m); }
@@ -898,20 +907,27 @@ void main() {
   if (beyond) {
     RayV v0 = rayV(r00, apOn), v1 = rayV(r10, apOn), v2 = rayV(r01, apOn), v3 = rayV(r11, apOn);
     float g0 = edgeGuide(v0), g1 = edgeGuide(v1), g2 = edgeGuide(v2), g3 = edgeGuide(v3);
-    if (U_AP4.w > 0.5 && max(max(g0, g1), max(g2, g3)) - min(min(g0, g1), min(g2, g3)) > ${flt(EDGE.e0)}) {
-      // (an edge between the four: the sixteen round the pixel, weighted along it)
+    float wb[16];
+    bool steer = false;
+    if (U_AP4.w > 0.5 && max(max(g0, g1), max(g2, g3)) - min(min(g0, g1), min(g2, g3)) > ${flt(EDGE.trigger)}) {
+      // (an edge between the four: the twelve round them by their guides alone, the weights along the edge)
       ivec2 nb = ivec2(int(U_GRID.x + 0.5), int(U_GRID.y + 0.5));
-      RayV V[16]; float G[16], wb[16];
+      float G[16];
       for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
         int q = j * 4 + i;
-        if (q == 5) { V[q] = v0; G[q] = g0; } else if (q == 6) { V[q] = v1; G[q] = g1; } else if (q == 9) { V[q] = v2; G[q] = g2; } else if (q == 10) { V[q] = v3; G[q] = g3; }
-        else { V[q] = rayV(clamp(r00 + ivec2(i - 1, j - 1), ivec2(0), nb - 1), apOn); G[q] = edgeGuide(V[q]); }
+        G[q] = q == 5 ? g0 : q == 6 ? g1 : q == 9 ? g2 : q == 10 ? g3 : guideAt(clamp(r00 + ivec2(i - 1, j - 1), ivec2(0), nb - 1), apOn);
       }
       edgeW(G, f, wb);
-      for (int q = 0; q < 16; q++) addRay(V[q], wb[q], T, L, bgK, apT, apL, apTl);
-    } else {
-      addRay(v0, w00, T, L, bgK, apT, apL, apTl); addRay(v1, w10, T, L, bgK, apT, apL, apTl); addRay(v2, w01, T, L, bgK, apT, apL, apTl); addRay(v3, w11, T, L, bgK, apT, apL, apTl);
+      steer = true;
+      for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+        int q = j * 4 + i;
+        if (q == 5 || q == 6 || q == 9 || q == 10 || wb[q] < 0.004) continue; // (the outer rays read again only where they count)
+        addRay(rayV(clamp(r00 + ivec2(i - 1, j - 1), ivec2(0), nb - 1), apOn), wb[q], T, L, bgK, apT, apL, apTl);
+      }
     }
+    addRay(v0, steer ? wb[5] : w00, T, L, bgK, apT, apL, apTl); addRay(v1, steer ? wb[6] : w10, T, L, bgK, apT, apL, apTl);
+    addRay(v2, steer ? wb[9] : w01, T, L, bgK, apT, apL, apTl); addRay(v3, steer ? wb[10] : w11, T, L, bgK, apT, apL, apTl);
+    if (steer) { float ws = 0.0; for (int q = 0; q < 16; q++) ws += q == 5 || q == 6 || q == 9 || q == 10 || wb[q] >= 0.004 ? wb[q] : 0.0; float k = 1.0 / ws; T *= k; L *= k; bgK *= k; apT = 1.0 + (apT - 1.0) * k; apL *= k; apTl = 1.0 + (apTl - 1.0) * k; } // (the weights left out given back)
     if (dep <= 0.0) {
       if (T > 0.999 && bgK > 0.999 && L.r + L.g + L.b < 0.05 && (!apOn || (apL.r + apL.g + apL.b < 0.05 && apT.g > 0.995))) {
         // (no air on the way)

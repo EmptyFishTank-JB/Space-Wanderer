@@ -267,9 +267,10 @@ export function ringLightAt(p, Lb, ring, k = 1, o = RING_FILL) {
  * rays' scale (a deck's silhouette on the rings' arch, a lit cloud on a dark one) comes out as stairs a ray wide. Where the four rays round a pixel differ by more than e0 levels, the
  * sixteen round it are read and the edge's direction is taken from their structure tensor (the gradients' outer product, by central differences at the four inner rays, weighted as
  * the bilinear weights): the weights then follow the edge, a Gaussian along it (sigma `along` rays) and narrow across it (`across`), mixed in by how sure the edge is (the tensor's
- * coherence, times how strong it is between e0 and e1 levels). Flat or textured air keeps the bilinear weights: near clouds stay as crisp as the rays drew them. Tune these.
+ * coherence, times how strong it is between e0 and e1 levels). Flat or textured air keeps the bilinear weights: near clouds stay as crisp as the rays drew them. The card reads the
+ * sixteen only where the four differ by more than `trigger` levels (under it the edge's share is small anyway), the outer twelve by a cheaper guide. Tune these.
  */
-export const EDGE = { along: 1.0, across: 0.45, e0: 4, e1: 16 };
+export const EDGE = { along: 1.0, across: 0.45, e0: 4, e1: 16, trigger: 10 };
 /**
  * The sixteen weights (row by row, the rays at -1..2 round the cell) for a pixel at (fx, fy) in the cell between the inner four, from the rays' guide values G (16, the same order:
  * a ray's look against a middling sky, gpu-air-glsl.js edgeGuide). { w (sums to 1), A (how much of it follows the edge: 0 bilinear), n (across the edge, unit) }.
