@@ -769,7 +769,7 @@ export class GraphicsRenderer extends SpaceRenderer {
         if (P.n + P.nT) { const R = this.R; this.stats.flashSegs = drawFlashes(C.GA, this.forCard(), P, { focal: R.focal, cx: R.w / 2, cy: R.h / 2, scale: R.w / 320 }); this.leftovers.bolts = (this.leftovers.bolts || 0) + P.n + P.nT; }
       } catch (e) { C.GA.failed(e); this.gpuProblem(e); }
     }
-    const segs = boltSegments(this.bolts);
+    const segs = boltSegments(this.bolts, 4096, this.boltSegData || (this.boltSegData = new Float32Array(4096 * 8))); // (its buffer kept: was 128 KB made each frame, bolts or none)
     if (!segs.n) return;
     try {
       const F = this.forCard();

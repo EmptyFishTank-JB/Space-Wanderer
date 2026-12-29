@@ -32,6 +32,14 @@ export const PART_METHODS = [
   ['/src/flight/render-post.js', 'GraphicsRenderer', ['flushLayers', 'dust', 'plumes', 'beams', 'splashes'], 'layers'],
   ['/src/flight/render-post.js', 'GraphicsRenderer', ['gpuTail', 'postOnCard', 'coverEnd'], 'post'],
   ['/src/flight/card-feed.js', 'CardFeed', ['frame'], 'feed', true],
+  // (a giant's air on the card, and the picture's own passes, each a part of its own: listed after the frame's parts, so they are the innermost where they nest)
+  ['/src/flight/gpu-air-draw.js', 'GpuAir', ['march'], 'air march'],
+  ['/src/flight/gpu-air-draw.js', 'GpuAir', ['over'], 'air over'],
+  ['/src/flight/gpu-air-draw.js', 'GpuAir', ['bolts', 'wisps'], 'air fx'],
+  ['/src/render/gpu/post-gl.js', 'GpuPost', ['bloom', 'bloomHdr', 'glare', 'eye', 'boundary', 'haze', 'shafts', 'dof', 'ao', 'fxaa', 'sharpen', 'motionBlur', 'downsample'], 'post fx'],
+  ['/src/render/gpu/post-gl.js', 'GpuPost', ['filmLook'], 'film look'],
+  ['/src/render/gpu/compose-gl.js', 'GpuCompose', ['present', 'quant', 'tone'], 'present'],
+  ['/src/render/gpu/compose-gl.js', 'GpuCompose', ['overlay', 'overlayTex', 'blendList', 'opaque'], 'compose'],
 ];
 
 /** Wrap the parts' methods with the section timer T (createSectionTimer), and the flight renderer's whole render as 'render' (what of it no part takes). Returns the names wrapped. */
