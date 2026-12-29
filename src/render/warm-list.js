@@ -1,0 +1,95 @@
+// What the loading screen warms up behind it (src/ui/loading.js), beyond the card's own warm-up (src/render/gpu/context.js onWarm: the passes that decide whether the
+// GPU is on, built when it is first chosen). These are the passes that used to be built on first use, in the middle of play: a city's first frame built the city's,
+// the streets' and the lights' programs, the galaxy map's first frames its five programs and its tables (20 to 33 ms on the owner's RTX 3060 Ti), a flora world its
+// atlas and shaders. Each is listed here, so the loading screen can count it and end only when it is ready; each is made through the pass's own function, into the
+// pass's own cache (the same object its drawer uses), so its first frame finds it built.
+//
+// Where the card builds programs on its own threads (KHR_parallel_shader_compile), a pass's programs are found first without building them (shader-capture.js: its
+// constructor run on a stand-in context), kicked all at once and polled a frame at a time; it is made for real only when they are built, and its builds are then the
+// browser's program cache's: the page never stops for a compile and the bar moves. Elsewhere (no extension: SwiftShader, some drivers) each pass is simply made, one a
+// frame. Nothing is read back.
+//
+// An item: id; name (the pixel font's letters, for the screen); card 'worlds' (context.js's) or 'map' (the galaxy map's own, mapgl.js); kind 'shaders' or 'tables'
+// (what its first use used to stall on); wanted(env) whether the game would use it here (env: { renderer: the app's gpuDecide answer, search }); ready() for one that
+// waits on files first (the flora's); make(dev) the pass made on a device (for the capture); run() the pass made for real through its own function (false: it would
+// not be made here, as at first use); more(), a generator for work that goes on a step a frame after it is made (the terrain's materials baking).
+// Importable in Node: nothing runs as it loads.
+import { gpuDevice, gpuMade, gpuFeatureOn } from './gpu/context.js';
+import { parallelBuild, kickAll, programsReady, dropPrograms } from './gpu/shader-build.js';
+import { captureSources } from './gpu/shader-capture.js';
+import { mapGl } from './gpu/mapgl.js';
+import { GpuGeo, prewarmMapGeo } from './gpu/mapgeo-gl.js';
+import { GpuDisk } from './gpu/galdisk-gl.js';
+import { StarDeck } from './gpu/mapstars.js';
+import { GpuBubbles, prewarmBubbles } from './gpu/bubbles-gl.js';
+import { GpuHaze, prewarmHaze } from './gpu/haze-gl.js';
+import { GpuCity, gpuCity } from '../flight/gpu-city-draw.js';
+import { GpuCityLife, gpuCityLife } from '../flight/gpu-city-life-draw.js';
+import { GpuStreet, gpuStreet } from '../flight/gpu-street-draw.js';
+import { GpuLights, gpuLights } from '../flight/gpu-lights-draw.js';
+import { GpuProps, gpuProps } from '../flight/gpu-props-draw.js';
+import { GpuPrecip, gpuPrecip } from '../flight/gpu-precip.js';
+import { GpuFlora, gpuFlora } from '../flight/gpu-flora.js';
+import { floraAssets, floraSettled } from '../flight/flora-assets.js';
+import { floraWanted } from '../flight/flora.js';
+import { GpuTerrain, gpuTerrain } from '../flight/gpu-terrain-draw.js';
+import { terrainWanted } from '../flight/gpu-terrain.js';
+import { MAT_N } from '../flight/gpu-terrain-materials.js';
+
+/** The worlds' card is drawing: the GPU chosen and its warm-up done. */
+const onCard = (env) => !!(env && env.renderer && env.renderer.path === 'gpu');
+/** The galaxy map draws on its own card: the same rule as its bubbles' and geometry's (src/flight/panels.js bubblePath: a software card leaves the map to the processor). */
+const mapOnCard = (env) => onCard(env) && !env.renderer.softwareGpu;
+
+export const WARM_LIST = [
+  // the worlds' card: what a world, a city or a race builds on first use
+  { id: 'flora', name: 'FLORA', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && floraWanted(e.search) && gpuFeatureOn('ground'), ready: () => { floraAssets(); return floraSettled(); },
+    make: (d) => { const A = floraAssets(); if (A) new GpuFlora(d, A); }, run: () => !!gpuFlora() },
+  { id: 'city', name: 'CITIES', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuCity(d), run: () => !!gpuCity() },
+  { id: 'city-life', name: 'CITY LIFE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuCityLife(d), run: () => !!gpuCityLife() },
+  { id: 'streets', name: 'STREETS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuStreet(d), run: () => !!gpuStreet() },
+  { id: 'lights', name: 'LIGHTS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuLights(d), run: () => !!gpuLights() },
+  { id: 'props', name: 'TRACKSIDE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuProps(d), run: () => !!gpuProps() },
+  { id: 'precip', name: 'RAIN AND SNOW', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuPrecip(d), run: () => !!gpuPrecip() },
+  { id: 'terrain', name: 'TERRAIN', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && terrainWanted(e.search), make: (d) => new GpuTerrain(d), run: () => !!gpuTerrain(),
+    *more() { const T = gpuTerrain(); for (let i = 0; T && T.mats && T.mats.count < MAT_N && i < 100000; i++) { T.mats.step(); yield; } } },
+  // the galaxy map's own card
+  { id: 'map-geo', name: 'MAP GEOMETRY', card: 'map', kind: 'shaders', wanted: mapOnCard, make: (m) => new GpuGeo(m), run: () => prewarmMapGeo('geo') },
+  { id: 'map-stars', name: 'MAP STARS', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new StarDeck().init(m), run: () => prewarmMapGeo('stars') },
+  { id: 'map-disk', name: 'MILKY WAY', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new GpuDisk(m), run: () => prewarmMapGeo('disk') },
+  { id: 'map-bubbles', name: 'TERRITORY', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new GpuBubbles(m).program('march'), run: () => prewarmBubbles() },
+  { id: 'map-haze', name: 'TERRITORY HAZE', card: 'map', kind: 'shaders', wanted: mapOnCard, make: (m) => new GpuHaze(m), run: () => prewarmHaze() },
+];
+
+/** The device an item is made on (null: none here). The worlds' card is never made by the list (context.js makes it when the GPU is chosen); the map's is made, as the map would. */
+export function deviceOf(item) {
+  if (item.card === 'map') { const m = mapGl(); return m && !m.lost && !m.gl.isContextLost() ? m : null; }
+  if (!gpuMade()) return null;
+  const d = gpuDevice();
+  return d && !d.lost && !d.gl.isContextLost() ? d : null;
+}
+
+/**
+ * One item warmed, a step a frame (a generator: each `yield` gives the frame back). Returns (as the generator's value) what came of it: 'done', 'skipped' (not
+ * wanted here), 'none' (no card for it) or 'failed' (it would not be made: its first use would fail the same way, and its drawer falls back as it always has).
+ * deps: { deviceOf, capture, parallel } stand-ins for the tests.
+ */
+export function* warmItem(item, env, deps = {}) {
+  const dOf = deps.deviceOf || deviceOf, capture = deps.capture || captureSources, par = deps.parallel || parallelBuild;
+  if (!item.wanted(env)) return 'skipped';
+  if (item.ready) for (let i = 0; !item.ready() && i < 1e6; i++) yield;
+  const dev = dOf(item);
+  if (!dev) return 'none';
+  let kicked = null;
+  try {
+    if (item.make && par(dev.gl)) {
+      kicked = kickAll(dev.gl, capture(dev, item.make));
+      while (kicked.programs.length && !programsReady(dev.gl, kicked.programs)) yield;
+    }
+    let ok = false;
+    try { ok = item.run() !== false; } catch { ok = false; }
+    if (!ok) return 'failed';
+    if (item.more) yield* item.more();
+    return 'done';
+  } finally { if (kicked) dropPrograms(dev.gl, kicked); }
+}

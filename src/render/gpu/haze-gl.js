@@ -266,6 +266,14 @@ export function setHazeWorld(on) { hazeWorldOn = !!on; }
 export const hazeWorldMode = () => (hazeWorldOn ? 'w' : 'p');
 /** A stand-in for the card (the tests'): { render(...) -> { canvas, n } | null }, or undefined to use the real one. */
 export function setGpuHazeForTest(s) { standIn = s; }
+/** The loading screen's warm-up (src/render/warm-list.js): the haze's programs, targets and buffers made on the map's card now, kept as the map keeps them. False where there is none. */
+export function prewarmHaze() {
+  if (off || standIn !== undefined) return false;
+  const m = mapGl();
+  if (!m || m.lost || m.gl.isContextLost()) return false;
+  if (!inst || inst.gen !== m.generation) inst = new GpuHaze(m);
+  return true;
+}
 /** Whether the card's haze can be tried at all (no WebGL2 or float color buffers, or three failures in a row, and it can't). */
 export const gpuHazeOff = () => off;
 /** Forget the failures (a reload does; the tests). */

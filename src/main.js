@@ -31,8 +31,11 @@ import { menuAtBoot, takeAboardOnce } from './ui/mainmenu.js';
 import { setBubbleClose, bubbleCloseFrom } from './render/bubblefill.js';
 import { setBubbleSmooth, bubbleSmoothFrom } from './render/bubbles3d.js';
 import { lockFromAddress } from './flight/tolerances.js';
-import { gpuRecovered } from './render/graphics.js';
-import { gpuWarmState, takeGpuNotice } from './render/gpu/context.js';
+import { gpuRecovered, live as gfxLive } from './render/graphics.js';
+import { gpuWarmState, takeGpuNotice, gpuBuildId } from './render/gpu/context.js';
+import { LoadingScreen, loadingWanted, recordKeyOf } from './ui/loading.js';
+import { LoadingStation } from './ui/loading-station.js';
+import { WARM_LIST, warmItem } from './render/warm-list.js';
 
 async function openJournal() {
   try {
@@ -119,6 +122,23 @@ async function main() {
   if (params.has('hudshot') || params.has('speeder') || params.has('racinghub') || params.has('ocean') || params.has('system')) window.__pilot = renderer.pilot; // (the HUD screenshot tool's handle on the game: tools/hud-styles-shots.mjs)
   switcher = mountSwitcher({ director: renderer.director, cameras, canvas, telemetry, selection, walk, feeds: !game });
   mountSound({ audio });
+  // the loading screen (src/ui/loading.js): the card's warm-up and the passes once built on first use (src/render/warm-list.js) made ready behind it, the station turning
+  // on black over the bar (src/ui/loading-station.js); ?loading=0 never, ?loading=1 even with ?skipmenu
+  if (loadingWanted({ game, search: location.search })) {
+    let station = null;
+    try { station = new LoadingStation(data.space); } catch (e) { console.warn('terrarium: the loading screen\'s station is unavailable', e); }
+    let loading = null;
+    // (its own item: the station's first picture on the card, which builds the frame's passes and the station's model as the game draws them)
+    const stationItem = { id: 'station', name: 'STATION', card: 'worlds', kind: 'shaders', wanted: (e) => !!(station && !station.failed && e.renderer && e.renderer.path === 'gpu'), run: () => true,
+      *more() { for (let i = 0; i < 1e6 && station && !station.onCard && !station.failed && loading && loading.shown; i++) yield; } };
+    loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, ...WARM_LIST], warmItem, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
+      cardKey: (r) => recordKeyOf(r && r.gpu, gpuBuildId()), search: location.search, clock: () => performance.now() });
+    renderer.loading = loading;
+    if (station) renderer.loadingStation = (ctx, nowMs) => station.draw(ctx, nowMs, { gpu: !!(renderer.loading && renderer.loading.plan.warm.final && gfxLive.renderer && gfxLive.renderer.path === 'gpu'), w: canvas.width, h: canvas.height });
+    const skipKey = (e) => { if (!loading.shown) { removeEventListener('keydown', skipKey); return; } if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') { if (loading.skip(performance.now())) { e.preventDefault(); e.stopImmediatePropagation(); } } };
+    addEventListener('keydown', skipKey, true);
+    window.__loading = loading; // (the probe tools read its report: tools/first-use-probe.mjs)
+  }
   renderer.start();
   const hint = (textContent, secs = 10) => {
     const el = Object.assign(document.createElement('div'), { className: 'boot-status hint', textContent });
@@ -136,6 +156,7 @@ async function main() {
   {
     let status = null, was = 'idle';
     setInterval(() => {
+      if (renderer.loading && renderer.loading.shown) return; // (the loading screen says it all while it is up)
       const w = gpuWarmState(), n = takeGpuNotice();
       if (n) { hint(n.toLowerCase(), 14); try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell(n, 8); } catch { /* the toast is a courtesy */ } }
       if (w.state === 'running') {

@@ -21,7 +21,7 @@ export function parseFlora(json, bin, owner = null) {
 /** A species-variant's bound for its impostor: the middle of its box's height and the sphere round it. */
 export const boundOf = (v) => { const cz = 0.5 * (v.h + v.zmin); return { cz, R: Math.hypot(v.r, v.h - cz) * 1.02 }; };
 
-let loading = null, loaded = null;
+let loading = null, loaded = null, settled = false;
 /** The flora's files once they are in (null till then; the first call starts fetching them). The atlas is an ImageBitmap (or an HTMLImageElement). */
 export function floraAssets() {
   if (loaded || loading || typeof fetch !== 'function') return loaded;
@@ -33,11 +33,14 @@ export function floraAssets() {
       const atlas = typeof createImageBitmap === 'function' ? await createImageBitmap(png, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
       loaded = { ...parseFlora(json, bin, oj && ob ? { json: oj, bin: ob } : null), atlas };
     })
-    .catch((e) => { console.warn('The flora would not load: the old plants are drawn.', e); loaded = null; });
+    .catch((e) => { console.warn('The flora would not load: the old plants are drawn.', e); loaded = null; })
+    .finally(() => { settled = true; });
   return loaded;
 }
+/** Whether the flora's files have come in or failed (the loading screen waits for them: src/render/warm-list.js). */
+export const floraSettled = () => settled;
 /** For the tests: put parsed files in place (null: none). */
-export function setFloraAssetsForTest(a) { loaded = a; loading = a ? Promise.resolve() : null; }
+export function setFloraAssetsForTest(a) { loaded = a; loading = a ? Promise.resolve() : null; settled = !!a; }
 
 // ───────── the generated trees (flora-gen.js): a world's pool laid beside the files' species ─────────
 /** What a generated species is drawn as till its world's pool is built (a second or a few after arriving): the nearest of the files' species. */
