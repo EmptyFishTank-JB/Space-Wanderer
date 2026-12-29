@@ -251,16 +251,22 @@ The run uses the real game (`index.html`), held still for each picture with its 
   - R lights the burn (`escape-3-lit`, swinging up);
   - climbing at 383 m/s 8.5 s in (`escape-4-burning`);
   - the autopilot cuts it after 14 s, 62.6 km down and climbing at 549 m/s: 3.9% of the tank, heat peaking at 46%, nothing marked (`escape-5-clear`).
+  - The same on 2026-12-29 with the panel (RESCUE, ESCAPE CLEAR): 376 m/s 8.5 s in, cut after 14 s 62.7 km down at 535 m/s, 4.0% of the tank.
 - **deep:**
   - 84 km down (8.6 bar), away from the storm, the margin is RED, DRIVE BURNS OUT (39 s) (`deep-1-red-margin`);
   - burned anyway, after 31 s the thrusters and coils are named, overheating and damaged, and the heat is at 120% (`deep-2-damage`);
   - SHIFT+R vents (`deep-3-vent`). The escape cue sits at the edge of the middle of the view when the vector is further out, clear of the side panels.
 - Under the storm, the gusts are rough enough (0.6) that the deep burn tumbles before its parts are named, so the deep run is away from it.
+- **atwill** (2026-12-29; the quiet air at lat -0.4, lon 2.0, nose up 85°, the throttle full):
+  - from the cloud tops (3.2 km over the 1-bar level, 0.9 bar), climbing at 133 m/s, the prompt R REDLINE BURN: FAST CLIMB (OPTIONAL) (`atwill-tops-1-climbing`); R lights it, the panel OPTIONAL and ESCAPE CLEAR (`atwill-tops-2-lit`); 7.5 s in, 703 m/s and 6.5 km up, the heat at 36%, DAMAGE IN 17 S (`atwill-tops-3-burning`); R cuts it, COOLDOWN 11 S, the ship still climbing at 638 m/s (`atwill-tops-4-cooling`);
+  - from the NH4SH deck (32.8 km under it, 2.7 bar): 121 m/s, then 617 m/s 7.5 s in (`atwill-nh4sh-*`); 2.2% of the tank each.
+- **climb** (2026-12-29), from 30 km under the 1-bar level to 55 km over it, the nose held up: the boost alone (Tab held) 202.9 s; the burn (cut at 0.8 heat, lit again once cool and under 0.5, the boost between) 154.6 s, 55.4 s of it burning in 5 lights, 4.0% of the tank, the heat peaking at 0.9 (`climb-burn-top`). Game seconds; the game's own step, so not SwiftShader-dependent.
+- **before:** `shots/before/` holds the same escape and deep moments from main 51bc6814, with the old bare RL meter.
 - **tumble:**
   - under the storm with the guidance failed and nobody steering, it tumbles in about 3 s (`tumble-1-tumbling`, 2.8 rad/s);
   - R cuts the burn, and the autopilot has caught it within 6 s (`tumble-2-caught`).
 
-The card's frame, holding the moment, took a median of about 89 ms on SwiftShader (34 frames; 199 ms in an earlier run the same day, so the software card's times swing widely). That is not the game's time: run with `--realgpu` on the owner's card.
+The card's frame, holding the moment, took a median of about 89 ms on SwiftShader (34 frames; 199 ms in an earlier run the same day, so the software card's times swing widely; 57.6 ms over 50 frames on 2026-12-29, p90 77.9). That is not the game's time: run with `--realgpu` on the owner's card.
 
 ## Left, and for the owner
 

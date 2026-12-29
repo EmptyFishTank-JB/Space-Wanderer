@@ -22,8 +22,8 @@
     "docs/redline/shots/escape-5-clear.png"
    ],
    "before": {
-    "alt": -66.66952060276526,
-    "bar": 6.08147994701735,
+    "alt": -66.6564013826719,
+    "bar": 6.079800502460812,
     "margin": {
      "level": "green",
      "t": 13,
@@ -31,18 +31,18 @@
     }
    },
    "after": {
-    "alt": -62.58557276937063,
-    "burnS": 14.2,
-    "fuelUsed": 0.035,
-    "heatPeak": 0.459,
-    "hull": 0.9999815652967932,
+    "alt": -62.67644885223126,
+    "burnS": 14.3,
+    "fuelUsed": 0.0355,
+    "heatPeak": 0.461,
+    "hull": 0.999983181418239,
     "parts": {
      "t1": 1,
      "t2": 1,
      "plant": 1,
      "coils": 1
     },
-    "seals": 0.9987520692182508,
+    "seals": 0.9988510605740308,
     "said": [
      "REDLINE BURN: hold the escape vector",
      "Clear of the depths: burn cut after 14 s. Cooling down"
@@ -56,8 +56,8 @@
     "docs/redline/shots/deep-3-vent.png"
    ],
    "before": {
-    "alt": -84.04377366550034,
-    "bar": 8.64791450975998,
+    "alt": -84.03201090771472,
+    "bar": 8.645964844620977,
     "margin": {
      "level": "red",
      "t": 39,
@@ -65,40 +65,128 @@
     }
    },
    "after": {
-    "alt": -71.54972213096335,
-    "hull": 0.8434402303600024,
-    "heat": 0.8361663469226978,
+    "alt": -71.57825394297834,
+    "hull": 0.843451261507796,
+    "heat": 0.8361665826440029,
     "parts": {
-     "t1": 0.7359005077339361,
-     "t2": 0.6927907579162246,
-     "plant": 0.7361222976968208,
-     "coils": 0.595606326103689
+     "t1": 0.7339659319558341,
+     "t2": 0.6969584526429744,
+     "plant": 0.7361439558530508,
+     "coils": 0.5956249047219824
     },
     "said": [
      "EMERGENCY VENT: burn cut, heat dumped. Thrusters back in 3 s"
     ]
    }
   },
-  "tumble": {
-   "shots": [
-    "docs/redline/shots/tumble-1-tumbling.png",
-    "docs/redline/shots/tumble-2-caught.png"
-   ],
-   "tumbled": true,
-   "after": {
-    "recovered": true,
-    "hull": 0.9999791140659251,
-    "said": [
-     "Redline burn cut after 3 s. Cooling down: 10 s",
-     "Control back: the spin is out"
-    ]
+  "atwill": {
+   "tops": {
+    "shots": [
+     "docs/redline/shots/atwill-tops-1-climbing.png",
+     "docs/redline/shots/atwill-tops-2-lit.png",
+     "docs/redline/shots/atwill-tops-3-burning.png",
+     "docs/redline/shots/atwill-tops-4-cooling.png"
+    ],
+    "before": {
+     "alt": 3.2101679125917144,
+     "bar": 0.8932393690560577,
+     "vs": 133.43017335627692
+    },
+    "burning": {
+     "alt": 6.451801701041404,
+     "vs": 702.9662932508634,
+     "heat": 0.35545454545454447,
+     "fuel": 0.9775000000000025,
+     "on": true,
+     "said": [
+      "REDLINE BURN: full climb. Cut it before the heat reaches the red line"
+     ]
+    },
+    "after": {
+     "alt": 7.122425955312792,
+     "vs": 638.4467552404219,
+     "cool": 10.749999999999995,
+     "heat": 0.32545454545454444,
+     "said": [
+      "Redline burn cut after 7 s. Cooling down: 12 s"
+     ]
+    }
+   },
+   "nh4sh": {
+    "shots": [
+     "docs/redline/shots/atwill-nh4sh-1-climbing.png",
+     "docs/redline/shots/atwill-nh4sh-2-lit.png",
+     "docs/redline/shots/atwill-nh4sh-3-burning.png",
+     "docs/redline/shots/atwill-nh4sh-4-cooling.png"
+    ],
+    "before": {
+     "alt": -32.815649010124616,
+     "bar": 2.720838401808494,
+     "vs": 120.96481471217318
+    },
+    "burning": {
+     "alt": -29.830338559346274,
+     "vs": 616.9080711910467,
+     "heat": 0.35545454545454447,
+     "fuel": 0.9775000000000025,
+     "on": true,
+     "said": [
+      "REDLINE BURN: full climb. Cut it before the heat reaches the red line"
+     ]
+    },
+    "after": {
+     "alt": -29.26170812410419,
+     "vs": 538.9439452375717,
+     "cool": 10.749999999999995,
+     "heat": 0.32545454545454444,
+     "said": [
+      "Redline burn cut after 7 s. Cooling down: 12 s"
+     ]
+    }
    }
+  },
+  "climb": {
+   "from": -30,
+   "to": 55,
+   "boost": {
+    "s": 202.9,
+    "reached": true,
+    "lights": 0,
+    "burnS": 0,
+    "fuelUsed": 0,
+    "heatPeak": 0.3,
+    "hull": 1,
+    "parts": {
+     "t1": 1,
+     "t2": 1,
+     "plant": 1,
+     "coils": 1
+    }
+   },
+   "burn": {
+    "s": 154.6,
+    "reached": true,
+    "lights": 5,
+    "burnS": 55.4,
+    "fuelUsed": 0.0405,
+    "heatPeak": 0.9,
+    "hull": 1,
+    "parts": {
+     "t1": 1,
+     "t2": 1,
+     "plant": 1,
+     "coils": 1
+    }
+   },
+   "shots": [
+    "docs/redline/shots/climb-burn-top.png"
+   ]
   }
  },
  "frameMs": {
-  "frames": 34,
-  "median": 89.1,
-  "p90": 91.9
+  "frames": 50,
+  "median": 57.6,
+  "p90": 77.9
  },
  "errors": []
 }
