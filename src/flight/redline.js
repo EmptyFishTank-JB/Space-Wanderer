@@ -8,7 +8,11 @@
 // still do that and more, nothing changes (grip 1). Where what is left of the thrust can't hold the ship's weight any
 // more, flight assist loses its grip and the ship sinks: deeper, the thrust falls further and the pressure climbs
 // toward the hull's rating. That band, between where the drive stops holding and where the hull gives, is the danger
-// zone the Redline Burn is for, and it is the only place it can be lit (rare and situational).
+// zone the Redline Burn was made for: there it is the rescue (the escape margin, the autopilot cutting it once clear).
+// Since 2026-12-29 (the owner, docs/DECISIONS.md) it can be lit at will anywhere in a giant's air, the same gate as the
+// ship being in the giant's atmosphere (craft.js airStep): higher up, where the drive still holds, it is a fast climb
+// out of the clouds for its price, and the pilot cuts it (or the heat, the fuel or leaving the air does). Outside a
+// giant's air it can't be lit.
 //
 // The burn: the drive's chamber run far over pressure, every bit of thrust down the nose. Thrust k times the normal
 // drive's (a light hull more, a heavy survey ship less), with a higher rated ambient pressure (BURN_BAR times), so it
@@ -59,8 +63,11 @@ export const RL = {
   VENT_HEAT: 0.35, VENT_S: 3, VENT_COILS: 0.08, VENT_HULL: 0.03,
   /** The cooldown after a burn: base seconds, more for each second burned, at most. */
   COOL_BASE: 8, COOL_PER_S: 0.5, COOL_MAX: 40,
-  /** Seconds safe before the autopilot cuts a burn that has got you out. */
+  /** Seconds safe before the autopilot cuts a rescue burn (one lit in the danger zone) that has got you out. A burn lit at will isn't cut for being safe. */
   CLEAR_S: 2,
+  /** Calm air (the gusts' intensity under CALM_TURB, guidance working, no thruster pulling): the veer allows CALM_VEER_LIMIT (rad) off the vector for CALM_VEER_HOLD seconds
+   * before the tumble, easing to VEER_LIMIT and VEER_HOLD by ROUGH_TURB. A pilot leaning the burn in still air isn't flipped: it is the air's shove that overpowers the steering. */
+  CALM_TURB: 0.12, ROUGH_TURB: 0.4, CALM_VEER_LIMIT: (80 * Math.PI) / 180, CALM_VEER_HOLD: 3.5,
   /** The pressure's slower work: the hull's fatigue from FATIGUE_FROM of its rating up (a share a second at the rating), the seals' wear from SEAL_FROM. */
   FATIGUE_FROM: 0.75, FATIGUE: 0.0015, SEAL_FROM: 0.6, SEAL_WEAR: 0.003,
   /** A leaking seal: heat in (a share a second) and hull wear (a share a second), each at a fully failed seal at the hull's rating. */
@@ -287,11 +294,15 @@ export function redlineTick(scene, c, input, dt, say) {
     if (r.on) end('cut', `Redline burn cut after ${Math.round(r.t)} s. Cooling down: ${Math.ceil(r.cool || cooldownFor(r.t))} s`);
     else if (r.vent > 0) say(c, 'The drive is venting: wait for the thrusters', 2);
     else if (r.cool > 0) say(c, `Redline cooling: ${Math.ceil(r.cool)} s`, 2);
-    else if (!x || !x.zone) say(c, 'No redline burn here: only in real danger (the drive can\'t hold you up)', 3);
+    else if (!x) say(c, 'No redline burn here: only inside a gas giant\'s air', 3); // (at will anywhere in a giant's air since 2026-12-29: the owner)
     else if (c.gear) say(c, 'Raise the landing gear first (L)', 2);
     else if (c.fuel !== undefined && c.fuel < 0.01) say(c, 'Not enough fuel for a redline burn', 2.5);
     else if (partsOf(c).coils <= 0.05) say(c, 'The drive coils have failed: no redline burn', 3);
-    else { r.on = true; r.t = 0; r.veerT = 0; r.clearT = 0; r.events.push('ignite'); say(c, 'REDLINE BURN: hold the escape vector', 3); }
+    else {
+      // (lit in the danger zone, it is the rescue: the autopilot cuts it once clear; lit at will higher up, the pilot cuts it)
+      r.on = true; r.t = 0; r.veerT = 0; r.clearT = 0; r.rescue = !!x.zone; r.events.push('ignite');
+      say(c, r.rescue ? 'REDLINE BURN: hold the escape vector' : 'REDLINE BURN: full climb. Cut it before the heat reaches the red line', 3);
+    }
   } else if (ask === 'abort') {
     if (r.on || r.tumble || (c.heat || 0) > 0.5) {
       const was = r.on;
@@ -302,7 +313,7 @@ export function redlineTick(scene, c, input, dt, say) {
       if (was) r.cool = Math.max(r.cool, cooldownFor(r.t));
       r.events.push('vent');
       say(c, `EMERGENCY VENT: ${was ? 'burn cut, ' : ''}heat dumped. Thrusters back in ${RL.VENT_S} s`, 3);
-    } else say(c, 'Nothing to vent', 1.5);
+    } else say(c, 'Nothing to vent: the redline vent is for a burn running or a hot drive', 2);
   }
   if (r.on && c.mode !== 'normal') end('cut', null);
   if (r.on && !x) end('clear', 'Out of the deep air: redline burn cut', 3);
@@ -338,20 +349,31 @@ export function redlineTick(scene, c, input, dt, say) {
     const th = Math.acos(clamp(v3.dot(c.f, x.e), -1, 1)), closing = dt > 0 && r.th != null ? (r.th - th) / dt : 0;
     r.th = th;
     // (swinging round onto the vector, as at the light, is no veer: only off it and not closing on it)
-    r.veerT = th > RL.VEER_LIMIT && closing < RL.CLOSING ? r.veerT + dt : Math.max(0, r.veerT - 2 * dt);
-    if (!r.tumble && r.veerT > RL.VEER_HOLD) {
+    const V = veerLimits(c, r, x);
+    r.veerT = th > V.limit && closing < RL.CLOSING ? r.veerT + dt : Math.max(0, r.veerT - 2 * dt);
+    if (!r.tumble && r.veerT > V.hold) {
       const rot = c.rot || [0, 0, 0], m = Math.hypot(rot[0], rot[1]) || 1, d = r.dist || [0, 0];
       const dir = m > 0.05 ? [rot[0] / m, rot[1] / m] : [Math.sign(d[0]) || 1, Math.sign(d[1]) || 0];
       r.tumble = { w: [dir[0] * RL.TUMBLE_START, dir[1] * RL.TUMBLE_START, 0.6 * (Math.sign(dir[1]) || 1)], t: 0 };
       r.events.push('tumble');
       say(c, 'LOST CONTROL: TUMBLING. Cut the burn and counter-steer', 4);
     }
-    // clear of the depths: the autopilot cuts it
-    r.clearT = x.safe ? (r.clearT || 0) + dt : 0;
+    // clear of the depths: the autopilot cuts a rescue burn (one lit at will burns on until the pilot cuts it)
+    r.clearT = x.safe && r.rescue !== false ? (r.clearT || 0) + dt : 0;
     if (r.clearT >= RL.CLEAR_S && !r.tumble) end('clear', `Clear of the depths: burn cut after ${Math.round(r.t)} s. Cooling down`, 4);
   } else r.th = 0;
   if (r.tumble) tumbleStep(c, r, s, input, dt, say);
   else r.stress = Math.max(0, r.stress - 0.05 * dt);
+}
+
+/**
+ * How far off the escape vector a burn may run, and for how long, before it tumbles: { limit (rad), hold (s) }. In rough
+ * air, with guidance failed or a thruster pulling, VEER_LIMIT for VEER_HOLD (the air's shove or the pull overpowers the
+ * steering); in calm air with guidance working, the wider CALM_VEER_LIMIT for CALM_VEER_HOLD, easing between.
+ */
+export function veerLimits(c, r = c.redline || {}, x = r.ctx) {
+  const pull = Math.abs(partsOf(c).pull), rough = (r.gfail || 0) > 0 || pull > 0.25 ? 1 : clamp((((x && x.turb) || 0) - RL.CALM_TURB) / (RL.ROUGH_TURB - RL.CALM_TURB), 0, 1);
+  return { limit: RL.CALM_VEER_LIMIT + (RL.VEER_LIMIT - RL.CALM_VEER_LIMIT) * rough, hold: RL.CALM_VEER_HOLD + (RL.VEER_HOLD - RL.CALM_VEER_HOLD) * rough, rough };
 }
 
 /** The tumble's step: spun up under the burn, dying away without it, faster counter-steered, caught by the autopilot once slow; the frame's stress, and the break-up. */
@@ -411,7 +433,7 @@ export function redlineAir(scene, c, a, body, dt, say) {
   const e = escapeVector(c.p, c.v, a.wind);
   const wasZone = r.ctx && r.ctx.zone;
   r.ctx = { t, body: body.id, bar, rated, g, zone: D.zone, safe: D.safe, deficit: D.deficit, grip: D.grip, kN: D.kN, turb: rough ? rough.turb : 0, e };
-  if (D.zone && !wasZone && !on) nag(r, t, 'zone', 20, () => say(c, D.deficit > 0 ? 'The drive can\'t hold you up here: you\'re sinking. Redline burn ready' : 'Deep: the drive is losing its grip. Redline burn ready', 4));
+  if (D.zone && !wasZone && !on) nag(r, t, 'zone', 20, () => say(c, D.deficit > 0 ? 'The drive can\'t hold you up here: you\'re sinking. Redline burn ready to climb out' : 'Deep: the drive is losing its grip. Redline burn ready to climb out', 4));
   if ((D.zone || on) && !(r.mAt > t - 0.25)) { r.mAt = t; r.margin = escapeMargin(c, body, scene.mt || 0); }
   if (!D.zone && !on) r.margin = null;
 }
@@ -425,7 +447,7 @@ export function redlineView(c, t = 0) {
   const s = burnSpec(c), r = c && c.redline;
   if (!s || !r) return null;
   const x = r.ctx && r.ctx.t > t - 0.5 ? r.ctx : null, P = partsOf(c);
-  const show = r.on || r.tumble || r.cool > 0 || r.vent > 0 || (x && x.zone);
+  const show = r.on || r.tumble || r.cool > 0 || r.vent > 0 || (x && x.zone); // (lit at will, it shows while it burns and cools; idle out of danger, nothing)
   if (!show) return null;
   const W = [];
   if (r.tumble) W.push(['TUMBLING: CUT THE BURN, COUNTER-STEER', 'red']);
@@ -436,7 +458,25 @@ export function redlineView(c, t = 0) {
   if (r.seals < 0.8) W.push([`HULL SEALS ${Math.round(r.seals * 100)}%: LEAKING`, r.seals < 0.5 ? 'red' : 'amber']);
   if (r.stress > 0.3) W.push([`FRAME STRESS ${Math.round(r.stress * 100)}%`, r.stress > 0.6 ? 'red' : 'amber']);
   if (x && x.deficit > 0 && !r.on) W.push([`SINKING: THE DRIVE ${Math.round(x.deficit * 10) / 10} M/S2 SHORT`, 'amber']);
-  return { on: r.on, t: r.t, holdS: s.holdS, heat: c.heat || 0, cool: r.cool, vent: r.vent, zone: !!(x && x.zone), safe: !!(x && x.safe), margin: r.margin || null, e: x ? x.e : null, th: r.th || 0, tumble: r.tumble ? Math.hypot(...r.tumble.w) : 0, gfail: r.gfail, stress: r.stress, parts: P, seals: r.seals, sinking: x ? Math.max(0, x.deficit) : 0, push: r.dist || [0, 0], ap: r.ap || null, warnings: W.slice(0, 5) };
+  const zone = !!(x && x.zone), rescue = r.on ? r.rescue !== false : zone;
+  return { on: r.on, t: r.t, holdS: s.holdS, heat: c.heat || 0, cool: r.cool, vent: r.vent, zone, rescue, optional: !rescue && !r.tumble, ttd: timeToDamage(c), climb: c.p && c.v ? v3.dot(c.v, v3.norm(c.p)) * 1000 : 0, verdict: verdictOf(r.margin, !rescue), safe: !!(x && x.safe), margin: r.margin || null, e: x ? x.e : null, th: r.th || 0, tumble: r.tumble ? Math.hypot(...r.tumble.w) : 0, gfail: r.gfail, stress: r.stress, parts: P, seals: r.seals, sinking: x ? Math.max(0, x.deficit) : 0, push: r.dist || [0, 0], ap: r.ap || null, warnings: W.slice(0, 5) };
+}
+
+/**
+ * Seconds until the burn starts marking parts (the hottest part, the coils under the burn, past HEAT_DAMAGE): burning,
+ * from now; not burning, if it were lit now. 0 once past it; Infinity for a craft without a burn.
+ */
+export function timeToDamage(c) {
+  const s = burnSpec(c);
+  if (!s) return Infinity;
+  const T = partTemps(c, c.heat || 0, 0, true), hot = Math.max(T.t1, T.t2, T.coils), rate = s.heatIn - RL.COOL;
+  return hot >= RL.HEAT_DAMAGE ? 0 : rate > 0 ? (RL.HEAT_DAMAGE - hot) / rate : Infinity;
+}
+/** The escape verdict in plain words, from the margin: 'CLEAR' (green), 'COSTLY' (amber), 'WON\'T MAKE IT' (red); out of danger (optional), 'CLEAR'; null while not worked out. */
+export function verdictOf(m, optional = false) {
+  if (optional && (!m || m.ok)) return 'CLEAR';
+  if (!m) return null;
+  return { green: 'CLEAR', amber: 'COSTLY', red: 'WON\'T MAKE IT' }[m.level] || null;
 }
 
 /** What mending the burn's damage costs at a port (credits): the parts and the seals, at `perShare` a whole part. */
