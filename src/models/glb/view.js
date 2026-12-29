@@ -9,7 +9,7 @@
 // is the model's (x fore, y starboard, z up, meters).
 import { loadGlb } from './load.js';
 import { LodFade, thresholdsOf, lodPx } from './lod.js';
-import { zoneGraph, zoneAt, wantedZones, visibleZones, planEviction, hops, ZONES } from './zones.js';
+import { zoneGraph, zoneAt, wantedZones, visibleZones, planEviction, hops, clipRect } from './zones.js';
 import { collisionWorld } from './collide.js';
 
 /** The reference lens's focal length (src/render/celestial.js FOCAL_REF: 160 / tan(0.625), tests/glb-view.test.mjs keeps them equal). */
@@ -95,25 +95,48 @@ export function subInstance(I, R, s, t) {
   const sc = I.sc || 1, q = [I.q[0] - sc * t[0], I.q[1] - sc * t[1], I.q[2] - sc * t[2]];
   return { ...I, q: RT(R, q), sc: sc * s, rows: [RT(R, I.rows[0]), RT(R, I.rows[1]), RT(R, I.rows[2])], L: RT(R, I.L), U: RT(R, I.U) };
 }
-/** Whether a sphere (center c in the instance's frame, radius r, both before the instance's scale) can be seen: 'behind', 'off', 'tiny' or true. */
-export function sphereSeen(I, c, r, view, minPx = GLB_BUDGET.minPx) {
+/** A sphere's box on the screen (pixels from the middle, y up: [x0, y0, x1, y1]), true where it reaches round the eye, or 'behind'. */
+export function sphereRect(I, c, r, view) {
   const sc = I.sc || 1, d = [c[0] * sc - I.q[0], c[1] * sc - I.q[1], c[2] * sc - I.q[2]], R = r * sc;
   const z = I.rows[2][0] * d[0] + I.rows[2][1] * d[1] + I.rows[2][2] * d[2];
   if (z < -R) return 'behind';
   if (z - R < 0.05) return true; // (round the eye: drawn)
   const x = I.rows[0][0] * d[0] + I.rows[0][1] * d[1] + I.rows[0][2] * d[2], y = I.rows[1][0] * d[0] + I.rows[1][1] * d[1] + I.rows[1][2] * d[2];
   const pr = (view.FOCAL * R) / (z - R), cx = (view.FOCAL * x) / z, cy = (view.FOCAL * y) / z;
-  if (cx + pr < -view.W / 2 || cx - pr > view.W / 2 || cy + pr < -view.H / 2 || cy - pr > view.H / 2) return 'off';
-  if ((view.FOCAL * R) / z < minPx) return 'tiny';
+  return [cx - pr, cy - pr, cx + pr, cy + pr, (view.FOCAL * R) / z];
+}
+/**
+ * Whether a sphere (center c in the instance's frame, radius r, both before the instance's scale) can be seen: 'behind', 'off', 'tiny' or true. rect: a
+ * screen box it must reach into (a doorway it is seen through: sphereRect's units), or null for the whole view.
+ */
+export function sphereSeen(I, c, r, view, minPx = GLB_BUDGET.minPx, rect = null) {
+  const b = sphereRect(I, c, r, view);
+  if (b === 'behind' || b === true) return b === true ? true : 'behind';
+  const vw = [-view.W / 2, -view.H / 2, view.W / 2, view.H / 2], w = rect && rect !== true ? clipRect(vw, rect) : vw;
+  if (!w || b[2] < w[0] || b[0] > w[2] || b[3] < w[1] || b[1] > w[3]) return 'off';
+  if (b[4] < minPx) return 'tiny';
   return true;
 }
+/** A doorway's box on the screen (its sphere's), clipped to the view: null where it is out of the view. */
+function portalRect(I, L, view) {
+  const b = sphereRect(I, L.p, L.r, view);
+  if (b === 'behind') return null;
+  if (b === true) return true;
+  return clipRect([-view.W / 2, -view.H / 2, view.W / 2, view.H / 2], b);
+}
+/**
+ * The light inside a zone (its own floodlit air, as the drum's hangar is lit: gpu-models.js LIGHT.ambHangar): no star and no planetshine through the walls,
+ * an even light everywhere and a light from above on what faces up. The lamps (emissive materials) glow as ever. GLB_INTERIOR: { amb, top }.
+ */
+export const GLB_INTERIOR = { amb: 0.42, top: 0.5 };
+const interiorOf = (I) => ({ ...I, sun: 0, sun0: 0, amb: GLB_INTERIOR.amb, amb0: GLB_INTERIOR.amb, top: GLB_INTERIOR.top, U: [0, 0, 1], env: 1, air: 0, noPs: 1 });
 
 /**
  * An asset's draws for an instance I (the asset's frame) into items: its static chunks, its kit instances (a kit piece from `kit`, the shared kit
  * set's, where it has the same name), its moving parts (posed by pose(name) -> { R, t } or null, about their own origins). dither: the LOD share
  * (0 none). Returns { drawn, waiting }.
  */
-function assetItems(asset, I, ctx, items, { dither = 0, kit = null, pose = null } = {}) {
+function assetItems(asset, I, ctx, items, { dither = 0, kit = null, pose = null, rect = null } = {}) {
   const view = ctx.view, S = ctx.stats;
   let drawn = 0, waiting = 0;
   const push = (Isub, e) => {
@@ -122,7 +145,7 @@ function assetItems(asset, I, ctx, items, { dither = 0, kit = null, pose = null 
     drawn++;
   };
   for (const c of asset.chunks) {
-    const v = sphereSeen(I, c.center, c.radius, view);
+    const v = sphereSeen(I, c.center, c.radius, view, GLB_BUDGET.minPx, rect);
     if (v !== true) { if (v === 'tiny') S.tiny++; else S.culled++; continue; }
     S.chunks++;
     push(subInstance(I, ID, 1, c.center), c.entry);
@@ -131,7 +154,7 @@ function assetItems(asset, I, ctx, items, { dither = 0, kit = null, pose = null 
     const M = kit && mesh.kit && kit.has(mesh.kit) ? kit.get(mesh.kit) : mesh;
     for (const c of M.chunks) {
       const ct = [0, 1, 2].map((k) => x.t[k] + x.s * Rv(x.R, c.center)[k]);
-      const v = sphereSeen(I, ct, c.radius * x.s, view);
+      const v = sphereSeen(I, ct, c.radius * x.s, view, GLB_BUDGET.minPx, rect);
       if (v !== true) { if (v === 'tiny') S.tiny++; else S.culled++; continue; }
       S.instances++;
       push(subInstance(I, x.R, x.s, ct), c.entry);
@@ -269,12 +292,13 @@ export class GlbSet {
     const S = ctx.stats;
     let shown = false, extOn = true;
     const loadedZone = (n) => (n === 'outside' ? this.levels.some((L) => L.asset) : !!(this.zones.get(n) && this.zones.get(n).asset && allSent(store, this.zones.get(n).asset)) || (n === cur && !!(this.zones.get(n) && this.zones.get(n).asset)));
-    let vis = new Set();
+    let vis = new Map();
     if (hasZones && cur) {
-      vis = visibleZones(G, cur, { portalSeen: (L) => sphereSeen(I, L.p, L.r, view, 0) === true, doorOpen: (L) => (L.door ? this.doorOpen(L.door) : true), loaded: loadedZone });
+      vis = visibleZones(G, cur, { portalRect: (L) => portalRect(I, L, view), doorOpen: (L) => (L.door ? this.doorOpen(L.door) : true), loaded: loadedZone });
       extOn = cur === 'outside' || vis.has('outside');
     }
-    this.visible = vis;
+    this.visible = new Set(vis.keys());
+    const extRect = cur && cur !== 'outside' ? vis.get('outside') || null : null; // (the exterior seen from inside: only through its doorway's box)
     if (extOn && this.levels.length) {
       const R = this.manifest.radius || (this.levels.find((L) => L.asset) || { asset: { radius: 1 } }).asset.radius || 1;
       const T = thresholdsOf(R, this.lodM.slice(0, this.levels.length - 1), GLB_FOCAL_REF), px = lodPx(R, I.dm || Math.hypot(...I.q), view.FOCAL);
@@ -282,7 +306,7 @@ export class GlbSet {
       this.lodNow = plan;
       if (plan) {
         // (a crossfade: the level coming in by its share t of a 4 x 4 screen door, the other the rest; the pass's own dither, gpu-models-glsl.js vDith)
-        const a = this.levels[plan.lod].asset, t2 = plan.other != null ? plan.t : 1, opt = { kit: this.kitMap, pose: (n) => this.poses.get(n) };
+        const a = this.levels[plan.lod].asset, t2 = plan.other != null ? plan.t : 1, opt = { kit: this.kitMap, pose: (n) => this.poses.get(n), rect: extRect };
         if (plan.other != null && t2 > 0) { assetItems(a, I, ctx, items, { ...opt, dither: Math.max(t2, 1e-3) }); assetItems(this.levels[plan.other].asset, I, ctx, items, { ...opt, dither: -Math.max(t2, 1e-3) }); }
         else if (plan.other != null) assetItems(this.levels[plan.other].asset, I, ctx, items, opt);
         else assetItems(a, I, ctx, items, opt);
@@ -293,12 +317,13 @@ export class GlbSet {
       for (const i of [on - 1, on + 1]) { const L = this.levels[i]; if (L && L.asset) for (const e of entriesOf(L.asset)) if (!preload(ctx, e)) break; }
     }
     // ── the zones on show ──
-    for (const n of vis) {
+    const Iin = vis.size ? interiorOf(I) : null;
+    for (const [n, rect] of vis) {
       if (n === 'outside') continue;
       const z = this.zones.get(n);
       if (!z || !z.asset) continue;
       z.seen = this.frame;
-      assetItems(z.asset, I, ctx, items, { kit: this.kitMap, pose: (q) => this.poses.get(q) });
+      assetItems(z.asset, Iin, ctx, items, { kit: this.kitMap, pose: (q) => this.poses.get(q), rect: rect === true ? null : rect }); // (a zone through a doorway: only what reaches into the doorway's box)
       shown = true;
     }
     // the wanted zones' chunks sent ahead (the kit's first, which they share)
@@ -306,8 +331,8 @@ export class GlbSet {
     for (const n of [...want].sort((a, b) => (a === cur ? -1 : b === cur ? 1 : 0))) { const z = this.zones.get(n); if (z && z.asset) for (const e of entriesOf(z.asset)) if (!preload(ctx, e)) break; }
     // ── what goes: the zones not wanted, past the budget ──
     const resident = [...this.zones.values()].filter((z) => z.asset).map((z) => ({ name: z.name, bytes: z.asset.bytes, seen: z.seen }));
-    for (const n of planEviction(resident, new Set([...want, ...vis]), this.zoneBytes, G, cur === 'outside' ? null : cur)) this.dropZone(n);
-    S.zone = cur; S.visible = [...vis]; S.resident = resident.length; S.residentBytes = this.zoneResident();
+    for (const n of planEviction(resident, new Set([...want, ...vis.keys()]), this.zoneBytes, G, cur === 'outside' ? null : cur)) this.dropZone(n);
+    S.zone = cur; S.visible = [...vis.keys()]; S.resident = resident.length; S.residentBytes = this.zoneResident();
     return shown;
   }
 }

@@ -209,8 +209,8 @@ function zone(Z, kitMeshes) {
     if (d) { if (inward > 0) P.grid([x, d[1] - 1.2, z0 + 3], [0, 0, H - 3], [0, 2.4, 0], 2, 3); else P.grid([x, d[1] - 1.2, z0 + 3], [0, 2.4, 0], [0, 0, H - 3], 3, 2); }
   });
   wallX(x0, 1); wallX(x1, -1);
-  room(`${Z.name}_wall_y0`, m.wall, (P) => P.grid([x0, y0, z0], [X, 0, 0], [0, 0, H], nx, nz));
-  room(`${Z.name}_wall_y1`, m.wall, (P) => P.grid([x0, y1, z0], [0, 0, H], [X, 0, 0], nz, nx));
+  room(`${Z.name}_wall_y0`, m.wall, (P) => P.grid([x0, y0, z0], [0, 0, H], [X, 0, 0], nz, nx)); // (u x v: +y, into the room)
+  room(`${Z.name}_wall_y1`, m.wall, (P) => P.grid([x0, y1, z0], [X, 0, 0], [0, 0, H], nx, nz)); // (-y, into the room)
   // the kit: crates by EXT_mesh_gpu_instancing, lights and seats and railings as linked duplicates (nodes sharing a mesh)
   const kit = Object.fromEntries(Object.entries(kitMeshes).map(([k, prims]) => [k, w.mesh(k, prims)]));
   let h = 7;

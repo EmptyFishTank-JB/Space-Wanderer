@@ -75,25 +75,37 @@ export function wantedZones(G, cur, depth = ZONES.depth) {
 }
 
 /**
- * The zones to draw: from cur through doorways seen (portalSeen(link) true: its sphere in the view) and open (doorOpen(link) not false), to loaded zones
- * (loaded(name) true; `outside` counts as loaded when the exterior is), up to maxDepth links. Returns a Set (cur in it when it is loaded).
+ * The zones to draw: from cur through doorways seen and open (doorOpen(link) not false), to loaded zones (loaded(name) true; `outside` counts as loaded
+ * when the exterior is), up to maxDepth links. A doorway is seen where portalRect(link) gives its screen box ([x0, y0, x1, y1], or true for the whole
+ * view, or null: not in view) and that box overlaps the box of the doorway it is seen through (a room two doors on is seen only through both). Returns
+ * a Map zone -> the screen box it is seen through (the zone you are in: the whole view, true).
  */
-export function visibleZones(G, cur, { portalSeen, doorOpen = () => true, loaded, maxDepth = ZONES.maxDepth }) {
-  const seen = new Set();
+export function visibleZones(G, cur, { portalRect, doorOpen = () => true, loaded, maxDepth = ZONES.maxDepth }) {
+  const seen = new Map();
   if (!cur) return seen;
-  if (loaded(cur)) seen.add(cur);
-  let front = [cur];
+  if (loaded(cur)) seen.set(cur, true);
+  let front = [[cur, true]];
   for (let d = 0; d < maxDepth && front.length; d++) {
     const next = [];
-    for (const z of front) for (const L of G.links) {
+    for (const [z, via] of front) for (const L of G.links) {
       if (L.a !== z && L.b !== z) continue;
       const o = L.a === z ? L.b : L.a;
-      if (seen.has(o) || !loaded(o) || doorOpen(L) === false || !portalSeen(L)) continue;
-      seen.add(o); next.push(o);
+      if (seen.has(o) || !loaded(o) || doorOpen(L) === false) continue;
+      const r = clipRect(via, portalRect(L));
+      if (!r) continue;
+      seen.set(o, r); next.push([o, r]);
     }
     front = next;
   }
   return seen;
+}
+/** Two screen boxes' overlap (true: the whole view; null: none). */
+export function clipRect(a, b) {
+  if (!a || !b) return null;
+  if (a === true) return b;
+  if (b === true) return a;
+  const r = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+  return r[0] < r[2] && r[1] < r[3] ? r : null;
 }
 
 /**
