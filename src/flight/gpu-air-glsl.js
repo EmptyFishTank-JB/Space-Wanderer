@@ -789,7 +789,11 @@ void main() {
   apWay(d, s, b.y, ij, true, Tr, Li, tl); // (b.y: where it is half hidden)
   oA = vec4(Tr, 1.0);
   oB = vec4(Li, s);
-  oC = vec4(tl, 0.0);
+  // (and the ray's guide for the over pass's upsample, worked out here once a ray: EDGEUP guideAt read it, three texels a ray at every pixel of an edge, twelve rays a pixel)
+  int dd = int(b.w + 0.5);
+  float gT = done == 1 ? 0.0 : done == 3 ? 1.0 : a.y, gBg = done == 1 || done == 3 ? 1.0 : float(dd >> 2);
+  vec3 gL = done == 3 ? vec3(0.0) : vec3(a.z, a.w, b.x);
+  oC = vec4(tl, dot(gL * 0.85 + Li + vec3(128.0 * gT * gBg * 0.6), vec3(0.3, 0.5, 0.2)));
 }`;
 
 /**
@@ -808,8 +812,10 @@ RayV rayV(ivec2 r, bool ap) {
 void addRay(RayV v, float w, inout float T, inout vec3 L, inout float bgK, inout vec3 apT, inout vec3 apL, inout vec3 apTl) {
   T += v.T * w; L += v.L * w; bgK += v.bg * w; apT += (v.apT - 1.0) * w; apL += v.apL * w; apTl += (v.tl - 1.0) * w;
 }
-// (a ray's guide from three texels: its light, T and whether it ends on something, and the clear air's light; what the air lets through taken as its square root)
+// (a ray's guide from three texels: its light, T and whether it ends on something, and the clear air's light; what the air lets through taken as its square root. With the aerial
+// perspective on, the rays' pass has worked it out already, the same sum: its third target's fourth number, one texel)
 float guideAt(ivec2 r, bool ap) {
+  if (ap) return texelFetch(uApC, r, 0).w;
   vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0);
   int dd = int(b.w + 0.5), done = dd & 3;
   float T = done == 1 ? 0.0 : done == 3 ? 1.0 : a.y, bg = done == 1 || done == 3 ? 1.0 : float(dd >> 2);
