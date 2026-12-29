@@ -318,6 +318,7 @@ export class GpuModels {
     if (plan.preload) for (const e of plan.preload) this.meshOf(e); // (a .glb set's chunks queued ahead of being drawn, within the upload queue's budget: src/models/glb/view.js)
     this.queue.pump();
     for (const g of gm) this.finishMesh(g);
+    for (const g of gm) if (g && !g.drawnOnce) { g.drawnOnce = true; this.drawnCount = (this.drawnCount || 0) + 1; } // (models drawn for the first time: what the error check below follows, not the prefetched ones)
     this.last.uploadMs = +(performance.now() - tUp).toFixed(3); // (the meshes' first uploads this frame, the processor's side of them)
     if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
     if (S.droppedTrack) { for (const id of S.droppedTrack) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.droppedTrack = null; } // (a race's track that is over: its parts let go)
@@ -412,7 +413,7 @@ export class GpuModels {
     F.commit();
     if (gl.isContextLost()) return false;
     if (!F.end(R, plan.box)) return false;
-    const err = glError(this, gl, `${F.w}x${F.h}|${this.meshes.size}`); // (a model met for the first time: checked again)
+    const err = glError(this, gl, `${F.w}x${F.h}|${this.drawnCount || 0}`); // (a model drawn for the first time: checked again; meshes prefetched ahead don't count, so a station streaming in doesn't ask the card for errors every frame)
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the models`);
     return true;
   }
