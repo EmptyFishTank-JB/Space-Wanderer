@@ -65,9 +65,9 @@ export const RL = {
   COOL_BASE: 8, COOL_PER_S: 0.5, COOL_MAX: 40,
   /** Seconds safe before the autopilot cuts a rescue burn (one lit in the danger zone) that has got you out. A burn lit at will isn't cut for being safe. */
   CLEAR_S: 2,
-  /** Calm air (the gusts' intensity under CALM_TURB, guidance working, no thruster pulling): the veer allows CALM_VEER_LIMIT (rad) off the vector for CALM_VEER_HOLD seconds
+  /** Calm air (the gusts' intensity under CALM_TURB: about 0.25 is Mavis 1102's quiet air, 0.6 the shear at a deck's edge, 0.8 under the storm; guidance working, no thruster pulling): the veer allows CALM_VEER_LIMIT (rad) off the vector for CALM_VEER_HOLD seconds
    * before the tumble, easing to VEER_LIMIT and VEER_HOLD by ROUGH_TURB. A pilot leaning the burn in still air isn't flipped: it is the air's shove that overpowers the steering. */
-  CALM_TURB: 0.12, ROUGH_TURB: 0.4, CALM_VEER_LIMIT: (80 * Math.PI) / 180, CALM_VEER_HOLD: 3.5,
+  CALM_TURB: 0.3, ROUGH_TURB: 0.7, CALM_VEER_LIMIT: (80 * Math.PI) / 180, CALM_VEER_HOLD: 3.5,
   /** The pressure's slower work: the hull's fatigue from FATIGUE_FROM of its rating up (a share a second at the rating), the seals' wear from SEAL_FROM. */
   FATIGUE_FROM: 0.75, FATIGUE: 0.0015, SEAL_FROM: 0.6, SEAL_WEAR: 0.003,
   /** A leaking seal: heat in (a share a second) and hull wear (a share a second), each at a fully failed seal at the hull's rating. */
@@ -373,7 +373,7 @@ export function redlineTick(scene, c, input, dt, say) {
  */
 export function veerLimits(c, r = c.redline || {}, x = r.ctx) {
   const pull = Math.abs(partsOf(c).pull), rough = (r.gfail || 0) > 0 || pull > 0.25 ? 1 : clamp((((x && x.turb) || 0) - RL.CALM_TURB) / (RL.ROUGH_TURB - RL.CALM_TURB), 0, 1);
-  return { limit: RL.CALM_VEER_LIMIT + (RL.VEER_LIMIT - RL.CALM_VEER_LIMIT) * rough, hold: RL.CALM_VEER_HOLD + (RL.VEER_HOLD - RL.CALM_VEER_HOLD) * rough, rough };
+  return { limit: RL.CALM_VEER_LIMIT * (1 - rough) + RL.VEER_LIMIT * rough, hold: RL.CALM_VEER_HOLD * (1 - rough) + RL.VEER_HOLD * rough, rough }; // (exactly the rough values at 1)
 }
 
 /** The tumble's step: spun up under the burn, dying away without it, faster counter-steered, caught by the autopilot once slow; the frame's stress, and the break-up. */
