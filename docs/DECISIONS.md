@@ -12,6 +12,26 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-29: the Redline Burn can be lit at will in a giant's air (owner)
+
+- **What:** the Redline Burn lights anywhere in a gas giant's air (the same gate as the ship being in the giant's atmosphere,
+  `craft.js airStep`: up to 400 km over the 1-bar level), not only in the danger zone. Out of a giant's air it is refused with one line
+  ("No redline burn here: only inside a gas giant's air"). Overturns the 2026-12-22 spec's "only in real danger" (`docs/redline/README.md`).
+- **Why:** the owner wanted it as a fast way to climb out of the clouds when they choose, not only when it's needed; the old rule
+  ("No redline burn here: only in real danger") read as the game refusing a clear request.
+- **The costs stay physical:** the fuel (8 to 15 times the main drive's draw), the heat (the ship's duration to the damage line), part damage past
+  it, the cooldown, the hull's fatigue deep down. Lit in the danger zone it is the rescue it was (the margin, the autopilot cutting it once clear);
+  lit higher up it burns until the pilot cuts it (or the heat, the fuel, or leaving the air does). The boost is held off while it burns (the drive is
+  already past its limit), and in calm air the veer allows more off the vector before a tumble (rough air, a pulling thruster or guidance failed: as
+  before).
+- **The controls and the HUD (the owner's other two points):** the wheel cut both functions' labels to "REDLINE BURN" (one with an O that read as a 0);
+  they are REDLINE BURN and REDLINE VENT now, the vent only while it burns or the drive is hot. The ids and the combos (B+Y, B+X; R, SHIFT+R) are kept, so
+  saved custom bindings stay. The bare vertical meter is replaced by a labeled panel (HEAT, time to damage, CLIMB, the ESCAPE verdict in words, the burn
+  or cooldown; OPTIONAL out of danger), and a one-time explainer is said the first time it's lit.
+- **Rejected:** moving the vent to a combo farther from B+Y (it would break muscle memory and saved bindings for a confusion the labels caused); an
+  ignition kick or a stronger at-will burn (the thrust is the rescue's, pinned by its margins; it already beats the boost at every sampled depth).
+
+---
 ## 2026-12-28, Claude: what a world keeps is let go when its system is left; caches named by size; a lost page is loaded again
 
 - **Leaving a system lets go of what was made for it** (one hook, `src/render/resource-life.js` `onSystemLeft`, called by `continuum.js` `commitArrival`

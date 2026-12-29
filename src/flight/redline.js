@@ -28,7 +28,7 @@
 // The pilot steers against it (the stick adds its full authority to the autopilot's). Held off the vector past
 // VEER_LIMIT for VEER_HOLD seconds, the ship tumbles like an unbalanced bottle rocket: cut the burn, counter-steer, and
 // the spin dies away (the autopilot catches it once slow enough). Kept burning while tumbling, the frame's stress
-// builds; with the heat over BREAK_HEAT too, it tears itself apart. The emergency vent cuts the burn and dumps heat at
+// builds; with the heat over BREAK_HEAT too, it tears itself apart. The redline vent cuts the burn and dumps heat at
 // a cost (the thrusters out for a few seconds, the coils and hull marked).
 import { v3 } from './world3d.js';
 import { thermoAt, weatherOf, overPressure, PA_PER_BAR } from './atmosphere.js';
@@ -59,7 +59,7 @@ export const RL = {
   TUMBLE_START: 1.4, TUMBLE_MAX: 3.2, SPINUP: 0.7, DECAY: 0.35, COUNTER: 1.0, AP_CATCH: 0.5, AP_CATCH_W: 1.4, RECOVER_W: 0.3,
   /** Break-up: seconds of a full-speed tumble under the burn, heat over BREAK_HEAT, to tear the frame apart. */
   BREAK_S: 6, BREAK_HEAT: 0.9,
-  /** The emergency vent: heat dumped, the thrusters out (s), the coils' and hull's cost. */
+  /** The redline vent (the emergency vent before 2026-12-29): heat dumped, the thrusters out (s), the coils' and hull's cost. */
   VENT_HEAT: 0.35, VENT_S: 3, VENT_COILS: 0.08, VENT_HULL: 0.03,
   /** The cooldown after a burn: base seconds, more for each second burned, at most. */
   COOL_BASE: 8, COOL_PER_S: 0.5, COOL_MAX: 40,
@@ -312,7 +312,7 @@ export function redlineTick(scene, c, input, dt, say) {
       if (c.hull !== undefined) c.hull = Math.max(0.001, c.hull - RL.VENT_HULL);
       if (was) r.cool = Math.max(r.cool, cooldownFor(r.t));
       r.events.push('vent');
-      say(c, `EMERGENCY VENT: ${was ? 'burn cut, ' : ''}heat dumped. Thrusters back in ${RL.VENT_S} s`, 3);
+      say(c, `REDLINE VENT: ${was ? 'burn cut, ' : ''}heat dumped. Thrusters back in ${RL.VENT_S} s`, 3);
     } else say(c, 'Nothing to vent: the redline vent is for a burn running or a hot drive', 2);
   }
   if (r.on && c.mode !== 'normal') end('cut', null);
