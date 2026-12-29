@@ -4930,6 +4930,19 @@ galaxy map's own card its geometry, stars, Milky Way, territory and haze), each 
 - **Tools:** `node tools/loading-shots.mjs` (shots at render scale 1 and 2, the bar's progress, the screen's report; `--software`, `--fake-parallel`, `--realgpu`), `node tools/first-use-probe.mjs` (the first frames
   on entering the galaxy map, a rocky world, a giant's air and a station from a cold start, before and after; `--realgpu`). Tests: `tests/loading-screen.test.mjs`.
 
+### Arrivals without a hitch
+
+After the loading screen, what was left in an arrival's first frames was data: uploads to the card and tables built on the processor (`docs/engine/arrival-hitch.md`).
+Big uploads go through the card's upload queue (`src/render/gpu/upload-queue.js`: chunks of whole rows or bytes, 6 MB a frame, the most urgent first; a resource is drawn
+only once all of it is in, and a frame that must draw it sends the rest at once). The models' new meshes and atlas textures use it; a station's LODs and hangar are baked and
+sent ahead while it is still up to 600 km off, and a LOD not on the card yet is drawn as a coarser one that is, then crossfaded in. The galaxy map sizes its systems by
+their population alone (`space/atlas.js systemPopulation`, not the whole economy), and its star field and populations are made ready a slice a frame while it is shut
+(round where you are, or during a jump's tunnel round where you are going).
+
+- **Tools:** `node tools/arrival-sequence.mjs` (a jump into a system, a drop and descent, a station approach and docking, the galaxy map, each twice: per-frame worst and
+  99th percentile, readbacks, the worst frame's uploads by site; `--profile`, `--draws`, `--root <checkout>` for the before numbers, `--realgpu`). Tests:
+  `tests/upload-queue.test.mjs`, `tests/arrival-stream.test.mjs`, `tests/arrival-prefetch.test.mjs`.
+
 ## Benchmark
 
 **VIDEO, RUN BENCHMARK** (also **DEVELOPER, RUN BENCHMARK**) runs a fixed tour of the heaviest scenes on your own card with your own graphics settings, then writes a report. Start it and cancel it with the controller

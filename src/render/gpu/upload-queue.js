@@ -155,7 +155,10 @@ const byGl = new WeakMap();
 /** The context's queue (made the first time it's asked for). */
 export function queueOf(gl, o) {
   let q = byGl.get(gl);
-  if (!q) { q = new UploadQueue(o); byGl.set(gl, q); }
+  if (!q) {
+    for (const old of queues) if (old.gl && old.gl.isContextLost && old.gl.isContextLost()) { old.clear(); queues.delete(old); } // (a lost card's queue let go, with the bytes it held)
+    q = new UploadQueue(o); q.gl = gl; byGl.set(gl, q);
+  }
   return q;
 }
 /** Every queue's numbers, for the diagnostics and the tools: { pending, pendingBytes, ...stats } summed. */

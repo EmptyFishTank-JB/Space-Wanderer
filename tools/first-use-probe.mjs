@@ -38,7 +38,10 @@ function instrument() {
     wrap('compileShader', function (o, a) { const t = performance.now(); try { return o.apply(this, a); } finally { add('compileMs', performance.now() - t); } });
     wrap('getProgramParameter', function (o, a) { if (a[1] !== this.LINK_STATUS) return o.apply(this, a); const t = performance.now(); try { return o.apply(this, a); } finally { add('waitMs', performance.now() - t); } });
     wrap('getShaderParameter', function (o, a) { if (a[1] !== this.COMPILE_STATUS) return o.apply(this, a); const t = performance.now(); try { return o.apply(this, a); } finally { add('waitMs', performance.now() - t); } });
-    for (const n of ['texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D', 'bufferData', 'bufferSubData']) wrap(n, function (o, a) { const v = a.find((x) => x && x.byteLength !== undefined); if (v) add('bytes', v.byteLength); return o.apply(this, a); });
+    // (a call's own bytes: a chunk of a big array (src/render/gpu/upload-queue.js: a source offset, a length) is its rows, not the whole array)
+    const CH = { 0x1908: 4, 0x1907: 3, 0x8227: 2, 0x1903: 1, 0x8d99: 4, 0x8d98: 3, 0x8228: 2, 0x8d94: 1 };
+    const own = (n, a, v) => { const b = v.BYTES_PER_ELEMENT || 1; if (n === 'bufferSubData') return (typeof a[4] === 'number' ? a[4] : v.length - (a[3] || 0)) * b; const d = n === 'texSubImage2D' ? [a[4], a[5], 1, a[6]] : n === 'texSubImage3D' ? [a[5], a[6], a[7], a[8]] : n === 'texImage2D' ? [a[3], a[4], 1, a[6]] : n === 'texImage3D' ? [a[3], a[4], a[5], a[7]] : null; return d && d[0] > 0 ? Math.min(v.byteLength, d[0] * d[1] * d[2] * (CH[d[3]] || 4) * b) : v.byteLength; };
+    for (const n of ['texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D', 'bufferData', 'bufferSubData']) wrap(n, function (o, a) { const v = a.find((x) => x && x.byteLength !== undefined); if (v) add('bytes', own(n, a, v)); return o.apply(this, a); });
   }
   void T;
 }

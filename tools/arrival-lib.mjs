@@ -110,8 +110,11 @@ export function profileWindow(profile, offsetMs, t0, t1, max = 14) {
     const seen = new Set();
     while (id != null) { const k = name(nodes.get(id)); if (!seen.has(k)) { seen.add(k); total.set(k, (total.get(k) || 0) + dt); } id = parent.get(id); }
   }
+  // (the processor's own work: samples whose leaf is the game's code (a /src/ file), and the garbage collector; the card's calls and waits (drawImage, the GL calls) left out)
+  let jsMs = 0, gcMs = 0;
+  for (const [k, v] of self) { if (/ src\//.test(k)) jsMs += v; else if (/^\(garbage collector\)/.test(k)) gcMs += v; }
   const top = (m) => [...m.entries()].filter(([k]) => !/^\(root\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, max).map(([fn, ms]) => ({ fn, ms: +ms.toFixed(1) }));
-  return { self: top(self), total: top(total) };
+  return { self: top(self), total: top(total), jsMs: +jsMs.toFixed(1), gcMs: +gcMs.toFixed(1) };
 }
 
 /** A frame's draws by site, most megapixels first: [{ site, n, mpx }]. */
