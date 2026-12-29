@@ -241,7 +241,7 @@ export function bakeAsset(doc, opts = {}) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], grow = (c, r) => { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c[k] - r); hi[k] = Math.max(hi[k], c[k] + r); } };
   for (const c of chunks) { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c.lo[k]); hi[k] = Math.max(hi[k], c.hi[k]); } }
   for (const q of [...instances, ...parts]) grow(q.t, meshes[q.mesh].radius * q.s);
-  for (const c of collision) grow(c.c, Math.hypot(...c.h));
+  for (const c of collision) for (let k = 0; k < 3; k++) { const e = Math.abs(c.ax[0][k]) * c.h[0] + Math.abs(c.ax[1][k]) * c.h[1] + Math.abs(c.ax[2][k]) * c.h[2]; lo[k] = Math.min(lo[k], c.c[k] - e); hi[k] = Math.max(hi[k], c.c[k] + e); } // (a box's own extent along each axis)
   if (!Number.isFinite(lo[0])) { lo.fill(0); hi.fill(0); }
   let radius = 0;
   for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) radius = Math.max(radius, Math.hypot(x, y, z));

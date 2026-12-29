@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GlbWriter, GAME, meshoptEncoder, yawR } from './glb-write.mjs';
+import { GlbWriter, GAME, meshoptEncoder, yawR, Prim } from './glb-write.mjs';
 import { toLinear } from '../src/models/glb/gltf.js';
 import { bakeGlb } from '../src/models/glb/asset.js';
 import { buildManifest } from '../src/models/glb/manifest.js';
@@ -26,47 +26,6 @@ const enc = PLAIN ? null : await meshoptEncoder();
 const hexLin = (h) => { const n = parseInt(h.slice(1), 16); return [toLinear((n >> 16) & 255), toLinear((n >> 8) & 255), toLinear(n & 255)]; };
 const lin3 = (c) => c.map(toLinear);
 
-// ───── a primitive built in the game's axes: quads and grids, turned into the file's at the end ─────
-export class Prim {
-  constructor() { this.p = []; this.i = []; }
-  v(x, y, z) { this.p.push(x, y, z); return this.p.length / 3 - 1; }
-  /** A planar polygon, outward by the game's Newell rule (counterclockwise seen from outside in the game's frame). */
-  poly(pts) { const b = this.p.length / 3; for (const q of pts) this.p.push(q[0], q[1], q[2]); for (let k = 1; k + 1 < pts.length; k++) this.i.push(b, b + k, b + k + 1); }
-  /** A grid of nu x nv quads from o along u and v (its outward side: u x v by the game's cross product). */
-  grid(o, u, v, nu, nv) {
-    const b = this.p.length / 3;
-    for (let j = 0; j <= nv; j++) for (let k = 0; k <= nu; k++) this.p.push(o[0] + (u[0] * k) / nu + (v[0] * j) / nv, o[1] + (u[1] * k) / nu + (v[1] * j) / nv, o[2] + (u[2] * k) / nu + (v[2] * j) / nv);
-    for (let j = 0; j < nv; j++) for (let k = 0; k < nu; k++) { const a = b + j * (nu + 1) + k; this.i.push(a, a + 1, a + nu + 2, a, a + nu + 2, a + nu + 1); }
-  }
-  /** A box (c center, h half sizes), each face split n x n, outward. */
-  box(c, h, n = 1) {
-    const [x0, y0, z0] = [c[0] - h[0], c[1] - h[1], c[2] - h[2]], X = 2 * h[0], Y = 2 * h[1], Z = 2 * h[2];
-    this.grid([x0 + X, y0, z0], [0, Y, 0], [0, 0, Z], n, n); this.grid([x0, y0, z0], [0, 0, Z], [0, Y, 0], n, n);
-    this.grid([x0, y0 + Y, z0], [0, 0, Z], [X, 0, 0], n, n); this.grid([x0, y0, z0], [X, 0, 0], [0, 0, Z], n, n);
-    this.grid([x0, y0, z0 + Z], [X, 0, 0], [0, Y, 0], n, n); this.grid([x0, y0, z0], [0, Y, 0], [X, 0, 0], n, n);
-  }
-  /** A cylinder about +Z (c: its foot's center), seg sides, rings bands, capped. */
-  cyl(c, r, h, seg, rings = 1, caps = true) {
-    const b = this.p.length / 3;
-    for (let j = 0; j <= rings; j++) for (let k = 0; k < seg; k++) { const a = (k / seg) * Math.PI * 2; this.p.push(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), c[2] + (h * j) / rings); }
-    for (let j = 0; j < rings; j++) for (let k = 0; k < seg; k++) { const a = b + j * seg + k, n = b + j * seg + ((k + 1) % seg); this.i.push(a, n, n + seg, a, n + seg, a + seg); }
-    if (caps) { const top = [], bot = []; for (let k = 0; k < seg; k++) { const a = (k / seg) * Math.PI * 2; top.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), c[2] + h]); bot.unshift([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), c[2]]); } this.poly(top); this.poly(bot); }
-  }
-  /** A UV sphere. */
-  sphere(c, r, seg, rings) {
-    const b = this.p.length / 3;
-    for (let j = 0; j <= rings; j++) { const e = -Math.PI / 2 + (Math.PI * j) / rings; for (let k = 0; k <= seg; k++) { const a = (k / seg) * Math.PI * 2; this.p.push(c[0] + r * Math.cos(e) * Math.cos(a), c[1] + r * Math.cos(e) * Math.sin(a), c[2] + r * Math.sin(e)); } }
-    for (let j = 0; j < rings; j++) for (let k = 0; k < seg; k++) { const a = b + j * (seg + 1) + k; this.i.push(a, a + 1, a + seg + 2, a, a + seg + 2, a + seg + 1); }
-  }
-  get tris() { return this.i.length / 3; }
-  /** The file's points and triangles (winding reversed where the axes mirror). */
-  toFile(up = UP) {
-    const n = this.p.length / 3, pos = new Float32Array(n * 3), idx = new Uint32Array(this.i.length), rev = GAME.mirrors(up);
-    for (let v = 0; v < n; v++) pos.set(GAME.point(up, [this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2]]), v * 3);
-    for (let t = 0; t < this.i.length; t += 3) { idx[t] = this.i[t]; idx[t + 1] = rev ? this.i[t + 2] : this.i[t + 1]; idx[t + 2] = rev ? this.i[t + 1] : this.i[t + 2]; }
-    return { pos, idx };
-  }
-}
 const newell = (pts) => { const n = [0, 0, 0]; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); } return n; };
 
 /** A game-frame placement (R rows, t) as a node's TRS in the file's axes. */
@@ -205,8 +164,8 @@ function zone(Z, kitMeshes) {
     // a wall across x, with a doorway (2.4 m wide, 3 m high) where a link stands on it
     const d = doorsHere.find((p) => Math.abs(p[0] - x) < 0.5 && p[2] < z1 - 1);
     const segs = d ? [[y0, d[1] - 1.2], [d[1] + 1.2, y1]] : [[y0, y1]];
-    for (const [ya, yb] of segs) if (yb - ya > 0.01) { const n = Math.max(1, Math.round((yb - ya) / cell)); if (inward > 0) P.grid([x, ya, z0], [0, 0, H], [0, yb - ya, 0], nz, n); else P.grid([x, ya, z0], [0, yb - ya, 0], [0, 0, H], n, nz); }
-    if (d) { if (inward > 0) P.grid([x, d[1] - 1.2, z0 + 3], [0, 0, H - 3], [0, 2.4, 0], 2, 3); else P.grid([x, d[1] - 1.2, z0 + 3], [0, 2.4, 0], [0, 0, H - 3], 3, 2); }
+    for (const [ya, yb] of segs) if (yb - ya > 0.01) { const n = Math.max(1, Math.round((yb - ya) / cell)); if (inward > 0) P.grid([x, ya, z0], [0, yb - ya, 0], [0, 0, H], n, nz); else P.grid([x, ya, z0], [0, 0, H], [0, yb - ya, 0], nz, n); } // (u x v along +x for the wall at x0, -x at x1: into the room)
+    if (d) { if (inward > 0) P.grid([x, d[1] - 1.2, z0 + 3], [0, 2.4, 0], [0, 0, H - 3], 3, 2); else P.grid([x, d[1] - 1.2, z0 + 3], [0, 0, H - 3], [0, 2.4, 0], 2, 3); }
   });
   wallX(x0, 1); wallX(x1, -1);
   room(`${Z.name}_wall_y0`, m.wall, (P) => P.grid([x0, y0, z0], [0, 0, H], [X, 0, 0], nz, nx)); // (u x v: +y, into the room)

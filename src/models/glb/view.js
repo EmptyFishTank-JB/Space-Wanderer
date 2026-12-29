@@ -36,7 +36,8 @@ export function wrapAsset(asset, label) {
   asset.bytes = asset.stats.bytes;
   return asset;
 }
-const entriesOf = (asset) => [...asset.chunks.map((c) => c.entry), ...asset.meshes.flatMap((m) => m.chunks.map((c) => c.entry))];
+/** An asset's entries; with kit (the shared kit's meshes by name), without the meshes it stands in for (never drawn, never sent). */
+const entriesOf = (asset, kit = null) => [...asset.chunks.map((c) => c.entry), ...asset.meshes.filter((m) => !(kit && m.kit && kit.has(m.kit))).flatMap((m) => m.chunks.map((c) => c.entry))];
 
 // ───── what the card holds, by store (a card made again starts afresh with a new store) ─────
 const sentBy = new WeakMap(), stores = new Set();
@@ -70,11 +71,12 @@ function admit(ctx, e) {
 /** Sent ahead (not drawn this frame): within what is left of the budget. */
 function preload(ctx, e) {
   const s = sentSet(ctx.store);
-  if (s.has(e.id) || ctx.budget < e.bytes) return s.has(e.id);
+  if (s.has(e.id)) return true;
+  if (ctx.budget < e.bytes && ctx.sentNow > 0) return false; // (one always goes, a chunk bigger than the budget included: else a level made of one would never be ready)
   s.add(e.id); ctx.budget -= e.bytes; ctx.sentNow++; ctx.stats.uploads++; ctx.stats.uploadBytes += e.bytes; ctx.preload.push(e);
   return true;
 }
-const allSent = (store, asset) => entriesOf(asset).every((e) => isSent(store, e));
+const allSent = (store, asset, kit = null) => entriesOf(asset, kit).every((e) => isSent(store, e));
 
 // ───── frames: a placement's rotation (rows, 9), scale and origin, composed ─────
 const RT = (R, v) => [R[0] * v[0] + R[3] * v[1] + R[6] * v[2], R[1] * v[0] + R[4] * v[1] + R[7] * v[2], R[2] * v[0] + R[5] * v[1] + R[8] * v[2]];
@@ -248,7 +250,7 @@ export class GlbSet {
   doorOpen = (name) => { const v = this.doors.get(name); return v == null ? true : v > 0.5; };
   /** Pose a moving part (by its name, its Blender ".001" suffix taken off): { R (rows, 9), t } about its own origin, or null for its rest. */
   pose(name, x) { if (x) this.poses.set(name, x); else this.poses.delete(name); }
-  levelReady(i, store) { const L = this.levels[i]; return !!(L && L.asset && allSent(store, L.asset)); }
+  levelReady(i, store) { const L = this.levels[i]; return !!(L && L.asset && allSent(store, L.asset, this.kitMap)); }
   /** The collision world near the eye: the loaded zones' col_* and the finest loaded exterior level's (collide.js). */
   collision() {
     const lists = [...this.zones.values()].filter((z) => z.asset).map((z) => z.asset.collision);
@@ -291,7 +293,7 @@ export class GlbSet {
     // ── the exterior: its level by its size in the picture ──
     const S = ctx.stats;
     let shown = false, extOn = true;
-    const loadedZone = (n) => (n === 'outside' ? this.levels.some((L) => L.asset) : !!(this.zones.get(n) && this.zones.get(n).asset && allSent(store, this.zones.get(n).asset)) || (n === cur && !!(this.zones.get(n) && this.zones.get(n).asset)));
+    const loadedZone = (n) => (n === 'outside' ? this.levels.some((L) => L.asset) : !!(this.zones.get(n) && this.zones.get(n).asset && allSent(store, this.zones.get(n).asset, this.kitMap)) || (n === cur && !!(this.zones.get(n) && this.zones.get(n).asset)));
     let vis = new Map();
     if (hasZones && cur) {
       vis = visibleZones(G, cur, { portalRect: (L) => portalRect(I, L, view), doorOpen: (L) => (L.door ? this.doorOpen(L.door) : true), loaded: loadedZone });
@@ -314,7 +316,7 @@ export class GlbSet {
       }
       // the levels either side of the one on show sent ahead, so a switch finds them on the card
       const on = plan ? plan.lod : this.levels.length - 1;
-      for (const i of [on - 1, on + 1]) { const L = this.levels[i]; if (L && L.asset) for (const e of entriesOf(L.asset)) if (!preload(ctx, e)) break; }
+      for (const i of [on - 1, on + 1]) { const L = this.levels[i]; if (L && L.asset) for (const e of entriesOf(L.asset, this.kitMap)) if (!preload(ctx, e)) break; }
     }
     // ── the zones on show ──
     const Iin = vis.size ? interiorOf(I) : null;
@@ -328,7 +330,7 @@ export class GlbSet {
     }
     // the wanted zones' chunks sent ahead (the kit's first, which they share)
     if (this.kit && want.size) for (const e of entriesOf(this.kit)) if (!preload(ctx, e)) break;
-    for (const n of [...want].sort((a, b) => (a === cur ? -1 : b === cur ? 1 : 0))) { const z = this.zones.get(n); if (z && z.asset) for (const e of entriesOf(z.asset)) if (!preload(ctx, e)) break; }
+    for (const n of [...want].sort((a, b) => (a === cur ? -1 : b === cur ? 1 : 0))) { const z = this.zones.get(n); if (z && z.asset) for (const e of entriesOf(z.asset, this.kitMap)) if (!preload(ctx, e)) break; }
     // ── what goes: the zones not wanted, past the budget ──
     const resident = [...this.zones.values()].filter((z) => z.asset).map((z) => ({ name: z.name, bytes: z.asset.bytes, seen: z.seen }));
     for (const n of planEviction(resident, new Set([...want, ...vis.keys()]), this.zoneBytes, G, cur === 'outside' ? null : cur)) this.dropZone(n);

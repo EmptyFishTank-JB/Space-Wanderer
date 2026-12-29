@@ -26,16 +26,18 @@ export function buildManifest(files, opts = {}) {
     seen.add(m.base);
     const ab = parseLink(m.base, names);
     if (!ab) { problems.push(`${m.file}: ${m.name} names no two zones (zones: ${names.join(', ') || 'none'})`); continue; }
+    const pair = [...ab].sort().join('|');
+    if (links.some((L) => L.pair === pair && Math.hypot(L.p[0] - m.p[0], L.p[1] - m.p[1], L.p[2] - m.p[2]) < 3)) continue; // (the same doorway named from both sides: link_A_B and link_B_A)
     let door = null, dd = 4;
     for (const d of doors) { const x = Math.hypot(d.p[0] - m.p[0], d.p[1] - m.p[1], d.p[2] - m.p[2]); if (x < dd) { dd = x; door = d.name.replace(/\.\d{3,}$/, ''); } }
-    links.push({ name: m.base, p: m.p.map(r3), ...(door ? { door } : {}) });
+    links.push({ name: m.base, pair, p: m.p.map(r3), ...(door ? { door } : {}) });
   }
   const radius = Math.max(0, ...singles.map((f) => f.asset.radius));
   const manifest = {
     format: 'glb-set', version: 1, name: opts.name || 'glb', up: opts.up || 'auto', yawDeg: opts.yawDeg || 0,
     exterior: singles.map((f) => ({ file: f.file, tris: f.asset.stats.drawnTris, bytes: f.asset.stats.bytes })), lodM: opts.lodM || [2000, 15000], radius: r3(radius),
     ...(kit ? { kit: kit.file } : {}), ...(mk ? { markers: mk.file } : {}),
-    zones: zoneList, links,
+    zones: zoneList, links: links.map(({ pair, ...L }) => L),
   };
   // the check against the handover
   const budget = (f, kind) => {
