@@ -29,7 +29,7 @@ import { NEAR } from '../walk/raster.js';
 import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
 import { skinEntry, gpuSkinEntry, skinLod, writeSkin, packSkin, skinAt, skinFloats, SKIN } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
-import { stationParts, preloadStation } from './drumhd.js';
+import { stationParts, preloadStation, stationPrefetchParts } from './drumhd.js';
 import { beetleMeshOf, beetlePosed } from '../vehicles/trailglass-draw.js';
 import { applyAffine, applyAffineN } from '../vehicles/trailglass.js'; // (the Trailglass Beetle, the user's Blender rover: its levels, its glass and cabin, its moving parts)
 import { hdMeshOf } from '../models/index.js'; // (the Blender-built models: ?models=hd, the default; the hand-coded meshes below stay as the fallback)
@@ -637,12 +637,47 @@ export function boxOf(I, radius, view) {
  *     on (the models on the card), nRocks }
  * or null where nothing is for the card.
  */
+/** How long a LOD that has just arrived on the card takes to crossfade in over the stand-in drawn while it was on its way (s). */
+export const STREAM_FADE_S = 0.5;
+const streams = new Map();
+const streamNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+/**
+ * A station's parts (drumhd.js stationParts) as the card can draw them now. The hull's wanted LOD (the crossfade's finer one, or the one LOD) not all on the card
+ * (ready(label) false: still on its way through the upload queue, or not baked yet): asked for (want(part)) and, in its place, the finest coarser LOD that is ready
+ * (the coarsest if none is: small, sent at once), drawn whole. Once it has arrived it crossfades in over STREAM_FADE_S (the models' screen-door dither), as a LOD
+ * switch does: nothing pops in and no frame waits on a big LOD. lods: the station's meshes coarsest first (stationPrefetchParts), or null; key: the station's;
+ * t: a clock (s). The hangar is left as it is (prefetched well before it is drawn, and finished at once if not). Returns the parts to draw.
+ */
+export function streamParts(parts, ready, want, lods, key, t) {
+  const hull = parts.filter((q) => !q.interior), inner = parts.filter((q) => q.interior), F = hull.find((q) => q.fine) || (hull.length === 1 ? hull[0] : null);
+  if (!F) return parts;
+  if (!ready(F.label)) {
+    want(F);
+    const C = hull.find((q) => q.fine === false), order = (lods || []).filter((q) => !q.interior), at = order.findIndex((q) => q.label === F.label);
+    let sub = C && ready(C.label) ? C : null;
+    if (!sub && at > 0) { for (let i = at - 1; i >= 0 && !sub; i--) if (ready(order[i].label)) sub = order[i]; if (!sub) sub = order[0]; }
+    if (!sub) return parts; // (the coarsest is wanted: drawn as it is, sent at once)
+    streams.set(key, { from: sub, t0: null });
+    return [{ label: sub.label, src: sub.src, kind: sub.kind }, ...inner];
+  }
+  const S = streams.get(key);
+  if (!S) return parts;
+  if (S.t0 == null) S.t0 = t;
+  const r = (t - S.t0) / STREAM_FADE_S;
+  if (r >= 1 || hull.length > 1 || S.from.label === F.label || !ready(S.from.label)) { streams.delete(key); return parts; }
+  return [{ ...F, fine: true, t: Math.max(0, r) }, { label: S.from.label, src: S.from.src, kind: S.from.kind, fine: false, t: Math.max(0, r) }, ...inner];
+}
+/** The streams let go (tests). */
+export const resetStreams = () => streams.clear();
+
 export function planScene(store, o, env) {
   const { view } = env, items = [], cpu = [], on = [], cpuStations = [], skins = [];
   store.frame();
   const TS = o.track ? store.trackFor(o.track.key) : (store.endTrack(), null); // (a race's track: its pieces' meshes are the track store's, kept for the race)
+  const card = store.card; // (the card's side, gpu-models-draw.js: what is on the card already, and the meshes to make ready ahead)
   for (const st of env.stations || []) {
     preloadStation(st, o.cam); // (a station within range has its built model loaded and its polygons made before it is near enough to draw: the hand-coded one is never seen to be swapped)
+    if (card) card.prefetchStation(st); // (and, once they are made, its LODs and hangar baked and sent to the card a slice a frame, before they are drawn: no arrival frame waits on them)
     const I = stationInstance(st, o);
     if (!I) { cpuStations.push(st); continue; } // (a speck: drawn as ever)
     if (env.ps) I.sun = env.ps.ecl; // (a world's shadow: the floodlit sides' star light)
@@ -650,7 +685,8 @@ export function planScene(store, o, env) {
     // until it has loaded (or with ?models=classic) the hand-coded one
     const parts = stationParts(st.type, I.dm, view.FOCAL, st.id || st.type, I.front, I.inside);
     if (!parts) { items.push({ I, entry: store.mesh(`station:${st.type}`, env.M.stationMesh(st.type)) }); continue; }
-    for (const q of parts) items.push({ I: q.t !== undefined ? { ...I, dither: q.fine ? q.t : -q.t } : I, entry: store.mesh(q.label, q.src, q.kind), blend: q.t !== undefined && !q.fine });
+    const use = card ? streamParts(parts, (l) => card.readyMesh(l), (q) => card.wantMesh(q), stationPrefetchParts(st.type), st.id || st.type, streamNow()) : parts; // (a LOD not on the card yet: a coarser one in its place, then crossfaded)
+    for (const q of use) items.push({ I: q.t !== undefined ? { ...I, dither: q.fine ? q.t : -q.t } : I, entry: store.mesh(q.label, q.src, q.kind), blend: q.t !== undefined && !q.fine });
   }
   for (const m of env.models || []) {
     const I = modelInstance(m, o, env);

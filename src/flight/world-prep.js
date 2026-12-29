@@ -11,12 +11,13 @@
 import { hasPlates, terrainFor, peekTerrain, terrainJob, startRivers, fadeRivers, settleRivers, riversState, facesGen, facesBuilt } from './terrain.js';
 import { warmSea } from './sea.js';
 import { warmGround } from './ground.js';
-import { v3, rotate, relief } from './world3d.js';
+import { v3, rotate, relief, solid } from './world3d.js';
+import { giantFieldJob, hasGiantField } from './giantflow.js';
 import { onSystemLeft } from '../render/resource-life.js';
-import { textureJob, plainTextureJob, hiTextureJob, dropHiTexture, dropHiTexturesExcept, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
+import { bodyTexture, textureJob, plainTextureJob, hiTextureJob, dropHiTexture, dropHiTexturesExcept, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
 
 /** The knobs: budgetMs a frame (more for a world the player is near: nearK), how far (in the world's radii) worlds are made ready from, how near the fine map is wanted, and when the player counts as low (settled whole). */
-export const PREP = { plainK: 1e-7, plainMs: 2, seaR: 4, seaMs: 2, groundK: 4, groundMs: 2, budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
+export const PREP = { giantR: 1e5, giantMs: 1.5, plainK: 1e-7, plainMs: 2, seaR: 4, seaMs: 2, groundK: 4, groundMs: 2, budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
 
 const jobs = new Map(); // key → { gen, kind }
 const plainKept = new Set(); // (the plain worlds whose maps are made: not asked about again each frame)
@@ -111,6 +112,20 @@ export function prepTick(scene, camP, dt, opts = {}) {
       runJob(key, job, now() + PREP.plainMs);
       break; // (one a frame)
     }
+  }
+  // a giant's clouds' field (giantflow.js), made a slice a frame once its map is in and it is within PREP.giantR radii, before the first frame that draws its disc (render.js
+  // flowFor built it whole there: ~30 ms once a giant). Keyed as the renderer keys it (the scene's texture seed); only the real map, never the coarse stand-in, which the field would keep.
+  for (const body of scene.bodies) {
+    if (!body.b || body.kind === 'star' || solid(body)) continue;
+    const ts = scene.texSeed ?? body.texSeed;
+    if (ts === undefined || hasGiantField(body, ts) || !textureReady(body.b, ts)) continue;
+    if (Math.hypot(camP[0] - body.c[0], camP[1] - body.c[1], camP[2] - body.c[2]) / body.R > PREP.giantR) continue;
+    const key = `${keyOf(body)}:field`;
+    let job = jobs.get(key);
+    if (!job) { job = { gen: giantFieldJob(body, bodyTexture(body.b, ts), ts), kind: 'field' }; jobs.set(key, job); }
+    out.pending++;
+    runJob(key, job, now() + PREP.giantMs);
+    break; // (one a frame)
   }
   // the ground of a world with a relief, its rings made ready while the eye is still above where the ground takes over (render.js groundBody: min(300 km, 8% of the radius)) and for as long as it is under it,
   // so the grids it wants next are there. Only the first world in reach that still has some to make takes the frame's slice.

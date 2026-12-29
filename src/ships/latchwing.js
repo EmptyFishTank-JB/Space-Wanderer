@@ -182,9 +182,16 @@ function driveRange(side, gearUp, why = null) {
   return [lo, hi];
 }
 export { driveRange };
-/** Each drive's range, gear down [0] and up [1] (found once, the first time it's needed). */
+/**
+ * Each drive's range, gear down [0] and up [1], in driveRange's steps (PI / 90) as it finds them from the hull's geometry: kept here because finding them is ~0.4 s
+ * of sweeps, which fell in the first frame a Latchwing was drawn (a station's traffic, as you arrive: docs/engine/arrival-hitch.md). tests/arrival-prefetch.test.mjs
+ * finds them again from the geometry and fails if they have moved (the hull's data brought in again): set them to what it reports. The angles are built as
+ * driveRange builds them (a step added at a time), so they are the same numbers to the last bit.
+ */
+export const DRIVE_STEPS = { P: [[-1, 11], [-1, 41]], S: [[-2, 11], [-2, 19]] };
+const stepsAngle = (n) => { const st = Math.PI / 90; let a = 0; for (let i = 0; i < Math.abs(n); i++) a = n > 0 ? a + st : a - st; return a; };
 let ranges = null;
-export const driveRanges = () => ranges || (ranges = { P: [driveRange('P', false), driveRange('P', true)], S: [driveRange('S', false), driveRange('S', true)] });
+export const driveRanges = () => ranges || (ranges = Object.fromEntries(Object.entries(DRIVE_STEPS).map(([k, v]) => [k, v.map(([lo, hi]) => [stepsAngle(lo), stepsAngle(hi)])])));
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** An angle kept in a range: its nearer end, the way round it would have turned, when it's out. */
 const keep = (a, [lo, hi]) => { if (a >= lo && a <= hi) return a; const gap = (x) => Math.abs(wrapA(a - x)); return gap(lo) < gap(hi) ? lo : hi; };

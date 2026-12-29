@@ -10,7 +10,7 @@ import { neighbors, systemName, starById } from '../../space/galaxy.js';
 import { sectorOf } from '../../flight/sectors.js';
 import { mavisEntry } from '../../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../../space/search.js';
-import { systemProfile, fmtPopulation } from '../../space/atlas.js';
+import { systemProfile, systemPopulation, fmtPopulation } from '../../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../../space/route.js';
 import { drawMapCursor, pickSize, cursorPick, orreryCenter } from '../../flight/sysmap.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../../space/mapfilter.js';
@@ -128,7 +128,7 @@ export function galaxyMapOps(pl) {
   /** Whether the filter lets the system you're in through (its bubble follows the filter, which never hides its star). */
   function hereShown(F) { const st = starById(pl.session.seed, pl.session.scene.sys.id, data.space); return !!st && !hiddenOnMap(F, mapMode(), mwRec(st)); }
   /** A system's population, worked out once (the profile is the same every time). */
-  const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, (systemProfile(pl.session.seed, s.id, data.space) || { population: 0 }).population); return popCache.get(s.id); };
+  const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, systemPopulation(pl.session.seed, s.id, data.space)); return popCache.get(s.id); }; // (the population alone: the profile's economy, which reads every settled neighbor's worlds, was most of the map's first frame)
   /** The filter panel's state for drawing: the open page's rows, each one's state, the selection, the stars' colors. */
   function filterPanel() {
     const F = mapFilter(), MM = mapMode(), page = fpPage(), rows = fpRows();
@@ -235,6 +235,33 @@ export function galaxyMapOps(pl) {
    * each faded by how far in it it is; Sol, the pick, the jump and the route's stops always (and Sagittarius A*); the
    * names where the spec writes them; the lanes from where you are; the landmarks.
    */
+  const pre = { key: '', i: 0, done: false, list: null };
+  /**
+   * The map's first frame made ready while it is shut (docs/engine/arrival-hitch.md): its star field brought up to the view it opens on (round where you are, or during a
+   * jump's tunnel round where you are going), the cubes made `ms` a frame (galview.js starField's own budget), then the populations of the settled stars it chose worked
+   * out a slice a frame (popOf, kept). Opened, the map finds them made: its first frames were up to a second of this on the processor. Called each step (pilot.js).
+   */
+  function mapPrewarm(ms = 0.8) {
+    const S = pl.session;
+    if (!S || !S.scene || (pl.panel && pl.panel.kind === 'galaxy')) return;
+    const J = S.jump && S.jump.kind !== 'cross' && S.jump.to ? S.jump : null, seed = S.seed;
+    const sys = J ? { id: J.toSystemId, pos: J.to } : S.scene.sys, key = `${seed}|${sys.id}`;
+    if (pre.key !== key) { pre.key = key; pre.i = 0; pre.done = false; pre.list = null; }
+    if (pre.done) return;
+    const t0 = performance.now(), sol = sys.id === 'real:sol';
+    if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
+    const cam = { focus: focusFor(sys.pos, sol), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sol ? 0 : 1, dropTo: sol ? 0 : 1 }; // (galaxyData's opening camera)
+    const v = galView(cam, { w: UI.UW, h: UI.UH }), tier = microTier(cam.dist);
+    if (!pre.list) {
+      mwField.f.update(v, tier, { budget: BUDGET, genMs: ms });
+      if (!mwField.f.complete) return;
+      pre.list = mwField.f.drawn(); // (the stars it chose, taken once: their populations below, a slice a frame)
+    }
+    const drawn = pre.list;
+    for (; pre.i < drawn.length && performance.now() - t0 < ms; pre.i++) { const st = drawn[pre.i].st; if (st && inhabited(seed, st)) popOf(st); }
+    if (pre.i >= drawn.length) pre.done = true;
+  }
+  mapPrewarm.state = pre; // (for the tests: the place it is making ready, how far it got)
   function galaxyData() {
     const sc = pl.session.scene, seed = pl.session.seed, here = sc.sys.pos, sh = pl.session.ship;
     const cam = pl.panel.cam || (pl.panel.cam = { focus: focusFor(here, sc.sys.id === 'real:sol'), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sc.sys.id === 'real:sol' ? 0 : 1, dropTo: sc.sys.id === 'real:sol' ? 0 : 1 });
@@ -758,5 +785,5 @@ export function galaxyMapOps(pl) {
       pl.comm('you', `Route plotted to ${systemName(pl.session.seed, sysId)}; ${it.name} targeted on arrival`);
     }
   }
-  return { galMapView, namesOn, bubblesOn, setGalMapView, stemRadius, markRadius, marker, radiusRow, fpRows, popOf, filterPanel, centerOn, mapGo, galaxyData, mapStep, starAt, mapPick, openSearch, searchPick, searchKey, searchPad, HOLD_S, TAP_S, startHold, startMapHold, mapHoldStep, mapHoldAt, mapCursor, note, routeSet, galPanelStep, fpOpen, fpTab, fpAct, routePanel, routeRow, setJump, filterChanged, clearRoute, routeNext, mark, sysPos, itemMark, goBookmark };
+  return { mapPrewarm, galMapView, namesOn, bubblesOn, setGalMapView, stemRadius, markRadius, marker, radiusRow, fpRows, popOf, filterPanel, centerOn, mapGo, galaxyData, mapStep, starAt, mapPick, openSearch, searchPick, searchKey, searchPad, HOLD_S, TAP_S, startHold, startMapHold, mapHoldStep, mapHoldAt, mapCursor, note, routeSet, galPanelStep, fpOpen, fpTab, fpAct, routePanel, routeRow, setJump, filterChanged, clearRoute, routeNext, mark, sysPos, itemMark, goBookmark };
 }

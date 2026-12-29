@@ -90,13 +90,31 @@ const ICE = { streakK: 0.6, billK: 0.6 };
 const fields = new Map();
 /** A giant's field (built once and kept, the 8 last used): its tables, its vortices and cat's eyes, its colors. */
 export function giantField(b, tex, texSeed = 0) {
-  const key = `${b.id}:${b.R}:${b.seed}:${texSeed}`;
+  const key = fieldKey(b, texSeed);
   let GF = fields.get(key);
   if (GF) { fields.delete(key); fields.set(key, GF); return GF; }
-  GF = makeField(b, tex);
+  const job = makeField(b, tex);
+  for (;;) { const r = job.next(); if (r.done) { GF = r.value; break; } }
+  keepField(key, GF);
+  return GF;
+}
+const fieldKey = (b, texSeed) => `${b.id}:${b.R}:${b.seed}:${texSeed}`;
+function keepField(key, GF) {
   if (fields.size >= 8) fields.delete(fields.keys().next().value);
   fields.set(key, GF);
-  return GF;
+}
+/** Whether a giant's field is made (kept). */
+export const hasGiantField = (b, texSeed = 0) => fields.has(fieldKey(b, texSeed));
+/**
+ * giantField as a job, handing the frame back every few rows of its painting (world-prep.js makes a giant's field ahead of the first frame that draws it as a disc: ~30 ms
+ * whole). The same field; kept where giantField finds it once done. Null if it is made already.
+ */
+export function* giantFieldJob(b, tex, texSeed = 0) {
+  const key = fieldKey(b, texSeed);
+  if (fields.has(key)) return fields.get(key);
+  const GF = yield* makeField(b, tex);
+  if (!fields.has(key)) keepField(key, GF); // (a frame that wanted it may have made it meanwhile)
+  return fields.get(key);
 }
 /** A giant's look for its field: its look's own `field`, over the defaults for its type. */
 export function fieldLook(b) {
@@ -104,7 +122,7 @@ export function fieldLook(b) {
   return { ...FIELD, ...(type === 'ice_giant' ? ICE : null), ...(L && L.field) };
 }
 
-function makeField(b, tex) {
+function* makeField(b, tex) {
   const W = weatherOf(b), B = cloudBands(W, b.g || 24), R = b.R, k = B.k, seed = (b.seed || 1) % 9973, flowK = W.flowK ?? 1, look = fieldLook(b);
   const U = new Float32Array(NL), om = new Float32Array(NL), chi = new Float64Array(NL), sh = new Float32Array(NL), cr = new Float32Array(NL);
   // the jets: how fast each latitude runs east, and how fast that turns it round the axis
@@ -124,7 +142,9 @@ function makeField(b, tex) {
   for (let i = 0; i < NL; i++) shMax = Math.max(shMax, Math.abs(sh[i]));
   // each row of the painting: its mean color, its lightest fifth's and its darkest fifth's, and its glow
   const TW = tex.w || 384, TH = tex.h || 192, D = tex.data, rows = new Float32Array(TH * 10), lum = new Float32Array(TW), idx = Array.from({ length: TW }, (_, i) => i), n5 = Math.max(1, Math.round(TW / 5));
+  yield;
   for (let j = 0; j < TH; j++) {
+    if (j && j % 24 === 0) yield; // (a slice of the painting's rows)
     const o = j * 10;
     for (let i = 0; i < TW; i++) { const p = (j * TW + i) * 3; lum[i] = D[p] * 0.3 + D[p + 1] * 0.5 + D[p + 2] * 0.2; for (let c = 0; c < 3; c++) rows[o + c] += D[p + c] / TW; if (tex.glow) rows[o + 9] += tex.glow[j * TW + i] / 255 / TW; }
     idx.sort((p, q) => lum[q] - lum[p]);
@@ -142,6 +162,7 @@ function makeField(b, tex) {
     const fv = Math.max(0, Math.min(TH - 1.001, (lat / Math.PI + 0.5) * (TH - 1))), j0 = fv | 0, w = fv - j0;
     for (let q = 0; q < 10; q++) pal[u * 10 + q] = rows[j0 * 10 + q] * (1 - w) + rows[(j0 + 1) * 10 + q] * w;
   }
+  yield;
   // the vortices: the weather's storm, and seeded ovals where the shear lets them live, turning the shear's way
   const S = W.storm, vort = [];
   const vortex = (lat, lon0, drift, w, V, eyeK, wallK, armK, main) => ({ lat, lon0, drift, w, V, eyeK, wallK, armK, main, om0: V / (w * R * 1000), sgn: V < 0 ? -1 : 1, chiK: look.vortexK * (main ? 1 : 0.5) * (Math.abs(V) / Uref) * w * R * 0.5 * (V < 0 ? -1 : 1) }); // (an oval bends the streamlines round it less: the air it holds is its own band's)
