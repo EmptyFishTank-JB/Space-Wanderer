@@ -29,7 +29,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
-import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS } from './lightning3d.js';
+import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -1162,7 +1162,7 @@ export class SpaceRenderer {
     if (this.thunder.length > 8) this.thunder.splice(0, this.thunder.length - 8); // (nobody listening: not kept)
     // (in a giant's air, where the eye's place is known (storm: this.boltEye), a flash placed in the storm itself: lightning3d.js, docs/lightning/)
     const E = this.boltEye;
-    if (E) { this.bolts.push({ ...newFlash({ seed: (tick * 131 + seed) >>> 0, kind: flashKind(h(9), true), OB: E.OB, R: E.R, B: E.B }), doneAt: null }); return; }
+    if (E) { this.bolts.push({ ...newFlash({ seed: (tick * 131 + seed) >>> 0, kind: flashKind(h(9), true), OB: E.OB, R: E.R, B: E.B, Ld: E.Ld }), doneAt: null }); return; }
     if (kind < 0.15) { this.bolts.push({ sheet: true, doneAt: t }); this.thunder.push(hiddenThunder(snd.seed, snd.distKm + 4)); return; }
     const crawl = kind < 0.45;
     const st = boltStart(crawl ? { w: 56, h: 24, eta: 1.0 + 0.8 * h(1), mode: 'crawl', seed: tick * 131 + seed, maxSteps: 260 } : { w: 32, h: 48, eta: 1.0 + 1.5 * h(1), mode: 'down', seed: tick * 131 + seed, maxSteps: 420 });
@@ -1180,25 +1180,34 @@ export class SpaceRenderer {
     const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
     this.boltEye = this.eyeInGiant(b, o.cam);
     if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, t); }
-    // (and on a roll of its own, a tenth as often, a deep flash in the water deck: a big glow far under you, too far to hear: the storm's background, not a bolt near you)
-    const deep = stormy > 0.15 && alt < 80 && hash(tick, 23, b.seed % 1000) < 0.005 * stormy;
-    if (deep && this.boltEye && this.deepTick !== tick) { this.deepTick = tick; this.spawnDeep(tick, b.seed); }
+    // (and on a roll of its own, a tenth as often, a deep flash in the water deck: a big glow far under you, too far to hear: the storm's background, not a bolt near you;
+    // seen from high over the decks too, as Galileo saw them, out toward the horizon: lightning3d.js deepDist)
+    const deep = hash(tick, 23, b.seed % 1000) < deepChance(stormy);
+    if (deep && this.boltEye && this.deepTick !== tick) { this.deepTick = tick; this.spawnDeep(tick, b.seed, alt); }
+    // (far rarer, on a roll of its own: a superbolt in the water deck under a strong storm, more toward the poles; it and the strongest deep flashes set off sprites and
+    // elves high over the tops: lightning3d.js superChance, tle3d.js, docs/lightning/RESEARCH.md sections 5-6)
+    const E = this.boltEye, lat = E ? Math.asin(Math.max(-1, Math.min(1, E.OB[2] / (Math.hypot(E.OB[0], E.OB[1], E.OB[2]) || 1)))) : 0;
+    if (E && this.superTick !== tick && hash(tick, 31, b.seed % 1000) < superChance(here.storm, lat)) { this.superTick = tick; this.spawnDeep(tick, b.seed, alt, 'super'); }
     const fl = this.stepBolts(t);
     this.placeFlashes();
     return fl;
   }
-  /** A deep flash in the water deck under you (lightning3d.js 'deep'): drawn and lit as the others, its thunder lost on the way up. */
-  spawnDeep(tick, seed) {
+  /**
+   * A deep flash in the water deck under you (lightning3d.js 'deep'), or a superbolt (kind 'super'): drawn and lit as the others, a deep flash's thunder lost on the way up (a
+   * superbolt's heard if you're down near it). alt: km over the 1 bar level (high up, it's put out toward the horizon). A superbolt may make a fourth.
+   */
+  spawnDeep(tick, seed, alt = 0, kind = 'deep') {
     const E = this.boltEye;
     this.bolts = (this.bolts || []).filter((q) => !q.over);
-    if (!E || this.bolts.length >= 3) return;
-    this.bolts.push({ ...newFlash({ seed: (tick * 977 + seed) >>> 0, kind: 'deep', OB: E.OB, R: E.R, B: E.B, dist: 4 + 40 * hash(tick, 29, seed % 977) }), doneAt: null, deep: true });
+    if (!E || this.bolts.length >= (kind === 'super' ? 4 : 3)) return;
+    const sk = kind === 'super' ? 1201 : 977, u = kind === 'super' ? hash(tick, 37, seed % 977) : hash(tick, 29, seed % 977);
+    this.bolts.push({ ...newFlash({ seed: (tick * sk + seed) >>> 0, kind, OB: E.OB, R: E.R, B: E.B, dist: deepDist(alt, u), Ld: E.Ld }), doneAt: null, deep: true });
   }
-  /** The eye's place in a giant's air for its flashes (lightning3d.js): { OB (body-fixed km), R, B (its decks), f, r, u (the camera's axes, body-fixed) }. */
+  /** The eye's place in a giant's air for its flashes (lightning3d.js): { OB (body-fixed km), R, B (its decks), f, r, u (the camera's axes, body-fixed), Ld (the way to the star) }. */
   eyeInGiant(b, cam) {
     const [e1, e2, ax] = b.basis, T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax, O = v3.sub(cam.p, b.c);
     const body = (v) => [v3.dot(v, T0), v3.dot(v, T1), v3.dot(v, T2)];
-    return { OB: body(O), R: b.R, B: cloudBands(weatherOf(b), b.g || 24), f: body(cam.f), r: body(cam.r), u: body(cam.u) };
+    return { OB: body(O), R: b.R, B: cloudBands(weatherOf(b), b.g || 24), f: body(cam.f), r: body(cam.r), u: body(cam.u), Ld: body(v3.norm(v3.mul(b.c, -1))) };
   }
   /** Each 3D flash's lights this frame: q.lightsB (body-fixed, for the march) and q.line (its struck path's ends in the camera's axes, km: the models' light). */
   placeFlashes() {
@@ -1243,7 +1252,7 @@ export class SpaceRenderer {
         }
         // (how much it lights the air round you: by how near its channel is)
         const near = q.near ?? (this.boltEye ? nearestKm(q, this.boltEye.OB) : 10);
-        flash = Math.max(flash, ph.flash * FLASH_KINDS[q.kind].bright * Math.max(0.06, Math.min(1, 5 / (near + 1))));
+        flash = Math.max(flash, ph.flash * FLASH_KINDS[q.kind].bright * Math.max(near > 60 ? 0 : 0.06, Math.min(1, 5 / (near + 1)))); // (one far out toward the horizon, seen from high up, lights nothing round you)
         continue;
       }
       if (q.st && !q.st.done) { boltGrow(q.st, 10); if (q.st.done) { q.doneAt = t; this.thunder.push(thunderOf(q.st, q.snd)); } q.ph = { leader: 0.32, stroke: 0, flash: 0.05 }; }

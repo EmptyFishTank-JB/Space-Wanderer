@@ -2,6 +2,8 @@
 // additively over the frame after the air is laid on. A ribbon is never thinner than a pixel; its core is the channel (white, above white on a float frame, so the glare pass
 // blooms it), its glow round it the light scattered in the air near it. Seen through cloud it is dimmed by the march's own transmittance at its distance (the four rays round
 // the pixel, gpu-air-glsl.js alongRay), and its glow widens and softens the more cloud lies before it (the lampshade); behind something solid drawn nearer, it is hidden.
+// The same pass draws the sprites and elves over the big flashes (tle3d.js), a second draw from row uOff on: their cores colored (uCore, uCore2), not white, and a piece
+// whose half-width comes negative is the second color's (a sprite's pink tops).
 import { AIR_HEAD, AIR_RECS, AIR_LOOKUP } from './gpu-air-glsl.js';
 
 export const FLASH_VS = `#version 300 es
@@ -10,13 +12,16 @@ precision highp int;
 uniform sampler2D uSeg;   // (n x 2 RGBA32F) a x y z (camera m), half-width (m); b x y z, light
 uniform vec4 uV;          // the frame's width, height, the focal length (px), the pixel scale (the picture's width over 320)
 uniform vec4 uC;          // the picture's middle x y, the core's gain, the glow's widest (px at 320)
+uniform int uOff;         // the first row this draw reads
 flat out vec4 vS;         // the stretch's ends on the picture (px)
 flat out vec2 vK;         // its light, its core's half-width (px)
+flat out float vH;        // its color: 0 the first, 1 the second
 out vec2 vP;              // this corner (px)
 out float vZ;             // camera depth (m)
 out float vD;             // distance from the eye (km)
 void main() {
-  vec4 a = texelFetch(uSeg, ivec2(gl_InstanceID, 0), 0), b = texelFetch(uSeg, ivec2(gl_InstanceID, 1), 0);
+  vec4 a = texelFetch(uSeg, ivec2(gl_InstanceID + uOff, 0), 0), b = texelFetch(uSeg, ivec2(gl_InstanceID + uOff, 1), 0);
+  vH = a.w < 0.0 ? 1.0 : 0.0; a.w = abs(a.w);
   vec3 p0 = a.xyz, p1 = b.xyz;
   const float near = 2.0;
   vS = vec4(0.0); vK = vec2(0.0); vP = vec2(0.0); vZ = 1.0; vD = 0.0;
@@ -45,9 +50,13 @@ uniform sampler2D uBaseZ;
 ${AIR_LOOKUP}
 uniform vec4 uV;
 uniform vec4 uC;
-uniform vec3 uTint;       // the glow's color (the core is white)
+uniform vec3 uTint;       // the glow's color
+uniform vec3 uTint2;      // the second color's glow
+uniform vec3 uCore;       // the core's color (a flash's white)
+uniform vec3 uCore2;      // the second color's core
 flat in vec4 vS;
 flat in vec2 vK;
+flat in float vH;
 in vec2 vP;
 in float vZ;
 in float vD;
@@ -77,7 +86,7 @@ void main() {
   float core = exp(-0.5 * (d * d) / (cw * cw)) * T;
   // the glow: the air near it lit, and the cloud before it spreading it (wider and softer the thicker; a thick cloud swallows it, the march's own light taking over)
   float hw = (1.3 + 5.0 * (1.0 - T)) * (1.0 + 0.5 * (sc - 1.0)), glow = exp(-0.5 * (d * d) / (hw * hw)) * (0.4 + 0.3 * (1.0 - T)) * sqrt(T) * 1.3 / (1.0 + 0.25 * (hw - 1.3));
-  vec3 c = vec3(1.0) * (core * L * uC.z) + uTint * (glow * L);
+  vec3 c = mix(uCore, uCore2, vH) * (core * L * uC.z) + mix(uTint, uTint2, vH) * (glow * L);
   if (max(c.r, max(c.g, c.b)) < 0.002) discard;
   oColor = vec4(c, 0.0);
   oDepth = vec4(0.0);

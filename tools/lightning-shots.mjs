@@ -2,7 +2,10 @@
 //   a strip of one bolt over time (its leader, the stroke, each re-strike and the dim between), and single frames of each kind from inside the storm, between the decks,
 //   over the decks and at the Sagan Spire's height. Each picture's frame time (the median of a few) and the frame's syncs and readbacks as the game counts them.
 //
-//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views] [--reps 3]
+//   And the superbolts and the sprites and elves they set off (tle3d.js): a superbolt from inside the main deck and from over the tops, a sprite and an elf from 60 and 150 km
+//   up and from a low orbit (500 km) over the storm, at night, each with its twin with nothing (-off), and a strip of a superbolt and its sprite and elf over time.
+//
+//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip] [--reps 3]
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -42,14 +45,27 @@ async function shot(name, view, flash) {
   const r = await p.evaluate(async ([view, flash, reps]) => {
     const o = await window.giantShots.shot(`mavis:${view}`, { flash, reps, warm: 1 });
     const R = window.giantShots.renderers.mavis, q = R.bolts && R.bolts[0];
-    return { ...o, segs: R.stats.flashSegs || 0, plan: q && q.plan ? q.plan.strokes.map((s) => s.t) : null, kind: q && q.kind, lead: q && q.hitStep ? q.hitStep / q.rate : null, len: q && q.len };
+    return { ...o, segs: R.stats.flashSegs || 0, tleSegs: R.stats.tleSegs || 0, plan: q && q.plan ? q.plan.strokes.map((s) => s.t) : null, cc: q && q.plan ? q.plan.strokes.map((s) => s.cc) : null, end: q && q.plan ? q.plan.end : null, tle: q && q.tle ? q.tle.map((e) => ({ type: e.type, at: e.at, end: e.end, hold: e.hold || 0 })) : null, night: q && q.night, kind: q && q.kind, lead: q && q.hitStep ? q.hitStep / q.rate : null, len: q && q.len };
   }, [view, flash, reps]);
   if (r.error) throw new Error(`${name}: ${r.error}`);
   const file = save(name, r.url);
-  return { file, ms: r.ms, readbacks: r.readbacks, syncs: r.syncs, segs: r.segs, plan: r.plan, lead: r.lead, len: r.len };
+  return { file, ms: r.ms, readbacks: r.readbacks, syncs: r.syncs, segs: r.segs, tleSegs: r.tleSegs, plan: r.plan, cc: r.cc, end: r.end, tle: r.tle, night: r.night, lead: r.lead, len: r.len };
+}
+/** Pictures (files) as one strip, `cols` across, written to name.png; the frames removed. */
+function stripOf(name, files, cols = 4) {
+  const imgs = files.map((f) => decodePng(fs.readFileSync(f))), w = imgs[0].w, h = imgs[0].h, rowsN = Math.ceil(imgs.length / cols);
+  const out = { w: w * cols, h: h * rowsN, data: new Uint8Array(w * cols * h * rowsN * 4) };
+  imgs.forEach((im, i) => {
+    const ox = (i % cols) * w, oy = Math.floor(i / cols) * h;
+    for (let y = 0; y < h; y++) out.data.set(im.data.subarray(y * w * 4, (y + 1) * w * 4), ((oy + y) * out.w + ox) * 4);
+  });
+  const f = path.join(outDir, `${name}.png`);
+  fs.writeFileSync(f, encodePng(out));
+  for (const x of files) fs.unlinkSync(x);
+  return f;
 }
 const rows = [];
-const log = (name, r, what) => { rows.push({ name, ...r }); console.log(`${name.padEnd(28)} ${r.ms.toFixed(1).padStart(7)} ms  segs ${String(r.segs).padStart(4)}  readbacks ${r.readbacks ?? '-'}  ${what}`); };
+const log = (name, r, what) => { rows.push({ name, ...r }); console.log(`${name.padEnd(28)} ${r.ms.toFixed(1).padStart(7)} ms  segs ${String(r.segs).padStart(4)}  tle ${String(r.tleSegs ?? 0).padStart(4)}  readbacks ${r.readbacks ?? '-'}  ${what}`); };
 
 // ── the strip: one bolt down from the main deck, seen from between the decks, over time ──
 if (!only || only === 'strip') {
@@ -102,7 +118,62 @@ if (!only || only === 'views') {
     if (OFF.has(nm)) log(`${nm}-off`, await shot(`${nm}-off`, view, { ...flash, age: 3 }), 'the same, the flash over');
   }
 }
-fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify({ real, rows: rows.map(({ file, ...r }) => ({ ...r, file: path.relative(outDir, file) })) }, null, 1));
+// ── superbolts: from inside the main deck and from over the tops (and between the decks), each with its twin with nothing ──
+if (!only || only === 'super') {
+  const V = [
+    ['night-inside-super', 'ninside', { kind: 'super', dist: 20, seed: 4, age: 0.004, tle: 'none' }, 'night, inside the main deck (+2 km): a superbolt in the water deck 20 km off, its first stroke'],
+    ['night-inside-super-cc', 'ninside', { kind: 'super', dist: 20, seed: 4, age: 0.12, tle: 'none' }, 'the same, 120 ms on: its continuing current still glowing'],
+    ['night-between-super', 'nbetween', { kind: 'super', dist: 22, seed: 4, age: 0.004, tle: 'none' }, 'night, between the decks (-20 km): the same superbolt'],
+    ['night-tops-super', 'ntops', { kind: 'super', dist: 70, seed: 9, age: 0.004, tle: 'none' }, 'night, over the decks (+25 km): a superbolt 70 km off, the deck lit from below (compare night-tops-deep)'],
+  ];
+  for (const [nm, view, flash, what] of V) {
+    log(nm, await shot(nm, view, flash), what);
+    if (!nm.endsWith('-cc')) log(`${nm}-off`, await shot(`${nm}-off`, view, { ...flash, age: 3 }), 'the same, the flash over');
+  }
+}
+
+// ── sprites and elves: from 60 and 150 km up and from a low orbit, at night, over a superbolt 700-900 km off ──
+if (!only || only === 'tle') {
+  const V = [
+    ['night-high60-sprite', 'nhigh60', { kind: 'super', dist: 700, seed: 21, tle: 'sprite' }, 'night, 60 km over the 1 bar level: a sprite over a superbolt 700 km off'],
+    ['night-high150-sprite', 'nhigh150', { kind: 'super', dist: 700, seed: 21, tle: 'sprite' }, 'night, 150 km up: the same sprite'],
+    ['night-orbit-sprite', 'norbit', { kind: 'super', dist: 900, seed: 21, tle: 'sprite' }, 'night, a low orbit (500 km) over the storm: the same sprite, from above'],
+    ['night-high150-elf', 'nhigh150', { kind: 'super', dist: 700, seed: 22, tle: 'elf' }, 'night, 150 km up: an elf over a superbolt'],
+    ['night-orbit-elf', 'norbit', { kind: 'super', dist: 900, seed: 22, tle: 'elf' }, 'night, a low orbit (500 km): the same elf, from above'],
+  ];
+  for (const [nm, view, flash, what] of V) {
+    // (the moment: a sprite in its hold, the elf its first frame)
+    const pr = await shot(`${nm}-probe`, view, { ...flash, age: 0.004 });
+    fs.unlinkSync(pr.file);
+    const ev = pr.tle.find((e) => e.type === flash.tle), age = ev.at + (ev.type === 'elf' ? 0.012 : 0.015);
+    log(nm, await shot(nm, view, { ...flash, age }), `${what} (at ${(age * 1000).toFixed(0)} ms; night ${(pr.night ?? 1).toFixed(2)})`);
+    log(`${nm}-off`, await shot(`${nm}-off`, view, { ...flash, age: 3 }), 'the same, all over');
+  }
+}
+
+// ── the strip: a superbolt, its elf and its sprite, from 150 km up, over time ──
+if (!only || only === 'tlestrip') {
+  const base = { kind: 'super', dist: 700, seed: 23, tle: 'both' }, view = 'nhigh150';
+  const pr = await shot('tlestrip-probe', view, { ...base, age: 0.004 });
+  fs.unlinkSync(pr.file);
+  const sp = pr.tle.find((e) => e.type === 'sprite'), st = pr.plan;
+  const ages = [-0.3 * pr.lead, 0.0005, 0.017, 0.034, sp.at + 0.004, sp.at + 0.02, sp.at + sp.hold + 0.02, sp.at + sp.hold + 0.08, sp.at + sp.hold + 0.2];
+  for (let i = 1; i < Math.min(st.length, 4); i++) ages.push(st[i] + 0.004);
+  ages.push(pr.end + 0.05);
+  const files = [];
+  let k = 0;
+  for (const a of ages.sort((x, y) => x - y)) {
+    const nm = `tlestrip-${String(++k).padStart(2, '0')}`, r = await shot(nm, view, { ...base, age: a });
+    log(nm, r, `age ${(a * 1000).toFixed(0)} ms (strokes at ${st.map((x) => (x * 1000).toFixed(0)).join(', ')} ms; elf at 0; sprite at ${(sp.at * 1000).toFixed(0)} ms, held ${(sp.hold * 1000).toFixed(0)} ms)`);
+    files.push(r.file);
+  }
+  console.log(`tle strip: ${stripOf('tle-strip', files)} (${files.length} frames, left to right, top to bottom)`);
+}
+// (with --only, the rows of the rest kept from the last full run, this run's put in their place)
+const jf = path.join(outDir, 'shots.json'), mine = rows.map(({ file, ...r }) => ({ ...r, file: path.relative(outDir, file) }));
+let kept = [];
+if (only && fs.existsSync(jf)) { try { const was = JSON.parse(fs.readFileSync(jf, 'utf8')); if (was.real === real) kept = (was.rows || []).filter((r) => !mine.some((m) => m.name === r.name)); } catch { kept = []; } }
+fs.writeFileSync(jf, JSON.stringify({ real, rows: [...kept, ...mine] }, null, 1));
 console.log(real ? 'the machine\'s own card' : 'SwiftShader (not a card: times are not the game\'s)');
 if (errors.length) console.log(`page errors:\n${[...new Set(errors)].join('\n')}`);
 await browser.close();
