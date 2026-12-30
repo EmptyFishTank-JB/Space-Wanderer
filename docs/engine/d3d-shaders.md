@@ -69,7 +69,29 @@ AFTER_TABLE
 
 ## The numbers
 
-NUMBERS
+Measured with `tools/shader-build-times.mjs` on the owner's RTX 3060 Ti (each program built alone and cold; ms):
+
+| program | OpenGL, main | D3D11, main | D3D11, after the call-site work and the shade pass (c8e1b30e) |
+|---|---:|---:|---:|
+| sea mesh | 99 | 139,274 | 37,051 |
+| sea far | 75 | 122,463 | 33,963 |
+| sea nodes | 49 | 44,072 | 46,611 (with the shade mode in it: see below) |
+| sea clouds (cloud layers) | 83 | 345,171 (crashed the page in the first run) | 284,142 (before the march's single call site) |
+| sea clouds' volume | | 4,418 | 8,414 |
+| models | 25 | 2,826 | |
+| ocean | | 3,279 | 4,139 |
+| all 129, one at a time | 1,000 | about 560,000 | 462,700 |
+
+Which part of a sea program FXC spends its time on (`tools/shader-variants.mjs`: one suspect stubbed each, D3D11, ms):
+
+| program | base | no 3D shade | no near clouds | no density | cheap noise | no dynamic indexing |
+|---|---:|---:|---:|---:|---:|---:|
+| far | 101,865 | 24,422 | 20,790 | 26,610 | 66,833 | 89,760 |
+| nodes | 18,817 | 815 | 130 | 2,124 | 11,455 | |
+| mesh | 89,150 | 16,441 | 12,388 | 21,642 | 43,405 | 66,101 |
+| cloud layers | 152,394 | | | 13,089 | 81,804 | |
+
+The cloud stack's density (`wxDens`, `wxBroad`, `wxFine`: the ten genera's shapes and their hashed noise) is 75 to 90% of every sea program's build. Its cost compounds with the program it sits in: alone in nodes about 18 s, inside the sea pixel about 77 s. Dynamic indexing is minor. SwiftShader's warm-up on screen: 32.9 s on main, 24.2 s after (SwiftShader's numbers, nothing skipped either way).
 
 ## How to measure (the owner's PC)
 

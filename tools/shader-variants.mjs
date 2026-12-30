@@ -37,8 +37,9 @@ const VARIANTS = [
   ['no density', (s) => stubFunction(s, 'wxDens', 'return vec4(0.0);')],
   ['cheap noise', (s) => stubFunction(s, 'wxN', 'return wxH(ivec3(floor(p)));')],
   ['no dyn index', noDynIndex],
+  ['one density (no light taps)', (s) => stubFunction(s, 'wxShade', 'return cc;')], // (the cloud layers' march with its light taps' copy of the density gone: what one shared call site would leave)
 ];
-const PROGRAMS = ['far', 'nodes', 'mesh', 'cloud layers'];
+const PROGRAMS = ['far', 'nodes', 'shade px', 'mesh', 'cloud layers'];
 
 const progs = [];
 for (const name of PROGRAMS) {

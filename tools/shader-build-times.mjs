@@ -51,7 +51,7 @@ async function collect() {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
   await ctx.addInitScript(() => {
     try { if (!sessionStorage.getItem('sbtCleared')) { sessionStorage.setItem('sbtCleared', '1'); localStorage.clear(); localStorage.setItem('space-wanderer.uiSize', '1'); } } catch { /* fine */ }
-    const P = WebGL2RenderingContext.prototype, link = P.linkProgram, src = P.shaderSource, att = P.attachShader, S = new WeakMap(), A = new WeakMap(), seen = new Set();
+    const P = WebGL2RenderingContext.prototype, link = P.linkProgram, src = P.shaderSource, att = P.attachShader, S = new WeakMap(), A = new WeakMap(), seen = new Map();
     window.__sbt = [];
     P.shaderSource = function (sh, t) { S.set(sh, String(t)); return src.call(this, sh, t); };
     P.attachShader = function (p, sh) { if (!A.has(p)) A.set(p, []); A.get(p).push(sh); return att.call(this, p, sh); };
@@ -60,8 +60,13 @@ async function collect() {
         const sh = A.get(p) || [], VS = this.VERTEX_SHADER;
         const vsh = sh.find((s) => this.getShaderParameter && S.has(s) && /gl_Position/.test(S.get(s))) || sh[0], fsh = sh.find((s) => s !== vsh);
         const vs = S.get(vsh) || '', fs = S.get(fsh) || '', k = vs + '\u0000' + fs;
+        // (a program linked again keeps its first place in the list but takes the label of its last link: the warm-up kicks a pass's programs early, during another pass's step, and the pass's own
+        // build of them comes at its turn, under its own name)
+        const W0 = window.__swGpuContext && window.__swGpuContext.warm && window.__swGpuContext.warm(), L0 = window.__loading;
+        const lab0 = (W0 && W0.state === 'running' && W0.label) || (L0 && L0.shown && L0.label) || 'later';
+        if (vs && fs && seen.has(k) && lab0 !== 'later') { const e = window.__sbt[seen.get(k)]; e.label = String(lab0).toLowerCase().replace(/^\w+ · /, ''); }
         if (vs && fs && !seen.has(k)) {
-          seen.add(k);
+          seen.set(k, window.__sbt.length);
           const W = window.__swGpuContext && window.__swGpuContext.warm && window.__swGpuContext.warm(), L = window.__loading;
           const label = (W && W.state === 'running' && W.label) || (L && L.shown && L.label) || 'later';
           // (the pass's own file, where the stack has it: a kicked capture's is warm-list.js / context.js, and the label names it)

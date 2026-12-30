@@ -353,7 +353,7 @@ ${WAVES}
 ${HANDOFF_GLSL}
 uniform sampler2D uNodeS;   // the near sea's slow terms at the nodes: lit, mir, wind, mottle (w: 1 where the node's ray meets the sea)
 uniform sampler2D uNodeF;   // the far sea's color at the nodes (w: 1 where it was worked out)
-uniform sampler2D uShadePx; // the volume's shade on the water at each pixel whose nodes miss the sea (SEA_FS_NODES with uPx 1: the shade pass), read by the sea's pixel instead of working it out
+uniform sampler2D uShadePx; // the volume's shade on the water at each pixel whose nodes miss the sea (SEA_FS_SHADEPX, the shade pass), read by the sea's pixel instead of working it out
 
 vec3 eyeP() { return vec3(0.0, 0.0, uS[SH_EYE].x); }
 float slantG(float mu) { return pow(max(0.02, min(mu, 1.0)), 0.7); }
@@ -912,8 +912,38 @@ void main() {
 
 /** The nodes' fragment shader: sea-draw.js node(): each node's ray to the mean sea, the slow terms there (target 0), the far sea's color there (target 1, w: it was worked out). */
 export const SEA_FS_NODES = `${COMMON}${INIT}
-uniform int uPx;   // 1: the shade pass (into one R32F target of the picture's size), not the nodes
-// does node (i, j)'s ray meet the mean sea (as main below finds it)
+void main() {
+  seaInit();
+  float i = floor(gl_FragCoord.x), j = floor(gl_FragCoord.y), F1 = uS[SH_VIEW].w;
+  float dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
+  vec3 cf = uS[SH_CF].xyz, cr = uS[SH_CR].xyz, cu = uS[SH_CU].xyz;
+  vec3 v0 = cf + cr * dx + cu * dy;
+  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
+  float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+  oColor = vec4(0.0); oDepth = vec4(0.0);
+  if (disc < 0.0 || bq >= 0.0) return;
+  float t = cq / (-bq + sqrt(disc)), vl = sqrt(a2);
+  vec3 v = v0 / vl, q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
+  float ul = sqrt(q.x * q.x + q.y * q.y + (Rm + q.z) * (Rm + q.z));
+  vec3 u = vec3(q.x, q.y, Rm + q.z) / ul;
+  float mu = max(-dot(v, u), 0.0005), foot0 = (t * vl) / F1;
+  vec2 fuv = vec2(uS[SH_PL1].z + uS[SH_DF].x * q.x + uS[SH_DF].y * q.y, uS[SH_PL1].w + uS[SH_DF].z * q.x + uS[SH_DF].w * q.y);
+  oColor = nearClouds(q, t, v, u, mu, foot0, fuv, shade3dAt(q, foot0));
+  vec3 tm = toMap(u), wm = toMap(v);
+  vec2 f2 = texUVG(tm);
+  float hd = shelfDepth(tm, (t * vl) / (uS[SH_VIEW].z * Rm));
+  oDepth = vec4(seaFar(tm, f2.x, f2.y, wm, uS[SH_LT].xyz, foot0, 0.0), (hd >= 0.0 && hd < SHELF_M) || depthAt(f2.x, f2.y) < SHELF_M ? 2.0 : 1.0);
+}`;
+
+/**
+ * The shade pass (docs/engine/d3d-shaders.md): the volume's shade on the water (shade3dAt) at each pixel the sea's pixel would work it out itself, where one of the four nodes round it misses the sea
+ * (nodeSlow's ok false: a band under the horizon), into an R32F target of the picture's size the mesh and the far sea read. Worked out where any node of the 4 x 4 round the pixel misses (a margin:
+ * never fewer pixels than the sea's pixel reads), at the far sea's point on the pixel's ray, as SEA_FS_FAR and seaPixel find it (the mesh's own point there is the wave's, a few meters off, under a
+ * shade 700 m wide at least); a ray over the mean sea's horizon (a crest of the mesh there) at the horizon's distance. A program of its own: with the cloud stack in the sea's pixel, or in the nodes'
+ * program beside the nodes' own work, Direct3D's compiler took far longer than for the stack alone.
+ */
+export const SEA_FS_SHADEPX = `${COMMON}${INIT}
+// does node (i, j)'s ray meet the mean sea (as SEA_FS_NODES finds it)
 bool nodeHits(float i, float j) {
   float F1 = uS[SH_VIEW].w, dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
   vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
@@ -921,57 +951,27 @@ bool nodeHits(float i, float j) {
   float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
   return !(disc < 0.0 || bq >= 0.0);
 }
-// The shade pass (uPx 1): the volume's shade on the water (shade3dAt) at each pixel the sea's pixel would work it out itself, where one of the four nodes round it misses the sea (nodeSlow's ok false:
-// a band under the horizon). Worked out where any node of the 4 x 4 round the pixel misses (a margin: never fewer pixels than the sea's pixel reads), at the far sea's point on the pixel's ray, as
-// SEA_FS_FAR and seaPixel find it (the mesh's own point there is the wave's, a few meters off, under a shade 700 m wide at least); a ray over the mean sea's horizon (a crest of the mesh there) at the
-// horizon's distance. One call of shade3dAt for both uses (Direct3D's compiler puts a copy of the cloud stack in at every call: docs/engine/d3d-shaders.md).
 void main() {
   seaInit();
-  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y, F1 = uS[SH_VIEW].w;
-  vec3 cf = uS[SH_CF].xyz, cr = uS[SH_CR].xyz, cu = uS[SH_CU].xyz;
-  oColor = vec4(0.0); oDepth = vec4(0.0);
-  vec3 q, v, u;
-  float t, vl, mu, foot0, sF;
-  vec3 qS;
-  if (uPx == 1) {
-    float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, sc = FOC / F1;
-    vec2 cxy = gl_FragCoord.xy / sc;
-    int i0 = clamp(int(floor(cxy.x / 4.0)), 0, NG_W - 2), j0 = clamp(int(floor(cxy.y / 4.0)), 0, NG_H - 2);
-    bool need = false;
-    for (int k = 0; k < 16; k++) {
-      int ni = i0 - 1 + (k & 3), nj = j0 - 1 + (k >> 2);
-      if (ni < 0 || nj < 0 || ni >= NG_W || nj >= NG_H) continue;
-      if (!nodeHits(float(ni), float(nj))) { need = true; break; }
-    }
-    if (!need) discard;
-    float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
-    vec3 v0 = cf + cr * dx + cu * dy;
-    float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
-    float tp = disc < 0.0 || bq >= 0.0 ? sqrt(cq / a2) : cq / (-bq + sqrt(disc));
-    qS = vec3(v0.x * tp, v0.y * tp, H + v0.z * tp);
-    vec3 E = eyeP(), w0 = qS - E;
-    sF = length(w0) / uS[SH_VIEW].w;
-  } else {
-    float i = floor(gl_FragCoord.x), j = floor(gl_FragCoord.y);
-    float dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
-    vec3 v0 = cf + cr * dx + cu * dy;
-    float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
-    if (disc < 0.0 || bq >= 0.0) return;
-    t = cq / (-bq + sqrt(disc)); vl = sqrt(a2);
-    v = v0 / vl; q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
-    float ul = sqrt(q.x * q.x + q.y * q.y + (Rm + q.z) * (Rm + q.z));
-    u = vec3(q.x, q.y, Rm + q.z) / ul;
-    mu = max(-dot(v, u), 0.0005); foot0 = (t * vl) / F1;
-    qS = q; sF = foot0;
+  oDepth = vec4(0.0);
+  float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, F1 = uS[SH_VIEW].w, sc = FOC / F1;
+  vec2 cxy = gl_FragCoord.xy / sc;
+  int i0 = clamp(int(floor(cxy.x / 4.0)), 0, NG_W - 2), j0 = clamp(int(floor(cxy.y / 4.0)), 0, NG_H - 2);
+  bool need = false;
+  for (int k = 0; k < 16; k++) {
+    int ni = i0 - 1 + (k & 3), nj = j0 - 1 + (k >> 2);
+    if (ni < 0 || nj < 0 || ni >= NG_W || nj >= NG_H) continue;
+    if (!nodeHits(float(ni), float(nj))) { need = true; break; }
   }
-  float s3 = shade3dAt(qS, sF);
-  if (uPx == 1) { oColor = vec4(s3, 0.0, 0.0, 1.0); return; }
-  vec2 fuv = vec2(uS[SH_PL1].z + uS[SH_DF].x * q.x + uS[SH_DF].y * q.y, uS[SH_PL1].w + uS[SH_DF].z * q.x + uS[SH_DF].w * q.y);
-  oColor = nearClouds(q, t, v, u, mu, foot0, fuv, s3);
-  vec3 tm = toMap(u), wm = toMap(v);
-  vec2 f2 = texUVG(tm);
-  float hd = shelfDepth(tm, (t * vl) / (uS[SH_VIEW].z * Rm));
-  oDepth = vec4(seaFar(tm, f2.x, f2.y, wm, uS[SH_LT].xyz, foot0, 0.0), (hd >= 0.0 && hd < SHELF_M) || depthAt(f2.x, f2.y) < SHELF_M ? 2.0 : 1.0);
+  if (!need) discard;
+  float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
+  vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
+  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
+  float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+  float t = disc < 0.0 || bq >= 0.0 ? sqrt(cq / a2) : cq / (-bq + sqrt(disc));
+  vec3 q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
+  vec3 E = eyeP(), w0 = q - E;
+  oColor = vec4(shade3dAt(q, length(w0) / uS[SH_VIEW].w), 0.0, 0.0, 1.0);
 }`;
 
 /**

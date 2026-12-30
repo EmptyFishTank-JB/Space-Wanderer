@@ -144,37 +144,40 @@ vec4 wxCanyon(vec3 o, vec3 v, float tEnd, out float t0, out float tHalf) {
   return vec4(wxFogCol(w, o, v, lamF, zTop, tHalf, tMf) * alpha, alpha);
 }
 
-vec3 wxShade(vec3 pos, vec3 up, float h, vec4 d, in Wx w, vec3 v, float foot, int taps, float Rm, vec3 cc, int lv, float mpK) {
+// A lit sample's light taps (the march's state machine below looks the clouds up at one point a turn: a sample, or one of its taps; docs/engine/d3d-shaders.md). The taps toward the sun (k < 4,
+// while k < taps), then the ambient's: the cloud straight above shades the sky's light (a base is dark; k == 4, the thin high layers take the layers above by their covers alone: no tap straight up).
+// How many toward the sun: -1 none at all (dev: the density alone).
+int wxTapsOf(int taps, int lv) {
+  if (uDbg == 3) taps = 0; // (dev: no taps)
+  if (uDbg == 4) return -1; // (dev: the density alone)
+  if (lv >= 4) taps = 1; // (a thin high layer: one tap toward the sun is enough)
+  return taps;
+}
+// tap k's point and the length it stands for; false where it is not taken
+bool wxTap(int k, int taps, int lv, vec3 pos, vec3 up, out vec3 p2, out float seg) {
+  vec3 L = uS[SH_L].xyz;
+  p2 = pos; seg = 0.0;
+  if (taps < 0) return false;
+  if (k < 4) {
+    if (k >= taps) return false;
+    float dist = k == 0 ? 130.0 : k == 1 ? 520.0 : 1500.0; seg = k == 0 ? 190.0 : k == 1 ? 450.0 : 1200.0;
+    if (taps < 3) { dist = k == 0 ? 220.0 : 1100.0; seg = k == 0 ? 400.0 : 1500.0; }
+    if (taps == 1) { dist = 450.0; seg = 1300.0; }
+    p2 = pos + L * dist;
+    return true;
+  }
+  if (lv < 4) { seg = 520.0; p2 = pos + up * 520.0; return true; }
+  return false;
+}
+// the first tap from k on that is taken (5: none)
+int wxNextTap(int k, int taps, int lv) {
+  for (int j = 0; j < 5; j++) { if (j < k) continue; if (taps >= 0 && ((j < 4 && j < taps) || (j == 4 && lv < 4))) return j; }
+  return 5;
+}
+// the sample's light from its taps' optical depths: tauL toward the sun, aoTau straight up (each its column above, then the taps' added in their order)
+vec3 wxShadeLit(vec3 up, float h, vec4 d, vec3 v, float Rm, vec3 cc, float tauL, float aoTau) {
   vec3 L = uS[SH_L].xyz;
   float lamU = dot(L, up), lamE = lamU + sqrt(2.0 * max(h, 0.0) / Rm), sunU = lsSunSoft(lamE);
-  float tauL = wxTauAbove(w, h) / max(0.12, lamU + 0.05) * 0.9;
-  if (uDbg == 3) taps = 0; // (dev: no taps)
-  if (uDbg == 4) return vec3(200.0); // (dev: the density alone)
-  if (lv >= 4) taps = 1; // (a thin high layer: one tap toward the sun is enough)
-  // the taps toward the sun (k < 4, while k < taps), then the ambient's: the cloud straight above shades the sky's light (a base is dark; k == 4, the thin high layers take the layers above
-  // by their covers alone: no tap straight up). One loop and one call of wxDens and wxFine for both: Direct3D's compiler puts a copy of them (100,000 characters) in at every call it sees
-  // (docs/engine/d3d-shaders.md); the same points, the same sums in the same order.
-  float aoTau = wxTauAbove(w, h) * 0.6;
-  for (int k = 0; k < 5; k++) {
-    float dist, seg;
-    vec3 p2;
-    if (k < 4) {
-      if (k >= taps) continue;
-      dist = k == 0 ? 130.0 : k == 1 ? 520.0 : 1500.0; seg = k == 0 ? 190.0 : k == 1 ? 450.0 : 1200.0;
-      if (taps < 3) { dist = k == 0 ? 220.0 : 1100.0; seg = k == 0 ? 400.0 : 1500.0; }
-      if (taps == 1) { dist = 450.0; seg = 1300.0; }
-      p2 = pos + L * dist;
-    } else if (lv < 4) {
-      seg = 520.0;
-      p2 = pos + up * 520.0;
-    } else continue;
-    float r2 = length(p2);
-    vec3 up2 = p2 / r2, tm2 = toMap(up2);
-    vec2 f2 = texUVG(tm2);
-    WxF q2 = wxFine(tm2, f2, foot * 2.0, 2, w, mpK);
-    float t2 = wxDens(toMap(p2), tm2, r2 - Rm, w, q2, 2).x * seg;
-    if (k < 4) tauL += t2; else aoTau += t2;
-  }
   float cs = dot(v, L), k = clamp(fsFwd(0.55, cs) / 16.0, 0.0, 1.0);
   float Tsun = exp(-tauL * 0.9) * (0.55 + 0.45 * k) + 0.22 * exp(-tauL * 0.25) + 0.08 * exp(-tauL * 0.07);
   float warm = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
@@ -267,88 +270,127 @@ void main() {
         int nf = 0;
         float dsLast = 30.0;
         vec3 wP = vec3(0.0);
-        for (int i = 0; i < 150; i++) {
-          if (nf >= steps + steps / 2 || i > steps * 3 + 30) break;
-          if (t >= segEnd) {
-            if (seg == 0 && len1 > 0.0) { seg = 1; t = s1; segEnd = e1; } else break;
-            if (t >= segEnd) break;
-          }
-          // (the sample is a stratified one in the step that began here: each pixel's own jitter, so thin layers are not sampled on one set of rings)
-          float tj = min(t + jit * dsLast, max(t, segEnd - 0.5)); // (never past what the frame holds)
-          vec3 pos = o + v * tj;
-          float r = length(pos), h = r - Rm, foot = tj / FOC * uScl;
-          vec3 up = pos / r, tm = toMap(up);
-          vec2 f2 = texUVG(tm);
-          vec3 dp = pos - wP;
-          if (!have || dot(dp, dp) > (emptyLast ? 1.6e8 : 4.5e7)) { w = wxBroad(tm, f2, dot(L, up), pos); wP = pos; have = true; }
-          float dsF = clamp(max(foot * 1.5, t * 0.055), t < 300.0 ? 16.0 : 28.0, 2600.0);
-          dsLast = dsF;
-          if (h < 9000.0) w.zt = wxGround(f2).x; // (the low cloud's ground at the sample, not at the cached column: no blocks on slopes)
-          int lv = wxLevels(w, h);
-          emptyLast = lv == 0;
-          if (lv == 0) {
-            float gap = wxGap(w, h), vz = max(abs(dot(v, up)), 0.03);
-            t += clamp(gap / vz * 0.92, dsF * 1.5, 12000.0);
-            continue;
-          }
-          float ds = min(min(dsF * ((lv & 1) != 0 ? 1.0 : (lv & 2) != 0 ? 1.8 : 2.4), (lv & 1) != 0 ? 2600.0 : (lv & 2) != 0 ? 700.0 : 500.0), max(segEnd - t, 1.0));
-          dsLast = ds;
-          WxF q = wxFine(tm, f2, foot, (lv & 1) != 0 ? 4 : 1, w, -1.0);
-          if ((lv & 1) != 0 && lv == 1 && q.mp < 0.01 && q.cu < 0.01 && q.st < 0.01 && q.cb < 0.02 && q.cg < 0.02 && w.cNs < 0.02) { t += ds * 2.0; continue; }
-          dbgL = float(lv);
-          vec4 d = wxDens(toMap(pos), tm, h, w, q, 4);
-          if (any(isnan(d)) || any(isinf(d))) nanD = 1.0;
-          if (d.x < 0.0) nanD = 0.5;
-          // near the eye, inside cloud (not rain, not ice): a real cloud's murk, with wisps drifting with it
-          float nk = 1.0 - smoothstep(WN_FROM, WN_TO, tj), wisp = 0.0, murk = 0.0;
-          if (nk > 0.0) {
-            // (inside a cumulus's or a congestus's own body the billows' hollows are murk too: a cloud has no clear rooms in its middle)
-            float gc = h - w.zt - w.lcl, core = 0.0;
-            if (gc > 30.0) {
-              core = smoothstep(0.35, 0.65, q.cu) * (1.0 - smoothstep(0.6, 1.0, gc / ((300.0 + 1200.0 * q.cu) * (0.35 + 0.9 * w.ins))));
-              core = max(core, smoothstep(0.3, 0.6, q.cg) * (1.0 - smoothstep(0.7, 1.0, gc / (WX_CGB + WX_CGM * q.cg))));
+        // (each turn looks the clouds up at one point: the march's next sample (mode 0), or one of that sample's light taps (mode 1 + k). One call of wxFine and wxDens for both: Direct3D's compiler
+        // puts a copy of the density (100,000 characters) in at every call it sees (docs/engine/d3d-shaders.md); the sample's own work, its taps' points and its light are as they were, in order)
+        int i = 0, mode = 0, sLv = 0, sTaps = 0, sShade = 0;
+        vec3 sPos = vec3(0.0), sUp = vec3(0.0);
+        vec4 sD = vec4(0.0);
+        float sH = 0.0, sFoot = 0.0, sDs = 0.0, sTj = 0.0, sWt = 0.0, sTs = 1.0, sMurk = 0.0, sWisp = 0.0, sTauL = 0.0, sAo = 0.0;
+        WxF sQ;
+        for (int it = 0; it < 900; it++) {
+          vec3 eP = vec3(0.0), eTm = vec3(0.0), pos = vec3(0.0), up = vec3(0.0), tm = vec3(0.0);
+          vec2 eF = vec2(0.0), f2 = vec2(0.0);
+          float eFoot = 0.0, eMp = -1.0, eSeg = 0.0, tj = 0.0, r = 0.0, h = 0.0, foot = 0.0, ds = 0.0;
+          int eOct = 2, lv = 0;
+          if (mode == 0) {
+            if (i >= 150) break;
+            int ic = i; i++;
+            if (nf >= steps + steps / 2 || ic > steps * 3 + 30) break;
+            if (t >= segEnd) {
+              if (seg == 0 && len1 > 0.0) { seg = 1; t = s1; segEnd = e1; } else break;
+              if (t >= segEnd) break;
             }
-            float solid = max(d.x - d.z - d.w, 0.0), mk = max(smoothstep(2e-4, 1.5e-3, solid), core);
-            if (mk > 0.0) {
-              float wk = 1.0 - smoothstep(WN_WISP * 0.3, WN_WISP, tj), mod1 = 1.0;
-              if (wk > 0.0) {
-                vec3 pd = wxDrift(tm, 1.0) * (Rm + h);
-                float n = 0.62 * wxN(pd / 70.0) + 0.38 * wxN(pd / 26.0 + 3.3);
-                wisp = (0.6 * (n - 0.5) + 0.4 * (wxN(pd / 160.0 + 7.9) - 0.5)) * wk;
-                mod1 = mix(1.0, smoothstep(0.22, 0.78, n) * 1.9 + 0.08, wk);
+            // (the sample is a stratified one in the step that began here: each pixel's own jitter, so thin layers are not sampled on one set of rings)
+            tj = min(t + jit * dsLast, max(t, segEnd - 0.5)); // (never past what the frame holds)
+            pos = o + v * tj;
+            r = length(pos); h = r - Rm; foot = tj / FOC * uScl;
+            up = pos / r; tm = toMap(up);
+            f2 = texUVG(tm);
+            vec3 dp = pos - wP;
+            if (!have || dot(dp, dp) > (emptyLast ? 1.6e8 : 4.5e7)) { w = wxBroad(tm, f2, dot(L, up), pos); wP = pos; have = true; }
+            float dsF = clamp(max(foot * 1.5, t * 0.055), t < 300.0 ? 16.0 : 28.0, 2600.0);
+            dsLast = dsF;
+            if (h < 9000.0) w.zt = wxGround(f2).x; // (the low cloud's ground at the sample, not at the cached column: no blocks on slopes)
+            lv = wxLevels(w, h);
+            emptyLast = lv == 0;
+            if (lv == 0) {
+              float gap = wxGap(w, h), vz = max(abs(dot(v, up)), 0.03);
+              t += clamp(gap / vz * 0.92, dsF * 1.5, 12000.0);
+              continue;
+            }
+            ds = min(min(dsF * ((lv & 1) != 0 ? 1.0 : (lv & 2) != 0 ? 1.8 : 2.4), (lv & 1) != 0 ? 2600.0 : (lv & 2) != 0 ? 700.0 : 500.0), max(segEnd - t, 1.0));
+            dsLast = ds;
+            eP = pos; eTm = tm; eF = f2; eFoot = foot; eOct = (lv & 1) != 0 ? 4 : 1; eMp = -1.0;
+          } else {
+            // (a light tap of the sample in hand)
+            vec3 p2;
+            wxTap(mode - 1, sTaps, sLv, sPos, sUp, p2, eSeg);
+            float r2 = length(p2);
+            vec3 up2 = p2 / r2;
+            eTm = toMap(up2); eF = texUVG(eTm); eP = p2; eFoot = sFoot * 2.0; eOct = 2; eMp = sQ.mp; h = r2 - Rm;
+          }
+          WxF q = wxFine(eTm, eF, eFoot, eOct, w, eMp); // (a light tap's: wxFine(tm2, f2, foot * 2.0, 2, w, mpK) as it was, the map's cover reused)
+          if (mode == 0 && (lv & 1) != 0 && lv == 1 && q.mp < 0.01 && q.cu < 0.01 && q.st < 0.01 && q.cb < 0.02 && q.cg < 0.02 && w.cNs < 0.02) { t += ds * 2.0; continue; }
+          if (mode == 0) dbgL = float(lv);
+          vec4 d = wxDens(toMap(eP), eTm, h, w, q, 2); // (its last argument is not read: the march's 4 and the taps' 2 were the same)
+          if (mode != 0) {
+            float t2 = d.x * eSeg;
+            if (mode - 1 < 4) sTauL += t2; else sAo += t2;
+            int nk = wxNextTap(mode, sTaps, sLv);
+            if (nk < 5) { mode = nk + 1; continue; }
+            mode = 0;
+          } else {
+            if (any(isnan(d)) || any(isinf(d))) nanD = 1.0;
+            if (d.x < 0.0) nanD = 0.5;
+            // near the eye, inside cloud (not rain, not ice): a real cloud's murk, with wisps drifting with it
+            float nk = 1.0 - smoothstep(WN_FROM, WN_TO, tj), wisp = 0.0, murk = 0.0;
+            if (nk > 0.0) {
+              // (inside a cumulus's or a congestus's own body the billows' hollows are murk too: a cloud has no clear rooms in its middle)
+              float gc = h - w.zt - w.lcl, core = 0.0;
+              if (gc > 30.0) {
+                core = smoothstep(0.35, 0.65, q.cu) * (1.0 - smoothstep(0.6, 1.0, gc / ((300.0 + 1200.0 * q.cu) * (0.35 + 0.9 * w.ins))));
+                core = max(core, smoothstep(0.3, 0.6, q.cg) * (1.0 - smoothstep(0.7, 1.0, gc / (WX_CGB + WX_CGM * q.cg))));
               }
-              float sig = w.cCb > 0.2 && q.cb > 0.35 ? WN_SIGCB : WN_SIG, add = max(sig * mk * mod1 - solid, 0.0) * nk;
-              float k = (d.x + add) / d.x;
-              murk = nk * mk; // (by how far inside and how near, not by how much was added: a dense core is as gray)
-              d.x += add; d.y *= k;
+              float solid = max(d.x - d.z - d.w, 0.0), mk = max(smoothstep(2e-4, 1.5e-3, solid), core);
+              if (mk > 0.0) {
+                float wk = 1.0 - smoothstep(WN_WISP * 0.3, WN_WISP, tj), mod1 = 1.0;
+                if (wk > 0.0) {
+                  vec3 pd = wxDrift(tm, 1.0) * (Rm + h);
+                  float n = 0.62 * wxN(pd / 70.0) + 0.38 * wxN(pd / 26.0 + 3.3);
+                  wisp = (0.6 * (n - 0.5) + 0.4 * (wxN(pd / 160.0 + 7.9) - 0.5)) * wk;
+                  mod1 = mix(1.0, smoothstep(0.22, 0.78, n) * 1.9 + 0.08, wk);
+                }
+                float sig = w.cCb > 0.2 && q.cb > 0.35 ? WN_SIGCB : WN_SIG, add = max(sig * mk * mod1 - solid, 0.0) * nk;
+                float k = (d.x + add) / d.x;
+                murk = nk * mk; // (by how far inside and how near, not by how much was added: a dense core is as gray)
+                d.x += add; d.y *= k;
+              }
             }
-          }
-          if (d.x > 2e-5) {
+            if (!(d.x > 2e-5)) { t += ds; continue; }
             ds = min(ds, (taps > 1 ? 3.0 : 5.0) / d.x); // (a dense sample covers no more than three mean free paths: no single sample is a whole tower, and the step shortens where the cloud is dense)
             if (tj > WN_TO && d.x * ds < 0.05) ds = max(ds, min(0.05 / d.x, (segEnd - t) / float(max(1, steps + steps / 2 - nf)))); // (thin cloud and rain: longer steps, so the budget reaches the ray's end)
             dsLast = ds;
             nf++; dbgN = float(nf);
             if (tFirst > 1e8) tFirst = t;
             float Ts = exp(-d.x * ds), wt = T * (1.0 - Ts);
-            if (d.x * ds > 0.03) {
-              vec3 lc = wxShade(pos, up, h, d, w, v, foot, (taps == 1 && lv > 1) ? 0 : taps, Rm, uS[SH_CCOL].xyz, lv, q.mp);
-              // (inside, the light is diffuse: no brighter than a gray white, no silver toward the sun, the wisps its lights and darks)
-              if (murk > 0.0) lc = mix(lc, min(lc * 0.8, uS[SH_CCOL].xyz * 0.76) * (1.0 + 1.5 * wisp), murk);
-              acc += wt * lc;
+            sShade = d.x * ds > 0.03 ? 2 : d.x * ds > 0.0004 ? 1 : 0;
+            sPos = pos; sUp = up; sD = d; sH = h; sFoot = foot; sDs = ds; sTj = tj; sWt = wt; sTs = Ts; sMurk = murk; sWisp = wisp; sLv = lv; sQ = q;
+            if (sShade == 2) {
+              sTaps = wxTapsOf((taps == 1 && lv > 1) ? 0 : taps, lv);
+              sTauL = wxTauAbove(w, h) / max(0.12, dot(L, up) + 0.05) * 0.9; sAo = wxTauAbove(w, h) * 0.6;
+              int nk = wxNextTap(0, sTaps, sLv);
+              if (nk < 5) { mode = nk + 1; continue; }
             }
-            else if (d.x * ds > 0.0004) { // (a faint wisp: its light is the sky's and the sun's through the layers above, no taps)
-              float lamE = dot(L, up) + sqrt(2.0 * max(h, 0.0) / Rm), tAb = wxTauAbove(w, h) / max(0.12, dot(L, up) + 0.05) * 0.9;
-              float skyK2 = uS[SH_SKY2].x, warm2 = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
-              acc += wt * uS[SH_CCOL].xyz * ((0.04 + skyK2 * 0.55) * 1.0 + lsSunSoft(lamE) * (exp(-tAb) * 0.8 + 0.1) * mix(vec3(1.0), vec3(1.0, 0.6, 0.36), warm2) + fsSilver(dot(v, L), lamE) * 0.5 * lsSunSoft(lamE));
-            }
-            if (uDbg != 8 && w.cCb > 0.3 && q.cb > 0.45) { float fl = uDbg == 2 ? q.cb * 0.9 * smoothstep(0.04, 0.25, (h - w.zt - w.lcl * 0.9 - 250.0) / max(w.tropo - w.zt - w.lcl * 0.9 - 250.0, 1000.0)) : wxFlash(q, w, h - w.zt, uS[SH_CCOL].w); acc += wt * fl * vec3(190.0, 205.0, 255.0) * 1.4; }
-            wsum += wt; dsum += wt * tj;
-            tauIce += d.z * ds;
-            if (tHalf < 0.0 && 1.0 - T * Ts > 0.5) tHalf = tj;
-            T *= Ts;
-            if (T < 0.03) break;
           }
-          t += ds;
+          // the sample's light, its taps in (or none wanted), and the march goes on
+          if (sShade == 2) {
+            vec3 lc = sTaps < 0 ? vec3(200.0) : wxShadeLit(sUp, sH, sD, v, Rm, uS[SH_CCOL].xyz, sTauL, sAo);
+            // (inside, the light is diffuse: no brighter than a gray white, no silver toward the sun, the wisps its lights and darks)
+            if (sMurk > 0.0) lc = mix(lc, min(lc * 0.8, uS[SH_CCOL].xyz * 0.76) * (1.0 + 1.5 * sWisp), sMurk);
+            acc += sWt * lc;
+          }
+          else if (sShade == 1) { // (a faint wisp: its light is the sky's and the sun's through the layers above, no taps)
+            float lamE = dot(L, sUp) + sqrt(2.0 * max(sH, 0.0) / Rm), tAb = wxTauAbove(w, sH) / max(0.12, dot(L, sUp) + 0.05) * 0.9;
+            float skyK2 = uS[SH_SKY2].x, warm2 = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
+            acc += sWt * uS[SH_CCOL].xyz * ((0.04 + skyK2 * 0.55) * 1.0 + lsSunSoft(lamE) * (exp(-tAb) * 0.8 + 0.1) * mix(vec3(1.0), vec3(1.0, 0.6, 0.36), warm2) + fsSilver(dot(v, L), lamE) * 0.5 * lsSunSoft(lamE));
+          }
+          if (uDbg != 8 && w.cCb > 0.3 && sQ.cb > 0.45) { float fl = uDbg == 2 ? sQ.cb * 0.9 * smoothstep(0.04, 0.25, (sH - w.zt - w.lcl * 0.9 - 250.0) / max(w.tropo - w.zt - w.lcl * 0.9 - 250.0, 1000.0)) : wxFlash(sQ, w, sH - w.zt, uS[SH_CCOL].w); acc += sWt * fl * vec3(190.0, 205.0, 255.0) * 1.4; }
+          wsum += sWt; dsum += sWt * sTj;
+          tauIce += sD.z * sDs;
+          if (tHalf < 0.0 && 1.0 - T * sTs > 0.5) tHalf = sTj;
+          T *= sTs;
+          if (T < 0.03) break;
+          t += sDs;
         }
         vA = 1.0 - T;
         if (vA > 0.003) {

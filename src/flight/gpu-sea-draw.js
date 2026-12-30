@@ -15,7 +15,7 @@ import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZLean } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { kickProgram, programsReady, finishProgram } from '../render/gpu/shader-build.js';
-import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
+import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SHADEPX, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
 import { SEA_FLOATS, NODES, COAST_LAYERS, BED, GRID, SH, SFLAG, packSea, packSeaLib, coastLayers, meshIndices, snapHole } from './gpu-sea.js';
 import { FFT_FS_SPECTRUM, FFT_FS_STEP, FFT_FS_FOAM, FFT_FS_ASSEMBLE } from './gpu-sea-fft-glsl.js';
 import { ATLAS, loopPhase, packSpectrum } from './sea-gfft.js';
@@ -66,7 +66,7 @@ function shader(gl, type, src, mode, what) {
 
 /** The sea's programs by name: [vertex, fragment] (kicked together, GpuSea.kick; made from the kicked ones in the constructor). */
 const PROGRAMS = {
-  mesh: [SEA_VS, SEA_FS_MESH], far: [TRI_VS, SEA_FS_FAR], nodes: [TRI_VS, SEA_FS_NODES], sky: [TRI_VS, SEA_FS_SKY], top: [TRI_VS, SEA_FS_TOP], cloud3d: [TRI_VS, SEA_FS_CLOUD3D],
+  mesh: [SEA_VS, SEA_FS_MESH], far: [TRI_VS, SEA_FS_FAR], nodes: [TRI_VS, SEA_FS_NODES], 'shade px': [TRI_VS, SEA_FS_SHADEPX], sky: [TRI_VS, SEA_FS_SKY], top: [TRI_VS, SEA_FS_TOP], cloud3d: [TRI_VS, SEA_FS_CLOUD3D],
   'wave spectrum': [TRI_VS, FFT_FS_SPECTRUM], 'wave fft': [TRI_VS, FFT_FS_STEP], 'wave foam': [TRI_VS, FFT_FS_FOAM], 'wave assemble': [TRI_VS, FFT_FS_ASSEMBLE],
   'cloud layers': [TRI_VS, SEA_FS_CLOUDL], 'cloud upsample': [TRI_VS, SEA_FS_CLOUDL_UP], 'cloud shadow': [TRI_VS, SEA_FS_SHADOW], 'cockpit veil': [TRI_VS, SEA_FS_VEIL], storm: [TRI_VS, SEA_FS_STORM],
 };
@@ -75,7 +75,7 @@ const PROGRAMS = {
  * "sea clouds", each with its own time and its own place in the note; the last two are built when first wanted, a frame at a time (lazy: the cloud shadows' field, Blackwater's storm: rare), so a card whose
  * compiler is slow with them never waits for them at the start. Each program is cut down to what its main() reaches before it is built (withZLean).
  */
-export const SEA_GROUPS = { core: ['mesh', 'far', 'nodes', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble'], clouds: ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil'], lazy: ['cloud shadow', 'storm'] };
+export const SEA_GROUPS = { core: ['mesh', 'far', 'nodes', 'shade px', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble'], clouds: ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil'], lazy: ['cloud shadow', 'storm'] };
 /** The lazy programs: the pass each is (its own feature in the note and the record of skips), the property of the drawer that holds it, and what to set once it is there. */
 const LAZY = {
   shade: { what: 'cloud shadow', feature: 'sea shade', set(p) { this.shU = this.gl.getUniformLocation(p, 'uGs'); } },
@@ -119,7 +119,7 @@ export class GpuSea {
     this.mesh = this.makeProg(SEA_VS, SEA_FS_MESH, 'mesh', kicked);
     this.far = this.makeProg(TRI_VS, SEA_FS_FAR, 'far', kicked);
     this.nodes = this.makeProg(TRI_VS, SEA_FS_NODES, 'nodes', kicked);
-    this.pxU = gl.getUniformLocation(this.nodes, 'uPx'); this.shadePx = null; // (the nodes' program's other use: the shade pass, drawShadePx)
+    this.shadeProg = this.makeProg(TRI_VS, SEA_FS_SHADEPX, 'shade px', kicked); this.shadePx = null; // (the shade pass: drawShadePx)
     this.sky = this.makeProg(TRI_VS, SEA_FS_SKY, 'sky', kicked);
     this.top = this.makeProg(TRI_VS, SEA_FS_TOP, 'top', kicked);
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
@@ -330,9 +330,9 @@ export class GpuSea {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
   }
   /**
-   * The shade pass (docs/engine/d3d-shaders.md): the nodes' program with uPx 1 into an R32F target of the picture's size, the volume's shade on the water (shade3dAt: the sun's optical depth through the
+   * The shade pass (docs/engine/d3d-shaders.md): SEA_FS_SHADEPX into an R32F target of the picture's size, the volume's shade on the water (shade3dAt: the sun's optical depth through the
    * clouds' stack) at each pixel whose nodes miss the sea. The mesh's and the far sea's pixel read it there instead of working it out: with the cloud stack in them, Direct3D's compiler took 90 to
-   * 100 s for each of the two programs; the stack is now built once, in the nodes' program. One draw, most pixels discarded at once; no readback.
+   * 100 s for each of the two programs; the stack is now built in a program of its own. One draw, most pixels discarded at once; no readback.
    */
   drawShadePx(W, H) {
     const gl = this.gl;
@@ -352,11 +352,9 @@ export class GpuSea {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadePx.fb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, W, H);
-    gl.useProgram(this.nodes);
-    gl.uniform1i(this.pxU, 1);
+    gl.useProgram(this.shadeProg);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.uniform1i(this.pxU, 0);
   }
   /** The nodes' two float textures and their framebuffer. */
   makeNodes() {
