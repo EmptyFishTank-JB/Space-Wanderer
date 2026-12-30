@@ -4,6 +4,7 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
 
 ## Next up
 
+- [x] **Fence posts inside a giant's air** *(2026-12-30 on SwiftShader, untested on a real card and in play: `docs/air-ticks/README.md`, `docs/DECISIONS.md` 2026-12-30, `tests/air-ticks.test.mjs`, `tools/air-ticks-shots.mjs`)*: the owner asked for the gravity cruise fence posts inside the gas giants, reading meters and kilometers. They stream past either side, every 100 m, 1 km, 10 km or 100 km depending on speed, crossfading. Every fifth is labeled with the distance flown through the air (in the giant's turning frame, less the wind). A height ladder on the right marks every 2.5 km over the 1-bar level, with the ammonia, NH4SH and water decks' tops and bases as named lines. They can be switched to posts only or off in the ship's FUNCTIONS panel.
 - [x] **The oceans, reworked toward Codex's** *(2026-12-30 on SwiftShader, untested on a real card and in play: `docs/oceans/rework/README.md`, `docs/DECISIONS.md` 2026-12-30, `tests/sea-look.test.mjs`, `tests/underwater-rework.test.mjs`, `tools/ocean-pack-shots.mjs rework`; was on hold)*. Today's sea reads as a blur of moving blue
       haze: the water can hardly be seen. Codex's ocean (`proposals/damian-helm/` and `proposals/ocean-world/`; the fly-over page `dev/ocean-preview/` is retired)
       is the look to start from: the sea plainly visible, its wave textures there across a wide

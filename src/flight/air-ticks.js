@@ -4,7 +4,7 @@
 // pace you can follow and crossfaded as it changes (no popping), every fifth post a taller one labeled with the distance run ("5 KM", "10 KM"). The distance is the
 // speed through the air along the nose: the craft's velocity in the giant's turning frame (so its spin fakes nothing) less the wind there (the clouds drift with the
 // wind, haze.js, so drifting with it you pass nothing and the posts hold still).
-// And a side ladder for the height: a tick every kilometer of altitude over the 1-bar level, labeled every 5 km, passing up or down as you climb or dive, with the
+// And a side ladder for the height: a tick every 2.5 km of altitude over the 1-bar level, labeled every 5 km, passing up or down as you climb or dive, with the
 // cloud decks' tops and bases (giant-scale.js deckPressures, atmosphere.js LAYOUTS) as named lines you pass: the layers' scale, read. The setting: both, the posts
 // only, or off (kept in the browser; the ship's FUNCTIONS panel switches it). Pure but for that storage: hud.js airTicks draws from these.
 import { v3, solid } from './world3d.js';
@@ -40,7 +40,7 @@ export function airSpacing(kms) {
   const v = Math.max(1e-9, Math.abs(kms)), n = AIR_STEPS.length;
   const x = Math.max(0, Math.min(n - 1, Math.log10(v / (AIR_PACE * AIR_STEPS[0])))), i = Math.min(n - 2, Math.floor(x)), f = x - i;
   const w = smooth((f - (0.5 - AIR_BLEND / 2)) / AIR_BLEND);
-  return [{ km: AIR_STEPS[i], w: 1 - w }, { km: AIR_STEPS[i + 1], w }].filter((s) => s.w > 1e-4);
+  return [{ km: AIR_STEPS[i], w: 1 - w }, { km: AIR_STEPS[i + 1], w }].filter((s) => s.w > 0);
 }
 /** How much of a set of posts shows by how many pass a second: none sitting still, all from 0.4 a second, fading out past 6 to none at 12 (too fast to follow, as the gravity drive's). */
 export const paceFade = (pass) => Math.max(0, Math.min(1, Math.abs(pass) / 0.4, (12 - Math.abs(pass)) / 6));
@@ -103,8 +103,8 @@ export function postsAhead(d, km, N) {
 }
 
 // ── the height ladder ──
-/** The ladder's reach (km above and below you shown) and its ticks (km apart; every LADDER_MAJOR-th labeled). */
-export const LADDER = { reach: 12, tick: 1, major: 5 };
+/** The ladder's reach (km above and below you shown), its ticks (km apart) and every how many ticks one is labeled (every 5 km). */
+export const LADDER = { reach: 12.5, tick: 2.5, major: 2 };
 const DECK_NAMES = { ammonia: 'AMMONIA', nh4sh: 'NH4SH', water: 'WATER' };
 const deckCache = new Map();
 /** A giant's deck lines: [{ km (over the 1-bar level), name ("AMMONIA TOP"), deck, edge ('top' | 'base') }], top down, from its cloud layers (the newest layout). */
@@ -121,7 +121,7 @@ export function deckLines(body) {
   return L;
 }
 /**
- * The ladder at a height (km): ticks [{ km, off (km above you: + up), major, label }] every LADDER.tick km within LADDER.reach of you (labeled every LADDER.major km:
+ * The ladder at a height (km): ticks [{ km, off (km above you: + up), major, label }] every LADDER.tick km within LADDER.reach of you (labeled every LADDER.major ticks:
  * "0 KM" the 1-bar level, "-10 KM"), and the deck lines in reach [{ ...line, off }].
  */
 export function ladderAt(body, alt, o = LADDER) {

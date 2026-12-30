@@ -168,14 +168,14 @@ const TICK_C = [255, 140, 40];
 /**
  * Inside a giant's air, the gravity drive's posts in meters and kilometers (air-ticks.js): either side of the middle, the posts of the spacing the speed through the air
  * picks (100 m, 1 km, 10 km, 100 km; two crossfading as it changes) streaming outward down the same tunnel as the gravity drive's ticks, every fifth taller and, on the
- * right, labeled with the distance run; the spacing named at the left's inner edge. And (the setting's 'both') the height ladder, right of the pitch ladder and clear of
- * the altitude gauge: a tick every kilometer over the 1-bar level within 12 km of you, labeled every 5, passing as you climb or dive, the decks' tops and bases named
- * lines across it, a caret at your height. All faint, the gravity drive ticks' orange; the labels' fades in eighths so their pictures are kept (gfx.js textRunOf).
- * Returns whether it drew (the gravity drive's ticks give way to it in the air).
+ * left, labeled with the distance run; the spacing named at the left's inner edge. And (the setting's 'both') the height ladder, right of the pitch ladder and clear of
+ * the altitude gauge: a tick every 2.5 km over the 1-bar level within 12.5 km of you, labeled every 5, passing as you climb or dive, the decks' tops and bases named
+ * lines across it, a caret at your height (over the nose's line, clear of the pitch ladder's caret). All faint, the gravity drive ticks' orange; the labels' fades in eighths so their pictures are kept (gfx.js textRunOf).
+ * The ladder steps aside while the Redline panel is up (ladder false: it stands there). Returns whether it drew (the gravity drive's ticks give way to it in the air).
  */
 const AIR_DECK_C = [255, 200, 140];
 const q8 = (a) => Math.round(Math.max(0, Math.min(1, a)) * 8) / 8;
-export function airTicks(ctx, scene, c, t, cam, nose, at) {
+export function airTicks(ctx, scene, c, t, cam, nose, at, aimY = H / 2, ladder = true) {
   const mode = airTicksMode();
   if (mode === 'off' || c.kind !== 'ship' || c.mode === 'landed' || c.mode === 'docked') return false;
   const A = giantAir(scene, c);
@@ -191,24 +191,25 @@ export function airTicks(ctx, scene, c, t, cam, nose, at) {
       const q = (1 - P.z / N) ** pw, off = inner + (outer - inner) * q, hgt = P.major ? 6 + 14 * q : 3 + 8 * q;
       const al = fade * clamp01((outer - off) / (half * 0.06)) * clamp01((N - P.z) * 1.5) * (P.major ? 1 : 0.75);
       let top = null;
-      for (const sx of [-1, 1]) { const p0 = pt(off, sx, -hgt / 2), p1 = pt(off, sx, hgt / 2); if (p0 && p1) { line(ctx, col, p0.x, p0.y, p1.x, p1.y, al); if (sx > 0) top = p1; } }
+      for (const sx of [-1, 1]) { const p0 = pt(off, sx, -hgt / 2), p1 = pt(off, sx, hgt / 2); if (p0 && p1) { line(ctx, col, p0.x, p0.y, p1.x, p1.y, al); if (sx < 0) top = p1; } } // (labeled on the left: the height ladder has the right)
       const la = q8(al * 0.8);
       if (P.major && top && la >= 0.125) { const l = fmtRun(P.km); text(ctx, l, Math.round(top.x - textWidth(l) / 2), Math.round(top.y) - 7, col, la); }
     }
   }
   if (tag) { const lp = pt(inner, -1), la = q8(tag.fade * 0.6), l = fmtStep(tag.km); if (lp && la >= 0.125) text(ctx, l, Math.round(lp.x - textWidth(l) - 2), Math.round(lp.y) + 3, col, la); }
   let decks = null;
-  if (mode === 'both') {
-    const L = ladderAt(A.body, A.alt), X = W - 66, Y = Math.round(H / 2), ppk = 40 / LADDER.reach, a0 = 0.6 * A.share;
+  if (mode === 'both' && ladder) { // (ladder false: the Redline panel is up where it stands, redline-hud.js PANEL)
+    // (your height over the nose's line from the helm, under it where the nose sits high (the chase view's): clear of the pitch ladder's caret either way)
+    const HH = 26, Y = Math.round(aimY - 30 >= 56 ? aimY - 30 : aimY + 30), L = ladderAt(A.body, A.alt), X = W - 66, ppk = HH / LADDER.reach, a0 = 0.6 * A.share;
     const yOf = (off) => Math.round(Y - off * ppk), edge = (off) => clamp01((LADDER.reach - Math.abs(off)) / 2);
-    rect(ctx, col, X, Y - 40, 1, 81, 0.12 * A.share); // (the spine, very faint)
+    rect(ctx, col, X, Y - HH, 1, 2 * HH + 1, 0.12 * A.share); // (the spine, very faint)
     rect(ctx, col, X + 2, Y, 3, 1, 0.7 * A.share); rect(ctx, col, X + 3, Y - 1, 1, 3, 0.7 * A.share); // (a caret at your height)
     const deckYs = L.decks.map((d) => yOf(d.off));
     for (const k of L.ticks) {
       const y = yOf(k.off), a = a0 * edge(k.off);
       if (a <= 0.02) continue;
       rect(ctx, col, X - (k.major ? 4 : 2), y, k.major ? 4 : 2, 1, a * (k.major ? 0.8 : 0.5));
-      const la = q8(a * 0.85);
+      const la = q8(a * 0.6);
       if (k.label && la >= 0.125 && !deckYs.some((dy) => Math.abs(dy - y) < 7)) text(ctx, k.label, X - 6 - textWidth(k.label), y - 2, col, la);
     }
     for (let i = 0; i < L.decks.length; i++) {
@@ -1349,7 +1350,7 @@ export function drawHud(ctx, o) {
 
   // ── gravity drive: the distance ticks streaming past either side ──
   // (in a giant's air, the same posts in meters and kilometers, and the height ladder: airTicks; the gravity drive's give way to them there)
-  const airDrew = c.kind === 'ship' && airTicks(ctx, scene, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
+  const airDrew = c.kind === 'ship' && airTicks(ctx, scene, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p, aim.y, !o.redline);
   if (c.mode === 'gravity' && c.kind === 'ship' && !airDrew) distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
 
   // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──

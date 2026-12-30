@@ -748,3 +748,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Lightning lights the whole cloud bank** (owner, 2026-12-29): a bolt's light in the cloud is not clamped and not dimmed by day; it diffuses through the deck as 1 / r over a deck's depth (the lampshade), in the cloud's white. The storm cells' and random flickers' glow stays modest. `gpu-air.js BOLT_GLOW`.
 - **The palettes stay out of it** (owner): `AP.paletteK`, the haze's albedos and the giants' authored colors are unchanged; the owner handles Mavis's and the ice giant's palettes later.
 
+
+## 2026-12-30: fence posts inside a giant's air (docs/air-ticks/)
+
+- **The gravity drive's distance ticks come back inside a giant's air, reading meters and kilometers** (owner, 2026-12-30). They use the same tunnel, orange and fades. The spacing is 100 m, 1 km, 10 km or 100 km, picked for about 2 posts a second and crossfaded smoothly. Every fifth post is labeled with the distance run, on the left. In the air the gravity drive's light-second ticks give way to them.
+- **The posts measure distance through the air:** velocity in the giant's turning frame minus the wind there, along the nose. Clouds drift with the wind, so drifting with it moves no posts, and the giant's spin adds nothing.
+- **A height ladder on the right** (a tick every 2.5 km within 12.5 km, labeled every 5 km over the 1-bar level), with the decks' tops and bases from `giant-scale.js deckPressures` as named lines. It sits above the nose's line (below it where the nose sits high) to stay clear of the pitch ladder's caret.
+- **A setting in the ship's FUNCTIONS panel:** posts and height (the default), posts only, or off. It is not on the VIDEO screen, whose rows are full.

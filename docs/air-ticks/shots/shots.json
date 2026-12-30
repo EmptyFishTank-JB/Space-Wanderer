@@ -1,0 +1,217 @@
+{
+ "card": "SwiftShader (software: its times say nothing of a card)",
+ "off": false,
+ "shots": {
+  "mavis-slow": {
+   "world": "mavis",
+   "lat": 10,
+   "lon": 30,
+   "km": 14,
+   "hd": 20,
+   "pitch": 2,
+   "air": 0.25,
+   "body": "Mavis 1102",
+   "type": "gas_giant",
+   "R": 144628,
+   "file": "docs/air-ticks/shots/mavis-slow.png",
+   "readbacks": 0,
+   "frameMs": null,
+   "hudMs": null,
+   "bar": 0.611,
+   "alt": 14,
+   "windMS": 140,
+   "ticks": {
+    "body": "Mavis 1102",
+    "alt": 14,
+    "along": 0.2414,
+    "run": 0.926,
+    "sets": [
+     {
+      "km": 0.1,
+      "w": 1
+     }
+    ],
+    "mode": "both",
+    "decks": [
+     "AMMONIA TOP"
+    ]
+   }
+  },
+  "mavis-level": {
+   "world": "mavis",
+   "lat": 10,
+   "lon": 30,
+   "km": 14,
+   "hd": 20,
+   "pitch": 2,
+   "air": 2.5,
+   "body": "Mavis 1102",
+   "type": "gas_giant",
+   "R": 144628,
+   "file": "docs/air-ticks/shots/mavis-level.png",
+   "readbacks": 0,
+   "frameMs": null,
+   "hudMs": null,
+   "bar": 0.611,
+   "alt": 14.01,
+   "windMS": 140,
+   "ticks": {
+    "body": "Mavis 1102",
+    "alt": 14.01,
+    "along": 2.4736,
+    "run": 9.106,
+    "sets": [
+     {
+      "km": 1,
+      "w": 1
+     }
+    ],
+    "mode": "both",
+    "decks": [
+     "AMMONIA TOP"
+    ]
+   }
+  },
+  "mavis-fast": {
+   "world": "mavis",
+   "lat": 10,
+   "lon": 30,
+   "km": 14,
+   "hd": 20,
+   "pitch": 2,
+   "air": 25,
+   "body": "Mavis 1102",
+   "type": "gas_giant",
+   "R": 144628,
+   "file": "docs/air-ticks/shots/mavis-fast.png",
+   "readbacks": 0,
+   "frameMs": null,
+   "hudMs": null,
+   "bar": 0.608,
+   "alt": 14.17,
+   "windMS": 140,
+   "ticks": {
+    "body": "Mavis 1102",
+    "alt": 14.17,
+    "along": 21.3594,
+    "run": 155.637,
+    "sets": [
+     {
+      "km": 10,
+      "w": 1
+     }
+    ],
+    "mode": "both",
+    "decks": [
+     "AMMONIA TOP"
+    ]
+   }
+  },
+  "mavis-dive": {
+   "world": "mavis",
+   "lat": 10,
+   "lon": 30,
+   "km": -13.2,
+   "hd": 20,
+   "pitch": -40,
+   "air": 1.2,
+   "body": "Mavis 1102",
+   "type": "gas_giant",
+   "R": 144628,
+   "file": "docs/air-ticks/shots/mavis-dive.png",
+   "readbacks": 0,
+   "frameMs": null,
+   "hudMs": null,
+   "bar": 1.555,
+   "alt": -13.35,
+   "windMS": 120,
+   "ticks": {
+    "body": "Mavis 1102",
+    "alt": -13.35,
+    "along": 1.1695,
+    "run": 17.882,
+    "sets": [
+     {
+      "km": 1,
+      "w": 1
+     }
+    ],
+    "mode": "both",
+    "decks": [
+     "AMMONIA BASE"
+    ]
+   }
+  },
+  "mavis-gap": {
+   "world": "mavis",
+   "lat": 10,
+   "lon": 30,
+   "km": -26,
+   "hd": 20,
+   "pitch": -12,
+   "air": 1.5,
+   "body": "Mavis 1102",
+   "type": "gas_giant",
+   "R": 144628,
+   "file": "docs/air-ticks/shots/mavis-gap.png",
+   "readbacks": 0,
+   "frameMs": null,
+   "hudMs": null,
+   "bar": 2.261,
+   "alt": -26.03,
+   "windMS": 81,
+   "ticks": {
+    "body": "Mavis 1102",
+    "alt": -26.03,
+    "along": 1.4732,
+    "run": 28.927,
+    "sets": [
+     {
+      "km": 1,
+      "w": 1
+     }
+    ],
+    "mode": "both",
+    "decks": [
+     "AMMONIA BASE",
+     "NH4SH TOP"
+    ]
+   }
+  },
+  "ice-level": {
+   "world": "ice",
+   "lat": 10,
+   "lon": 30,
+   "km": 10,
+   "hd": 20,
+   "pitch": 2,
+   "air": 2.5,
+   "body": "Gauss 2724 f",
+   "type": "ice_giant",
+   "R": 29113,
+   "file": "docs/air-ticks/shots/ice-level.png",
+   "readbacks": 0,
+   "frameMs": null,
+   "hudMs": null,
+   "bar": 0.842,
+   "alt": 10.01,
+   "windMS": 183,
+   "ticks": {
+    "body": "Gauss 2724 f",
+    "alt": 10.01,
+    "along": 2.4407,
+    "run": 20.094,
+    "sets": [
+     {
+      "km": 1,
+      "w": 1
+     }
+    ],
+    "mode": "both",
+    "decks": [
+     "AMMONIA TOP"
+    ]
+   }
+  }
+ }
+}
