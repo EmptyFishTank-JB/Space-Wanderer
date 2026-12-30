@@ -1,6 +1,6 @@
 // How long each program of the GPU warm-up takes to build on this machine's card, one at a time: the tool for the Direct3D 11 compile problem (docs/engine/d3d-shaders.md).
 //
-//   node tools/shader-build-times.mjs [--realgpu] [--angle d3d11|gl|...] [--out docs/engine/d3d-shaders] [--sources file.json] [--only text] [--parallel] [--dump dir] [--repeat n]
+//   node tools/shader-build-times.mjs [--realgpu] [--angle d3d11|gl|...] [--out docs/engine/d3d-shaders] [--sources file.json] [--only text] [--parallel] [--dump dir] [--repeat n] [--from N]
 //
 // 1. Collect: the game opened cold with ?loading=1&renderer=gpu (?gpureal=1 on SwiftShader, so every pass of a real card is warmed) and every program linked on a real WebGL2 context until the
 //    loading screen ends is recorded ([vs, fs], the warm-up step that built it, the file that asked for it). The card's own warm-up (context.js) and the loading screen's (warm-list.js) are both
@@ -13,6 +13,9 @@
 //    <out>/times-<angle>.md and .json. --dump dir writes each program's sources (and the translated ones: HLSL on D3D11) for reading.
 //
 // --angle sets SW_ANGLE for tools/browser-launch.mjs (ANGLE's backend: gl, d3d11, d3d11on12, vulkan); only with --realgpu. Here (no --realgpu) the card is SwiftShader and its times are SwiftShader's.
+// Crashes: each row is appended to <out>/rows-<angle>.jsonl as it is measured. A program that crashes the page (Direct3D's compiler has, on the near sea's clouds) is written as CRASHED, the
+// page is opened again and the next program goes on. --from N starts at program N (1-based, the collected list's order) and keeps the rows before it from the jsonl, so a run cut short can be
+// finished: `--sources <out>/sources-<angle>.json --from 91`.
 // Nothing is read back: no readPixels, no draws.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -25,7 +28,7 @@ const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n);
 const REAL = realGpu(args);
 if (opt('--angle')) process.env.SW_ANGLE = opt('--angle');
 const ANGLE = REAL ? (process.env.SW_ANGLE || 'gl') : 'swiftshader';
-const OUT = path.resolve(ROOT, opt('--out', 'docs/engine/d3d-shaders')), SOURCES = opt('--sources'), ONLY = opt('--only'), PAR = flag('--parallel'), DUMP = opt('--dump'), REPEAT = Math.max(1, Number(opt('--repeat', 1)) || 1);
+const FROM = Math.max(1, Number(opt('--from', 1)) || 1), OUT = path.resolve(ROOT, opt('--out', 'docs/engine/d3d-shaders')), SOURCES = opt('--sources'), ONLY = opt('--only'), PAR = flag('--parallel'), DUMP = opt('--dump'), REPEAT = Math.max(1, Number(opt('--repeat', 1)) || 1);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
 
 let chromium;
@@ -89,20 +92,26 @@ async function collect() {
 let col;
 if (SOURCES) col = JSON.parse(fs.readFileSync(path.resolve(SOURCES), 'utf8'));
 else { col = await collect(); fs.writeFileSync(path.join(OUT, `sources-${ANGLE}.json`), JSON.stringify(col)); }
-let progs = col.progs.map((x, i) => ({ ...x, id: `${x.label}#${col.progs.slice(0, i).filter((y) => y.label === x.label).length + 1}` }));
+let progs = col.progs.map((x, i) => ({ ...x, n: i + 1, id: `${x.label}#${col.progs.slice(0, i).filter((y) => y.label === x.label).length + 1}` }));
 if (ONLY) progs = progs.filter((x) => x.label.includes(ONLY) || x.file.includes(ONLY) || x.id.includes(ONLY));
 
 // Step 2: each program alone, cold, in a fresh context.
-const ctx = await browser.newContext({ viewport: { width: 320, height: 200 } });
-const page = await ctx.newPage();
-page.on('pageerror', (e) => console.log('page error:', e.message));
-await page.goto(`${base}/__blank`);
-const info = await page.evaluate(() => {
+let ctx, page;
+/** A fresh page and context for the timed builds (again after a crash). */
+async function openPage() {
+  try { if (ctx) await ctx.close(); } catch { /* it crashed */ }
+  ctx = await browser.newContext({ viewport: { width: 320, height: 200 } });
+  page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  await page.goto(`${base}/__blank`);
+  return page.evaluate(() => {
   const gl = document.getElementById('c').getContext('webgl2'); window.__gl = gl;
   const par = !!gl.getExtension('KHR_parallel_shader_compile'), dbg = gl.getExtension('WEBGL_debug_shaders'), ri = gl.getExtension('WEBGL_debug_renderer_info');
   window.__dbg = dbg;
   return { parallel: par, debugShaders: !!dbg, renderer: ri ? gl.getParameter(ri.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) };
-});
+  });
+}
+const info = await openPage();
 console.log(JSON.stringify({ angle: ANGLE, ...info, programs: progs.length }));
 
 /** One program built cold in the page: { vsMs, fsMs, linkMs, ok, log, tvs, tfs (translated lengths), tvsText, tfsText (with dump) }. */
@@ -131,16 +140,27 @@ const buildOne = (prog, nonce, dump) => page.evaluate(({ vs, fs, nonce, dump }) 
   return { vsMs, fsMs, linkMs, ok, log, tvs: tv.length, tfs: tf.length, tvsText: dump ? tv : '', tfsText: dump ? tf : '' };
 }, { vs: prog.vs, fs: prog.fs, nonce, dump });
 
-const rows = [];
+const ROWS = path.join(OUT, `rows-${ANGLE}.jsonl`);
+// (a resumed run keeps the rows measured before program FROM; a fresh one starts the file again)
+const rows = FROM > 1 && fs.existsSync(ROWS) ? fs.readFileSync(ROWS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.n < FROM) : [];
+fs.writeFileSync(ROWS, rows.map((r) => JSON.stringify(r) + '\n').join(''));
 const runTag = Date.now().toString(36);
-for (const [i, prog] of progs.entries()) {
+for (const prog of progs) {
+  const i = prog.n - 1;
+  if (prog.n < FROM) continue;
   const times = [];
-  let r;
-  for (let k = 0; k < REPEAT; k++) { r = await buildOne(prog, `${runTag}_${i}_${k}`, !!DUMP && k === 0); times.push(r.linkMs); }
-  const ms = Math.min(...times);
-  const row = { id: prog.id, label: prog.label, file: prog.file, vsLen: prog.vs.length, fsLen: prog.fs.length, tvs: r.tvs, tfs: r.tfs, vsMs: Math.round(r.vsMs), fsMs: Math.round(r.fsMs), ms: Math.round(ms), ok: r.ok, log: r.log };
+  let r, crashed = false;
+  for (let k = 0; k < REPEAT && !crashed; k++) {
+    try { r = await buildOne(prog, `${runTag}_${i}_${k}`, !!DUMP && k === 0); times.push(r.linkMs); }
+    catch (e) { crashed = true; console.log(`  ${prog.id}: the page crashed (${String(e.message || e).split('\n')[0].slice(0, 120)}): opened again, going on`); await openPage(); }
+  }
+  const row = crashed
+    ? { n: prog.n, id: prog.id, label: prog.label, file: prog.file, vsLen: prog.vs.length, fsLen: prog.fs.length, tvs: 0, tfs: 0, vsMs: 0, fsMs: 0, ms: null, ok: false, crashed: true, log: 'the page crashed' }
+    : { n: prog.n, id: prog.id, label: prog.label, file: prog.file, vsLen: prog.vs.length, fsLen: prog.fs.length, tvs: r.tvs, tfs: r.tfs, vsMs: Math.round(r.vsMs), fsMs: Math.round(r.fsMs), ms: Math.round(Math.min(...times)), ok: r.ok, log: r.log };
   rows.push(row);
-  console.log(`${String(i + 1).padStart(3)}/${progs.length} ${prog.id.padEnd(22)} ${String(row.ms).padStart(7)} ms  vs ${prog.vs.length} fs ${prog.fs.length}${r.ok ? '' : '  FAILED: ' + r.log}`);
+  fs.appendFileSync(ROWS, JSON.stringify(row) + '\n');
+  console.log(`${String(prog.n).padStart(3)}/${col.progs.length} ${prog.id.padEnd(22)} ${crashed ? ' CRASHED' : String(row.ms).padStart(7) + ' ms'}  vs ${prog.vs.length} fs ${prog.fs.length}${r && !r.ok && !crashed ? '  FAILED: ' + r.log : ''}`);
+  if (crashed) continue;
   if (DUMP) {
     const d = path.resolve(DUMP), n = prog.id.replace(/[^a-z0-9#-]+/gi, '_').replace('#', '-');
     fs.mkdirSync(d, { recursive: true });
@@ -173,26 +193,26 @@ if (PAR) {
     const wallMs = performance.now() - t0;
     for (const x of ps) { gl.deleteProgram(x.p); gl.deleteShader(x.v); gl.deleteShader(x.f); }
     return { kickMs: Math.round(kickMs), wallMs: Math.round(wallMs), lastDone: done.map(Math.round) };
-  }, { list: progs.map((x) => [x.vs, x.fs]), nonce: `${runTag}_par` });
+  }, { list: progs.filter((x) => !rows.some((r) => r.n === x.n && r.crashed)).map((x) => [x.vs, x.fs]), nonce: `${runTag}_par` }).catch((e) => { console.log('the all-at-once run crashed the page:', String(e.message || e).slice(0, 120)); return { kickMs: 0, wallMs: 0, crashed: true }; });
   console.log(JSON.stringify({ parallel: { kickMs: parallel.kickMs, wallMs: parallel.wallMs } }));
 }
 
 // Step 3: the table.
-const total = rows.reduce((s, r) => s + r.ms, 0);
+const total = rows.reduce((s, r) => s + (r.ms || 0), 0);
 const byLabel = {};
-for (const r of rows) byLabel[r.label] = (byLabel[r.label] || 0) + r.ms;
-const ranked = [...rows].sort((a, b) => b.ms - a.ms);
+for (const r of rows) byLabel[r.label] = (byLabel[r.label] || 0) + (r.ms || 0);
+const ranked = [...rows].sort((a, b) => (b.crashed - a.crashed) || (b.ms - a.ms));
 const kb = (n) => (n / 1000).toFixed(1);
 const md = [
   `# Shader build times: ${ANGLE} on ${info.renderer}`, '',
   `Made by \`node tools/shader-build-times.mjs${REAL ? ' --realgpu' : ''} --angle ${ANGLE}\` on ${new Date().toISOString().slice(0, 10)}. Each program built alone, cold (a unique define defeats every cache), ` +
   `compile + link until KHR_parallel_shader_compile says done${info.parallel ? '' : ' (no extension here: LINK_STATUS waited)'}${REPEAT > 1 ? `, best of ${REPEAT}` : ''}. Sizes in thousands of characters (translated: WEBGL_debug_shaders, ${info.debugShaders ? 'HLSL on D3D11' : 'not available'}).`, '',
-  `Programs: ${rows.length}. **Total, one at a time: ${(total / 1000).toFixed(1)} s.**${parallel ? ` All at once (as the loading screen kicks them): ${(parallel.wallMs / 1000).toFixed(1)} s.` : ''}` +
+  `Programs: ${rows.length}${rows.some((r) => r.crashed) ? ` (${rows.filter((r) => r.crashed).length} crashed the page: not in the total)` : ''}. **Total, one at a time: ${(total / 1000).toFixed(1)} s.**${parallel ? ` All at once (as the loading screen kicks them): ${(parallel.wallMs / 1000).toFixed(1)} s.` : ''}` +
   `${col.warmUp ? ` The collect run's own warm-up: ${(col.warmUp.shownMs / 1000).toFixed(1)} s on screen.` : ''}${col.skipped && col.skipped.length ? ` Skipped in it: ${col.skipped.map((s) => `${s.feature} (${s.why})`).join(', ')}.` : ''}`, '',
   '## By warm-up step', '', '| step | programs | ms |', '|---|---:|---:|',
   ...Object.entries(byLabel).sort((a, b) => b[1] - a[1]).map(([l, ms]) => `| ${l} | ${rows.filter((r) => r.label === l).length} | ${ms} |`), '',
   '## Programs, slowest first', '', '| # | program | file | vs k | fs k | translated vs k | translated fs k | vs done ms | fs done ms | linked ms |', '|---:|---|---|---:|---:|---:|---:|---:|---:|---:|',
-  ...ranked.map((r, i) => `| ${i + 1} | ${r.id}${r.ok ? '' : ' (FAILED)'} | ${r.file} | ${kb(r.vsLen)} | ${kb(r.fsLen)} | ${kb(r.tvs)} | ${kb(r.tfs)} | ${r.vsMs} | ${r.fsMs} | ${r.ms} |`), '',
+  ...ranked.map((r, i) => `| ${i + 1} | ${r.id}${r.crashed ? ' (CRASHED THE PAGE)' : r.ok ? '' : ' (FAILED)'} | ${r.file} | ${kb(r.vsLen)} | ${kb(r.fsLen)} | ${kb(r.tvs)} | ${kb(r.tfs)} | ${r.vsMs} | ${r.fsMs} | ${r.crashed ? 'CRASHED' : r.ms} |`), '',
 ];
 fs.writeFileSync(path.join(OUT, `times-${ANGLE}.md`), md.join('\n'));
 fs.writeFileSync(path.join(OUT, `times-${ANGLE}.json`), JSON.stringify({ angle: ANGLE, renderer: info.renderer, parallelExt: info.parallel, totalMs: total, parallel, warmUp: col.warmUp || null, skipped: col.skipped || [], rows }, null, 1));

@@ -337,7 +337,9 @@ float cheapDeck(vec3 p) {
 // how much of the star's light reaches a point past the cloud on the way to it (two looks: a kilometer and a half off, and six)
 float sunPast(vec3 p) {
   float k = U_HZT.z;
-  float tau = cheapDeck(p + U_LB.xyz * (1.6 * k)) * (2.2 * k) + cheapDeck(p + U_LB.xyz * (7.0 * k)) * (5.0 * k) + cheapDeck(p + U_LB.xyz * (24.0 * k)) * (9.0 * k);
+  // (three looks in one loop with one call: Direct3D's compiler puts a copy of cheapDeck in at every call it sees; the same sum in the same order)
+  float tau = 0.0;
+  for (int i = 0; i < 3; i++) tau += cheapDeck(p + U_LB.xyz * ((i == 0 ? 1.6 : i == 1 ? 7.0 : 24.0) * k)) * ((i == 0 ? 2.2 : i == 1 ? 5.0 : 9.0) * k);
   return exp(-min(tau * 0.16, 2.2));
 }
 // the light of lightning inside the cloud at a point: (the storm cells' and the flickers', a Gaussian their reach wide; the bolts', diffused through the deck as 1 / r out of a core
@@ -621,10 +623,12 @@ void main() {
   setRay(dot(d, U_LB.xyz));
   int capN = rTowerH > 0.0 ? 48 : 40;
   if (done == 0) {
+    // (the air at the step's start, looked up once for both ways on: Direct3D's compiler puts a copy of sampleAt (55,000 characters) in at every call it sees: docs/engine/d3d-shaders.md)
+    vec3 p = OB + d * t;
+    float rr = length(p), h = rr - R;
+    sampleAt(p, h, t);
     if (n >= capN) {
       // (out of steps with air still to see: the rest of the way taken as the air at this last point, not as empty, so a ray stopped a little into a deck's top isn't drawn as the dark floor behind it)
-      vec3 p = OB + d * t;
-      sampleAt(p, length(p) - R, t);
       float sig = max(gSig, 1e-6), ts = T / sig, dt = t1 - t, e = exp(-sig * dt), u = 1.0 - e;
       rt = t; rT = T; rsig = sig; rhalf = hlf; rL3 = L; rS3 = gS;
       L += ts * gS * u;
@@ -633,9 +637,6 @@ void main() {
       T *= e;
       done = T <= 0.01 ? 1 : 2;
     } else {
-      vec3 p = OB + d * t;
-      float rr = length(p), h = rr - R;
-      sampleAt(p, h, t);
       float sig = max(gSig, 1e-6), dt;
       vec3 S = gS;
       bool retake = false;
@@ -1081,19 +1082,26 @@ float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov
   // the point's own air: the light the cloud scatters there, how thick it is (nothing sampled over the air's top: there it is lit as out in space)
   float w = clamp01((U_RT.x - pr) / 15.0), dif = 0.0, sunF = 1.0;
   if (w > 0.0) {
-    sampleAt(p, pr - R, dist);
-    float sig0 = gSig, lt = sig0 > 0.004 ? 1.0 / sig0 : 0.0;
-    vec3 lite = gS * lt;
-    dif = alSoft((0.3 * lite.r + 0.5 * lite.g + 0.2 * lite.b) / 160.0) * clamp01((sig0 * w - 0.002) / 0.02);
-    // the star's way: the near stretch a step at a time (each point as far from the eye as it is: the finer noise only where it would show), then the column the tables hold from there up
+    // the point's own air (i = -1), then the star's way: the near stretch a step at a time (each point as far from the eye as it is: the finer noise only where it would show), then the column
+    // the tables hold from there up. One loop with one call of sampleAt: Direct3D's compiler puts a copy of it (55,000 characters) in at every call it sees (docs/engine/d3d-shaders.md)
     vec3 Ls = U_LB.xyz;
     float reach = AL_REACH * k, total = float((1 << AL_STEPS) - 1), tau = 0.0, colEnd = 0.0;
     vec3 scat = vec3(0.0);
-    for (int i = 0; i <= AL_STEPS; i++) {
-      float seg = i < AL_STEPS ? reach * float(1 << i) / total : 0.0, st = i < AL_STEPS ? reach * float((1 << i) - 1) / total : reach, mid = st + 0.5 * seg;
-      vec3 q = p + Ls * mid;
-      sampleAt(q, length(q) - R, length(relB + Ls * mid));
-      if (i < AL_STEPS) { tau += gSig * seg; scat += gS * seg; } else colEnd = gCol;
+    for (int i = -1; i <= AL_STEPS; i++) {
+      float seg = 0.0;
+      vec3 q = p;
+      float hq = pr - R, dq = dist;
+      if (i >= 0) {
+        seg = i < AL_STEPS ? reach * float(1 << i) / total : 0.0;
+        float st = i < AL_STEPS ? reach * float((1 << i) - 1) / total : reach, mid = st + 0.5 * seg;
+        q = p + Ls * mid; hq = length(q) - R; dq = length(relB + Ls * mid);
+      }
+      sampleAt(q, hq, dq);
+      if (i < 0) {
+        float sig0 = gSig, lt = sig0 > 0.004 ? 1.0 / sig0 : 0.0;
+        vec3 lite = gS * lt;
+        dif = alSoft((0.3 * lite.r + 0.5 * lite.g + 0.2 * lite.b) / 160.0) * clamp01((sig0 * w - 0.002) / 0.02);
+      } else if (i < AL_STEPS) { tau += gSig * seg; scat += gS * seg; } else colEnd = gCol;
     }
     float a = exp(-0.12 * (tau + colEnd * rInvMu)), a3 = a * a * a;
     float sunT = 1.0 - (1.0 - a3 * min(rSunK, 1.0)) * w;
