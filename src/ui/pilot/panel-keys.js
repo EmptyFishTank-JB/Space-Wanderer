@@ -3,6 +3,7 @@
 // the panels and maps, the free camera, the commands of the place you are in).
 // Made by panelKeyOps(pl) (no behavior of its own beyond the code moved here): pl is the pilot's shared object (src/ui/pilot.js), whose getters and setters
 // reach the pilot's live state and functions; every name read through it is listed in docs/engine/pilot-split.md.
+import { stepAirTicks } from '../../flight/air-ticks.js';
 import { floats } from '../../flight/float.js';
 import { systemName, starById } from '../../space/galaxy.js';
 import { stepSel, ZOOM_LO, ZOOM_HI } from '../../flight/sysmap.js';
@@ -159,6 +160,7 @@ export function panelKeyOps(pl) {
           if (pl.panel.confirm === it.i && pl.now() < (pl.panel.confirmUntil || 0)) { pl.jettison(it.i); pl.panel.confirm = null; }
           else { pl.panel.confirm = it.i; pl.panel.confirmUntil = pl.now() + 3; }
         } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
+          if (it.id === 'airticks') { const m = stepAirTicks(); sound.play('beep', { k: 0.5 }); pl.say(m === 'both' ? 'Giant air posts on: distance either side, height and the decks on the right' : m === 'posts' ? 'Giant air posts: distance only' : 'Giant air posts off', 1.8); return; }
           if (it.id === 'navgrid') { setGfx('navGrid', !gfx('navGrid')); sound.play('beep', { k: 0.5 }); pl.say(`Navigation grid ${gfx('navGrid') ? 'on: latitude and longitude on the ground and in the sky' : 'off'}`, 1.8); return; }
           if (it.id === 'rotcorr') { const c = pl.cur(); c.rotCorr = c.rotCorr === false; pl.say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
           else if (it.id === 'fgMenu') { pl.panel.fg = true; pl.panel.sel = 0; pl.panel.top = 0; sound.play('ui'); }
