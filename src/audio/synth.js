@@ -4,13 +4,15 @@
 // (made once a context: the engine, the flight's sound and the scores all ask for the same few noises and rooms, and each was a few hundred thousand
 // samples worked out in the frame that first needed it, ~100 ms in all when the sound first came on: docs/engine/hitches.md. No one writes into a
 // buffer once made, so they are shared.)
-const made = new WeakMap();
+const made = new WeakMap(), MADE_MAX = 32;
 function once(ctx, key, make) {
   if (!ctx || typeof ctx !== 'object') return make();
   let m = made.get(ctx);
   if (!m) { m = new Map(); made.set(ctx, m); }
   let b = m.get(key);
-  if (!b) { b = make(); m.set(key, b); }
+  if (b) { m.delete(key); m.set(key, b); return b; } // (most recent last)
+  b = make(); m.set(key, b);
+  if (m.size > MADE_MAX) m.delete(m.keys().next().value); // (the engine's room follows the place's size, a new length each change: the oldest let go; whoever holds one keeps it)
   return b;
 }
 

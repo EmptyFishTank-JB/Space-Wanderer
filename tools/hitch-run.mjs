@@ -89,7 +89,7 @@ const report = { card: REAL ? 'real GPU' : 'SwiftShader (software)', budgetMs: B
 async function event(name, go, pick = null) {
   await label(`pre:${name}`);
   let prof = null, offset = 0;
-  if (cdp) { await cdp.send('Profiler.start'); offset = await p.evaluate(() => performance.now()); }
+  if (cdp) { await cdp.send('Profiler.start'); offset = await p.evaluate(() => performance.now()); await p.waitForTimeout(300); } // (a moment for the profiler to settle: the frames just after its start go unsampled)
   await label(name);
   const tStart = await p.evaluate(() => performance.now());
   let err = null;
@@ -124,7 +124,7 @@ const approach = () => p.evaluate(async () => {
 });
 async function dockRun() {
   await atHelm(); await approach(); await wait(300); await press('b');
-  await until(() => window.__pilot.session.ship.mode === 'docked', REAL ? 40000 : 120000);
+  await until(() => window.__pilot.session.ship.mode === 'docked', REAL ? 40000 : 60000);
   await wait(1500);
 }
 
