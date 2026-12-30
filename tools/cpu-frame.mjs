@@ -45,7 +45,12 @@ const SYSTEM = 'mw1:0.-1.-1.4'; // (a system with a station and a rocky world, p
 
 // The frame's JS-side time: each requestAnimationFrame callback, minus the time inside the calls that wait for the card.
 const probe = () => {
-  window.__wait = 0; window.__cf = { on: false, js: [], at: [] };
+  window.__wait = 0; window.__cf = { on: false, js: [], at: [], resizes: 0, where: {} };
+  // (a canvas whose size is set to another: its drawing buffer made again; a WebGL canvas so resized every frame costs on any card)
+  for (const C of [HTMLCanvasElement, typeof OffscreenCanvas !== 'undefined' && OffscreenCanvas]) for (const k of ['width', 'height']) {
+    const d = C && Object.getOwnPropertyDescriptor(C.prototype, k); if (!d || !d.set) continue;
+    Object.defineProperty(C.prototype, k, { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { const c = window.__cf; if (c.on && d.get.call(this) !== (v >>> 0)) { c.resizes++; const at = (new Error().stack.split('\n')[2] || '').trim().replace(/^at /, '').replace(/https?:\/\/[^/]+\//, ''); c.where[at] = (c.where[at] || 0) + 1; } d.set.call(this, v); } });
+  }
   const wrap = (proto, name) => { const f = proto && proto[name]; if (!f) return; proto[name] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { window.__wait += performance.now() - t; } }; };
   wrap(CanvasRenderingContext2D.prototype, 'drawImage'); wrap(CanvasRenderingContext2D.prototype, 'getImageData');
   if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') { wrap(OffscreenCanvasRenderingContext2D.prototype, 'drawImage'); wrap(OffscreenCanvasRenderingContext2D.prototype, 'getImageData'); }
@@ -150,8 +155,9 @@ const SETUPS = {
     setup: async (p) => {
       await flyAt(p, 'chase', 6);
       await p.evaluate(() => { window.__pilot.session.target = 'p4'; });
-      await p.waitForTimeout(500); await p.keyboard.press('j'); await p.waitForTimeout(2500);
-      const m = await p.evaluate(() => window.__pilot.session.ship.mode);
+      await p.waitForTimeout(500); await p.keyboard.press('j');
+      await p.waitForFunction(() => window.__pilot.session.ship.mode === 'gravity', null, { timeout: 30000, polling: 200 }).catch(() => {}); // (the warp drive charges a few seconds first)
+      const m = await p.evaluate(() => { const sh = window.__pilot.session.ship; sh.throttle = 0.6; return sh.mode; });
       if (m !== 'gravity') throw new Error(`ship mode ${m}, not gravity`);
     },
     after: async (p) => { await p.keyboard.press('j'); await p.waitForTimeout(1500); },
@@ -186,14 +192,14 @@ async function measure(p, cdp, id) {
   await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['v8', 'devtools.timeline', 'disabled-by-default-v8.gc'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
   await cdp.send('HeapProfiler.enable');
   await cdp.send('HeapProfiler.startSampling', { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
-  const h0 = await p.evaluate(() => { window.__cf.js.length = 0; window.__cf.at.length = 0; window.__cf.on = true; return performance.now(); });
+  const h0 = await p.evaluate(() => { window.__cf.js.length = 0; window.__cf.at.length = 0; window.__cf.resizes = 0; window.__cf.where = {}; window.__cf.on = true; return performance.now(); });
   await p.waitForTimeout(SECONDS * 1000);
-  const fr = await p.evaluate(() => { window.__cf.on = false; return { js: window.__cf.js.slice(), at: window.__cf.at.slice(), t: performance.now() }; });
+  const fr = await p.evaluate(() => { window.__cf.on = false; return { js: window.__cf.js.slice(), at: window.__cf.at.slice(), resizes: window.__cf.resizes, where: window.__cf.where, t: performance.now() }; });
   const { profile: heap } = await cdp.send('HeapProfiler.stopSampling');
   const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
   await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', onData);
   const sec = (fr.t - h0) / 1000;
-  const frame = frameStatsOf(fr.js, fr.at), gc = gcStatsOf(events, sec), alloc = allocTop(heap, sec, 15);
+  const frame = { ...frameStatsOf(fr.js, fr.at), resizesPerFrame: fr.js.length ? fr.resizes / fr.js.length : 0, resizedAt: Object.entries(fr.where).sort((a, b) => b[1] - a[1]).slice(0, 4) }, gc = gcStatsOf(events, sec), alloc = allocTop(heap, sec, 15);
   let prof = null;
   if (!NOPROF) {
     if (S.again) await S.again(p);
@@ -221,7 +227,7 @@ try {
       results.push(r);
       const f = r.frame, g = r.gc;
       console.log(`\n=== ${id}: ${r.what}  ${JSON.stringify(r.state)}  (${Math.round((Date.now() - t0) / 1000)} s)`);
-      console.log(`JS ms/frame: median ${fmt(f.median)} p90 ${fmt(f.p90)} p99 ${fmt(f.p99)} worst ${fmt(f.worst)} mean ${fmt(f.mean)}  frames ${f.n} (${fmt(f.fps, 1)} fps), over 16.7 ms: ${f.over16}`);
+      console.log(`JS ms/frame: median ${fmt(f.median)} p90 ${fmt(f.p90)} p99 ${fmt(f.p99)} worst ${fmt(f.worst)} mean ${fmt(f.mean)}  frames ${f.n} (${fmt(f.fps, 1)} fps), over 16.7 ms: ${f.over16}, canvas resizes a frame ${fmt(f.resizesPerFrame, 2)}${f.resizedAt.length ? ' ' + JSON.stringify(f.resizedAt) : ''}`);
       console.log(`GC: ${g.minor} minor + ${g.major} major in ${fmt(g.seconds, 1)} s, pauses ${fmt(g.pauseMs, 1)} ms total, worst ${fmt(g.worstMs, 2)} ms; allocated ${fmt(g.mbps, 2)} MB/s (gc trace), ${fmt(r.alloc.mbps, 2)} MB/s (sampling)`);
       console.log('allocation sites (KB/s):'); for (const a of r.alloc.top) console.log(`  ${fmt(a.kbps, 1).padStart(8)}  ${a.key}`);
       if (r.self) { console.log(`self time, frame callback only (${fmt(r.self.totalMs, 0)} ms of JS in ${PSECONDS} s):`); for (const s of r.self.top) console.log(`  ${fmt(s.ms, 1).padStart(8)} ms ${fmt(s.pct, 1).padStart(5)}%  ${s.key}`); }
