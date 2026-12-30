@@ -24,6 +24,7 @@ import { drawModeBox, groundScope } from './landing-draw.js'; // (the chip and t
 import { panelModel, layoutPanel, drawPanel, panelMaxW, widthFor } from './msgpanel.js'; // (every word the HUD says, in one box: the message panel)
 import { whereLine } from './transitions.js';
 import { gridOn, skyGrid, skyShares, giantAirShare, GRID_COLORS } from './planet-grid.js';
+import { airTicksMode, giantAir, airRun, airSpacing, paceFade, postsAhead, fmtRun, fmtStep, ladderAt, LADDER, noteAirTicks } from './air-ticks.js'; // (the fence posts in a giant's air: airTicks)
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld } from './craft.js';
 /** Inside a giant's air, the sky grid's lines fade out between these shares of the way from the screen's middle to its corners (hud.js gridSky). */
 export const GRID_AIR_EDGE = [0.3, 0.55];
@@ -115,21 +116,26 @@ export function fmtEta(s) {
  */
 const runs = new WeakMap();
 export const TICK_UNITS = [{ ls: 1, label: 'LS' }, { ls: 60, label: 'LM' }];
+/**
+ * The ticks' tunnel, drawn in the world along the ship's way: a point `off` pixels out from the middle as the helm sees it (at the nose's distance S·K/off, S to the
+ * side, `up` pixels up) is put there, from the ship, and seen by the camera. From the helm it's where it always was; from behind the ship the lines run in from beside
+ * it toward where it's going. Returns pt(off, side, up) → its screen point, or null off screen (the gravity drive's ticks and the giant's air posts: airTicks).
+ */
+function tunnelPt(cam, nose, at) {
+  const K = FOCAL * UK, S = Math.max(1e-4, v3.len(v3.sub(cam.p, at)) * 0.7);
+  return (off, side, up = 0) => {
+    const z = (S * K) / Math.max(1, off), q = v3.add(at, v3.add(v3.mul(nose.f, z), v3.add(v3.mul(nose.r, side * S), v3.mul(nose.u, (up * z) / K))));
+    const s = screenOf(cam, q);
+    return s.on ? s : null;
+  };
+}
 export function distanceTicks(ctx, c, t, cam, nose, at) {
   const R = runs.get(c) || { t, d: 0 };
   const dt = Math.max(0, Math.min(0.5, t - R.t));
   R.d += (c.sc * dt) / C_KMS; R.t = t;
   runs.set(c, R);
-  const col = TICK_C, half = W / 2, K = FOCAL * UK;
-  // drawn in the world, a tunnel along the ship's way: a point `off` pixels out from the middle as the helm sees it (at
-  // the nose's distance S·K/off, S to the side, `up` pixels up) is put there, from the ship, and seen by the camera. From
-  // the helm it's where it always was; from behind the ship the lines run in from beside it toward where it's going.
-  const S = Math.max(1e-4, v3.len(v3.sub(cam.p, at)) * 0.7);
-  const pt = (off, side, up = 0) => {
-    const z = (S * K) / Math.max(1, off), q = v3.add(at, v3.add(v3.mul(nose.f, z), v3.add(v3.mul(nose.r, side * S), v3.mul(nose.u, (up * z) / K))));
-    const s = screenOf(cam, q);
-    return s.on ? s : null;
-  };
+  const col = TICK_C, half = W / 2;
+  const pt = tunnelPt(cam, nose, at);
   // the line, faint, clear of the middle and fading out before either edge
   const gap = half * 0.15, end = half * 0.92, fadeIn = half * 0.22;
   for (let x = gap; x < end; x += 4) {
@@ -158,6 +164,65 @@ export function distanceTicks(ctx, c, t, cam, nose, at) {
 }
 /** The gravity drive ticks' color: the warm orange of a ship's instruments. */
 const TICK_C = [255, 140, 40];
+
+/**
+ * Inside a giant's air, the gravity drive's posts in meters and kilometers (air-ticks.js): either side of the middle, the posts of the spacing the speed through the air
+ * picks (100 m, 1 km, 10 km, 100 km; two crossfading as it changes) streaming outward down the same tunnel as the gravity drive's ticks, every fifth taller and, on the
+ * right, labeled with the distance run; the spacing named at the left's inner edge. And (the setting's 'both') the height ladder, right of the pitch ladder and clear of
+ * the altitude gauge: a tick every kilometer over the 1-bar level within 12 km of you, labeled every 5, passing as you climb or dive, the decks' tops and bases named
+ * lines across it, a caret at your height. All faint, the gravity drive ticks' orange; the labels' fades in eighths so their pictures are kept (gfx.js textRunOf).
+ * Returns whether it drew (the gravity drive's ticks give way to it in the air).
+ */
+const AIR_DECK_C = [255, 200, 140];
+const q8 = (a) => Math.round(Math.max(0, Math.min(1, a)) * 8) / 8;
+export function airTicks(ctx, scene, c, t, cam, nose, at) {
+  const mode = airTicksMode();
+  if (mode === 'off' || c.kind !== 'ship' || c.mode === 'landed' || c.mode === 'docked') return false;
+  const A = giantAir(scene, c);
+  if (!A || A.share <= 0.01) return false;
+  const R = airRun(c, t, A.body.id), pt = tunnelPt(cam, nose, at), half = W / 2, col = TICK_C;
+  const sets = airSpacing(R.along), inner = half * 0.17, outer = half * 0.88, N = 8, pw = 2.2;
+  let tag = null;
+  for (const st of sets) {
+    const fade = paceFade(R.along / st.km) * st.w * A.share * 0.85;
+    if (!tag || st.w > tag.w) tag = { ...st, fade: paceFade(R.along / st.km) * A.share * Math.abs(2 * st.w - 1) };
+    if (fade <= 0.02) continue;
+    for (const P of postsAhead(R.d, st.km, N)) {
+      const q = (1 - P.z / N) ** pw, off = inner + (outer - inner) * q, hgt = P.major ? 6 + 14 * q : 3 + 8 * q;
+      const al = fade * clamp01((outer - off) / (half * 0.06)) * clamp01((N - P.z) * 1.5) * (P.major ? 1 : 0.75);
+      let top = null;
+      for (const sx of [-1, 1]) { const p0 = pt(off, sx, -hgt / 2), p1 = pt(off, sx, hgt / 2); if (p0 && p1) { line(ctx, col, p0.x, p0.y, p1.x, p1.y, al); if (sx > 0) top = p1; } }
+      const la = q8(al * 0.8);
+      if (P.major && top && la >= 0.125) { const l = fmtRun(P.km); text(ctx, l, Math.round(top.x - textWidth(l) / 2), Math.round(top.y) - 7, col, la); }
+    }
+  }
+  if (tag) { const lp = pt(inner, -1), la = q8(tag.fade * 0.6), l = fmtStep(tag.km); if (lp && la >= 0.125) text(ctx, l, Math.round(lp.x - textWidth(l) - 2), Math.round(lp.y) + 3, col, la); }
+  let decks = null;
+  if (mode === 'both') {
+    const L = ladderAt(A.body, A.alt), X = W - 66, Y = Math.round(H / 2), ppk = 40 / LADDER.reach, a0 = 0.6 * A.share;
+    const yOf = (off) => Math.round(Y - off * ppk), edge = (off) => clamp01((LADDER.reach - Math.abs(off)) / 2);
+    rect(ctx, col, X, Y - 40, 1, 81, 0.12 * A.share); // (the spine, very faint)
+    rect(ctx, col, X + 2, Y, 3, 1, 0.7 * A.share); rect(ctx, col, X + 3, Y - 1, 1, 3, 0.7 * A.share); // (a caret at your height)
+    const deckYs = L.decks.map((d) => yOf(d.off));
+    for (const k of L.ticks) {
+      const y = yOf(k.off), a = a0 * edge(k.off);
+      if (a <= 0.02) continue;
+      rect(ctx, col, X - (k.major ? 4 : 2), y, k.major ? 4 : 2, 1, a * (k.major ? 0.8 : 0.5));
+      const la = q8(a * 0.85);
+      if (k.label && la >= 0.125 && !deckYs.some((dy) => Math.abs(dy - y) < 7)) text(ctx, k.label, X - 6 - textWidth(k.label), y - 2, col, la);
+    }
+    for (let i = 0; i < L.decks.length; i++) {
+      const d = L.decks[i], y = deckYs[i], a = A.share * edge(d.off);
+      if (a <= 0.02) continue;
+      rect(ctx, AIR_DECK_C, X - 12, y, 15, 1, 0.75 * a);
+      const la = q8(a * 0.8);
+      if (la >= 0.125) text(ctx, d.name, X - 14 - textWidth(d.name), y - 2, AIR_DECK_C, la);
+    }
+    decks = L.decks.map((d) => d.name);
+  }
+  noteAirTicks({ body: A.body.name, alt: +A.alt.toFixed(2), along: +R.along.toFixed(4), run: +R.d.toFixed(3), sets: sets.map((s) => ({ km: s.km, w: +s.w.toFixed(3) })), mode, decks });
+  return true;
+}
 
 /** Where a world point falls on screen, as seen by cam (or how to turn to it). */
 export function screenOf(cam, p) {
@@ -1283,7 +1348,9 @@ export function drawHud(ctx, o) {
   }
 
   // ── gravity drive: the distance ticks streaming past either side ──
-  if (c.mode === 'gravity' && c.kind === 'ship') distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
+  // (in a giant's air, the same posts in meters and kilometers, and the height ladder: airTicks; the gravity drive's give way to them there)
+  const airDrew = c.kind === 'ship' && airTicks(ctx, scene, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
+  if (c.mode === 'gravity' && c.kind === 'ship' && !airDrew) distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
 
   // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──
   const tg = o.target;
