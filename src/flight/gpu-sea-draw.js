@@ -87,6 +87,14 @@ export function seaSources(names = Object.keys(PROGRAMS), mode = 'float') {
   return names.map((n) => PROGRAMS[n]).flatMap(([vs, fs]) => [withZLean(vs, mode), withZLean(fs, mode)]);
 }
 
+/** A group's programs as [vs, fs] pairs on a card (the warm-up's early kick: context.js prefetchStep); none where the sea will not be made (its targets must be float). */
+function seaPairs(names, d) {
+  if (!d || d.zMode !== 'float') return [];
+  const flat = seaSources(names, d.zMode), out = [];
+  for (let i = 0; i < flat.length; i += 2) out.push([flat[i], flat[i + 1]]);
+  return out;
+}
+
 export class GpuSea {
   /**
    * The programs of a group compiled and linked at once, none asked about (shader-build.js): the browser builds them side by side on its own threads while the game goes on, and
@@ -1047,7 +1055,7 @@ onWarm(function* warmSea(dev) {
       current = g;
     });
   } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); throw e; }
-}, 'sea', { heavy: true, sources: () => seaSources(SEA_GROUPS.core) });
+}, 'sea', { heavy: true, sources: () => seaSources(SEA_GROUPS.core), pairs: (d) => seaPairs(SEA_GROUPS.core, d) });
 onWarm(function* warmSeaClouds(dev) {
   if (!current || current.gen !== dev.generation) return; // (the water was left on the processor: no clouds' volume for it either)
   yield* kickedGroup(dev, SEA_GROUPS.clouds, (kicked) => {
@@ -1056,4 +1064,4 @@ onWarm(function* warmSeaClouds(dev) {
   });
   // (a card the warm-up builds all at once, a software one standing in, has no use for waiting: the lazy two now, as the old constructor had them)
   if (current.dev.probe && SOFTWARE_GPU.test(current.dev.probe.renderer || '')) for (const name of Object.keys(LAZY)) if (!current[name]) current.buildNow(name);
-}, 'sea clouds', { heavy: true, sources: () => seaSources(SEA_GROUPS.clouds) });
+}, 'sea clouds', { heavy: true, sources: () => seaSources(SEA_GROUPS.clouds), pairs: (d) => seaPairs(SEA_GROUPS.clouds, d) });

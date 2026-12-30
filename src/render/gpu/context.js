@@ -23,7 +23,7 @@ let shaderGen = -1, slowGen = -1, decided = null, decidedKey = [], lastSearch = 
  * The warm-up of a card's generation: state 'idle' (not asked yet), 'running' (one step a frame: the processor draws meanwhile), 'ready', 'failed' (a step threw) or 'slow' (the watchdog gave up).
  * A step is one warmer, or one yield of a warmer that is a generator (a shader build polled each frame, not waited for).
  */
-const warm = { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false, w: null, itStart: 0, late: false, only: null, persist: true };
+const warm = { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false, w: null, itStart: 0, late: false, only: null, persist: true, pre: new Map(), preQ: [] };
 const tnow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /**
  * The watchdog's limits (ms): the whole warm-up (past it the slow passes still to prepare are left on the processor), one step that blocked the page this long (the pass it was is left on the processor; a core step
@@ -234,11 +234,12 @@ function labelFromStack() {
  * yields. Warmers run one step a frame, in the order they were registered, while the processor draws the worlds (gpuDecide says 'preparing'); the GPU is chosen when the last has finished. label: its name in the
  * notes and the diagnostics (by default, its file's), and the pass's feature id (gpuFeatureOn(label) is the gate its drawer and the passes' wanted-functions ask).
  * opts: { core: true } the one frame itself (a failure or a stall gives the GPU up); { heavy: true } a slow one, left on the processor when the whole warm-up's time is out; { budgetMs } its own time (BUDGET_MS);
- * { sources: () => [GLSL...] } the shaders it builds, hashed for the record of a skip (else the game's build id, else the code's own text).
+ * { sources: () => [GLSL...] } the shaders it builds, hashed for the record of a skip (else the game's build id, else the code's own text);
+ * { pairs: (dev) => [[vs, fs], ...] } a generator warmer's final programs (a synchronous one's are found by running it on a stand-in), kicked early with every other pass's (prefetchStep).
  */
 export function onWarm(fn, label, opts = {}) {
   const name = label || labelFromStack() || `warm${warmers.length}`;
-  warmers.push({ fn, label: name, feature: name, core: !!opts.core, heavy: !!opts.heavy, budgetMs: opts.budgetMs || 0, sources: opts.sources || null, hash: '' });
+  warmers.push({ fn, label: name, feature: name, core: !!opts.core, heavy: !!opts.heavy, budgetMs: opts.budgetMs || 0, sources: opts.sources || null, pairs: opts.pairs || null, hash: '' });
 }
 /** The labels of the warmers, in the order they run. */
 export const gpuWarmLabels = () => warmers.map((w) => w.label);
@@ -365,6 +366,9 @@ export function gpuDecide(setting, search = '', staged = false) {
 
 function beginWarm(d, only = null) {
   warm.gen = generation; warm.state = 'running'; warm.i = 0; warm.it = null; warm.label = ''; warm.startedAt = tnow(); warm.ms = 0; warm.steps = 0; warm.longest = 0; warm.w = null; warm.late = false; warm.only = only;
+  releasePre(d);
+  warm.preQ = []; // (filled at the first step, once the warm-up knows whether it is staged: prefetchStep)
+  warm.preWanted = true;
   diagEvent(only ? `warm-up again for ${[...only].join(', ')}` : `warm-up begins: ${warmers.length} steps on ${d.probe.renderer}`);
 }
 /** The next warmer to run, passing by the ones not wanted (a retry's others) and the passes already known to be too slow here (kept from an earlier start) or with no time left for them. Null at the end. */
@@ -388,12 +392,52 @@ function leavePass(w, why, ms) {
   warm.it = null; warm.i++; setBuildLabel('');
   gpuSkipFeature(w.feature, why, ms);
 }
+/**
+ * Every pass's programs kicked early, not each at its own turn (docs/engine/d3d-shaders.md). The browser builds kicked programs on its own threads (KHR_parallel_shader_compile; on Windows, ANGLE's
+ * Direct3D 11 compiles on a pool of them), but a pass kicked only when the one before it is done keeps one or two of them busy at a time: the warm-up took the sum of every pass's slowest program
+ * (241 s on the owner's RTX 3060 Ti on Direct3D 11). So, a pass a step from the start of the warm-up, while the first passes are being built: its programs found (its `pairs`, or the stand-in
+ * capture of a synchronous warmer) and kicked. When its turn comes it waits for them (they have been building meanwhile), then is made for real: the same sources, the browser's program cache's
+ * builds. Its own time budget still counts from its turn. A pass never reached (left on the processor, out of time) has its kicked programs deleted at the end (releasePre).
+ */
+const preWanted = (w) => {
+  if (warm.only && !warm.only.has(w.feature)) return false;
+  if (!w.core && !warm.only && skipped.has(w.feature)) return false;
+  if (!w.core && !warm.only && persistWanted() && skipFor(cardName(), w.feature, hashOf(w))) return false; // (kept as too slow here: not built at all)
+  return !!w.pairs || !isGeneratorFn(w.fn);
+};
+function prefetchStep(d) {
+  if (warm.preWanted) { warm.preWanted = false; if (!warm.sync && parallelBuild(d.gl)) warm.preQ = warmers.filter(preWanted); }
+  // (the passes after the one in hand, the next first; one capture a step, so no frame holds them all)
+  while (warm.preQ.length) {
+    const w = warm.preQ.shift();
+    if (warm.pre.has(w) || warmers.indexOf(w) <= warm.i) continue; // (its turn has come: it kicks its own, as before)
+    let pairs = [];
+    try { pairs = w.pairs ? w.pairs(d) : captureSources(d, w.fn); } catch { pairs = []; }
+    if (pairs.length) { warm.pre.set(w, kickAll(d.gl, pairs)); diagEvent(`${w.label}: ${pairs.length} programs kicked early`); }
+    return;
+  }
+}
+/** A pass's early-kicked programs taken from the map (the pass's own generator deletes them), or null. */
+function takePre(w) { const k = warm.pre.get(w) || null; if (k) warm.pre.delete(w); return k; }
+/** Every early-kicked program not taken deleted (the warm-up's end, a new one, a card given up). */
+function releasePre(d) {
+  for (const k of warm.pre.values()) { try { dropPrograms(d.gl, k); } catch { /* the card is gone */ } }
+  warm.pre.clear(); warm.preQ = [];
+}
+/** A warmer whose programs were kicked early: wait for them, then the warmer itself (a synchronous one run once; a generator's steps); the programs deleted at its end or when it is stopped. */
+function* preThen(w, d, kicked) {
+  try {
+    while (kicked.programs.length && !programsReady(d.gl, kicked.programs)) yield;
+    if (isGeneratorFn(w.fn)) yield* w.fn(d); else w.fn(d);
+  } finally { dropPrograms(d.gl, kicked); }
+}
 /** One step of the warm-up: the next of the warmer in hand (a generator's yield), or the next warmer. Then the watchdogs: each pass has its own time and is left on the processor past it; the whole GPU is given up only for the core frame. */
 function stepWarm() {
   const d = dev;
   if (!d || d.generation !== warm.gen) { warm.state = 'idle'; return; } // (the card changed under it: gpuDecide begins again)
-  const t0 = tnow();
-  if (idPending && !warm.sync && t0 - warm.startedAt < 1000) return; // (the game's build id is still coming: a second at most)
+  if (idPending && !warm.sync && tnow() - warm.startedAt < 1000) return; // (the game's build id is still coming: a second at most)
+  try { prefetchStep(d); } catch { /* the early kick is a help, never a failure: the pass kicks its own at its turn */ }
+  const t0 = tnow(); // (after the early kick: its capture is not the pass in hand's time)
   if (!warm.sync && !warm.late && t0 - warm.startedAt > WARM_LIMIT_MS) { warm.late = true; diagEvent(`the warm-up's ${Math.round(WARM_LIMIT_MS / 1000)} s are used: the slow passes still to come are left on the processor`); }
   const inHand = warm.it ? warm.w : null;
   // (a generator warmer in hand has had its time, or the warm-up has: its builds are given up and the pass left on the processor, the rest goes on)
@@ -406,7 +450,7 @@ function stepWarm() {
   try {
     if (!warm.it) {
       w = nextWarmer();
-      if (!w) { warm.state = 'ready'; warm.ms = tnow() - warm.startedAt; diag.warmMs = warm.ms; diagEvent(`warm-up done in ${Math.round(warm.ms)} ms${skipped.size ? `, ${skipped.size} passes left on the processor` : ''}`); setBuildLabel('');
+      if (!w) { releasePre(d); warm.state = 'ready'; warm.ms = tnow() - warm.startedAt; diag.warmMs = warm.ms; diagEvent(`warm-up done in ${Math.round(warm.ms)} ms${skipped.size ? `, ${skipped.size} passes left on the processor` : ''}`); setBuildLabel('');
         const fresh = gpuSkippedList().filter((x) => !x.early);
         if (fresh.length) say(`THE GPU IS ON, BUT ${skippedNote(fresh)}`); // (said once: the game's toast; the options' note keeps saying it)
         return; }
@@ -415,7 +459,8 @@ function stepWarm() {
       const hook = testHooks[w.label] || {};
       if (hook.throws) throw new Error(`${w.label}: made to throw (a test)`);
       try { drainGl(d.gl); } catch { /* a stand-in with no errors to ask for */ } // (errors left by draws nobody asked about are not this warmer's: gl-check.js)
-      const r = !warm.sync && !isGeneratorFn(w.fn) && parallelBuild(d.gl) ? kickedThen(w.fn, d) : w.fn(d);
+      const pre = takePre(w);
+      const r = pre ? preThen(w, d, pre) : !warm.sync && !isGeneratorFn(w.fn) && parallelBuild(d.gl) ? kickedThen(w.fn, d) : w.fn(d);
       if (r && typeof r.next === 'function') { warm.it = r; warm.itLabel = w.label; warm.itSteps = 1; if (r.next().done) { warm.it = null; warm.i++; } }
       else warm.i++;
     } else {
@@ -432,7 +477,7 @@ function stepWarm() {
       gpuSkipFeature(w.feature, 'error', tnow() - t0);
       return;
     }
-    shaderGen = generation; warm.state = 'failed'; warm.ms = tnow() - warm.startedAt; warm.it = null; setBuildLabel('');
+    shaderGen = generation; warm.state = 'failed'; warm.ms = tnow() - warm.startedAt; warm.it = null; setBuildLabel(''); releasePre(d);
     console.warn('The GPU renderer\'s shader would not build here: the processor draws.', e);
     diagEvent(`a warm-up step threw (${warm.label}): ${why}`);
     return;
@@ -464,7 +509,7 @@ function* kickedThen(fn, d) {
 }
 /** The watchdog: this card is too slow to build the core frame (or one build of it froze the page for long): the processor draws, with a note, until the card is asked for again after a reload. */
 function giveUp(why) {
-  slowGen = generation; warm.state = 'slow'; warm.ms = tnow() - warm.startedAt; try { if (warm.it && warm.it.return) warm.it.return(); } catch { /* fine */ } warm.it = null; setBuildLabel('');
+  slowGen = generation; warm.state = 'slow'; warm.ms = tnow() - warm.startedAt; try { if (warm.it && warm.it.return) warm.it.return(); } catch { /* fine */ } warm.it = null; setBuildLabel(''); if (dev) releasePre(dev);
   say(`THE GPU RENDERER WAS TOO SLOW TO PREPARE (${why.toUpperCase()}), SO THE GAME IS ON SOFTWARE`);
   console.warn(`GPU watchdog: ${why}.`);
 }
@@ -481,4 +526,4 @@ export function gpuFrameTook(ms, onGpu) {
   if (++stalls >= FRAME_STALLS && slowGen !== generation) { stalls = 0; giveUp(`${FRAME_STALLS} frames in a row took over ${FRAME_STALL_MS} ms`); }
 }
 /** For the tests: forget the card (a new context is made at the next request), as a fresh page would have it. */
-export function resetGpuForTest() { dev = null; made = false; generation = 0; failures = 0; broken = false; shaderGen = -1; slowGen = -1; decided = null; decidedKey = []; lastSearch = null; lastUrl = null; stalls = 0; loses.length = 0; notice = ''; Object.assign(warm, { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false, w: null, itStart: 0, late: false, only: null, persist: true }); skipped.clear(); skipGen = 0; buildId = ''; idPending = false; for (const k of Object.keys(testHooks)) delete testHooks[k]; for (const w of warmers) w.hash = ''; }
+export function resetGpuForTest() { dev = null; made = false; generation = 0; failures = 0; broken = false; shaderGen = -1; slowGen = -1; decided = null; decidedKey = []; lastSearch = null; lastUrl = null; stalls = 0; loses.length = 0; notice = ''; Object.assign(warm, { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false, w: null, itStart: 0, late: false, only: null, persist: true, pre: new Map(), preQ: [] }); skipped.clear(); skipGen = 0; buildId = ''; idPending = false; for (const k of Object.keys(testHooks)) delete testHooks[k]; for (const w of warmers) w.hash = ''; }

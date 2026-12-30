@@ -151,27 +151,30 @@ vec3 wxShade(vec3 pos, vec3 up, float h, vec4 d, in Wx w, vec3 v, float foot, in
   if (uDbg == 3) taps = 0; // (dev: no taps)
   if (uDbg == 4) return vec3(200.0); // (dev: the density alone)
   if (lv >= 4) taps = 1; // (a thin high layer: one tap toward the sun is enough)
-  for (int k = 0; k < 4; k++) {
-    if (k >= taps) break;
-    float dist = k == 0 ? 130.0 : k == 1 ? 520.0 : 1500.0, seg = k == 0 ? 190.0 : k == 1 ? 450.0 : 1200.0;
-    if (taps < 3) { dist = k == 0 ? 220.0 : 1100.0; seg = k == 0 ? 400.0 : 1500.0; }
-    if (taps == 1) { dist = 450.0; seg = 1300.0; }
-    vec3 p2 = pos + L * dist;
+  // the taps toward the sun (k < 4, while k < taps), then the ambient's: the cloud straight above shades the sky's light (a base is dark; k == 4, the thin high layers take the layers above
+  // by their covers alone: no tap straight up). One loop and one call of wxDens and wxFine for both: Direct3D's compiler puts a copy of them (100,000 characters) in at every call it sees
+  // (docs/engine/d3d-shaders.md); the same points, the same sums in the same order.
+  float aoTau = wxTauAbove(w, h) * 0.6;
+  for (int k = 0; k < 5; k++) {
+    float dist, seg;
+    vec3 p2;
+    if (k < 4) {
+      if (k >= taps) continue;
+      dist = k == 0 ? 130.0 : k == 1 ? 520.0 : 1500.0; seg = k == 0 ? 190.0 : k == 1 ? 450.0 : 1200.0;
+      if (taps < 3) { dist = k == 0 ? 220.0 : 1100.0; seg = k == 0 ? 400.0 : 1500.0; }
+      if (taps == 1) { dist = 450.0; seg = 1300.0; }
+      p2 = pos + L * dist;
+    } else {
+      if (!(lv < 4)) continue;
+      seg = 520.0;
+      p2 = pos + up * 520.0;
+    }
     float r2 = length(p2);
     vec3 up2 = p2 / r2, tm2 = toMap(up2);
     vec2 f2 = texUVG(tm2);
     WxF q2 = wxFine(tm2, f2, foot * 2.0, 2, w, mpK);
-    vec4 d2 = wxDens(toMap(p2), tm2, r2 - Rm, w, q2, 2);
-    tauL += d2.x * seg;
-  }
-  // the ambient: the cloud straight above shades the sky's light (a base is dark)
-  float aoTau = wxTauAbove(w, h) * 0.6;
-  if (lv < 4) { // (the thin high layers take the layers above by their covers alone: no tap straight up)
-    vec3 p3 = pos + up * 520.0;
-    float r3 = length(p3);
-    vec3 up3 = p3 / r3, tm3 = toMap(up3);
-    WxF q3 = wxFine(tm3, texUVG(tm3), foot * 2.0, 2, w, mpK);
-    aoTau += wxDens(toMap(p3), tm3, r3 - Rm, w, q3, 2).x * 520.0;
+    float t2 = wxDens(toMap(p2), tm2, r2 - Rm, w, q2, 2).x * seg;
+    if (k < 4) tauL += t2; else aoTau += t2;
   }
   float cs = dot(v, L), k = clamp(fsFwd(0.55, cs) / 16.0, 0.0, 1.0);
   float Tsun = exp(-tauL * 0.9) * (0.55 + 0.45 * k) + 0.22 * exp(-tauL * 0.25) + 0.08 * exp(-tauL * 0.07);

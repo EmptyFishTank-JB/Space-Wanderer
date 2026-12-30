@@ -117,7 +117,7 @@ export function wasWarmed(store, key) {
 /**
  * The controller: what the app asks each frame. deps (each has its game default, given by src/main.js; the tests give stand-ins):
  *   warmState()    context.js gpuWarmState
- *   list           warm-list.js WARM_LIST; warmItem(item, env) its stepper
+ *   list           warm-list.js WARM_LIST; warmItem(item, env, { pre }) its stepper; prefetchItem(item, env, pre) (optional) an item's programs kicked ahead of its turn, one a frame
  *   store          localStorage (the record of a finished warm-up)
  *   cardKey(r)     the record's key for a renderer answer (its card and the game's build)
  *   search         the page's query
@@ -151,6 +151,7 @@ export class LoadingScreen {
         this.queue = this.d.list.filter((it) => { try { return it.wanted(env); } catch { return false; } });
         this.plan.setItems(this.queue.map((it) => it.id));
         this.env = env;
+        this.pre = new Map(); this.preQ = this.queue.slice(1); // (the items after the first, kicked early: docs/engine/d3d-shaders.md)
         if (!this.canSkip && !this.software) this.canSkip = wasWarmed(this.d.store, this.d.cardKey(r));
       }
       if (this.plan.itemsKnown) this.stepItems(now, budgetMs);
@@ -169,11 +170,12 @@ export class LoadingScreen {
   /** The listed items, stepped within the frame's budget: an item's yield (a build being polled) gives the frame back. */
   stepItems(now, budgetMs) {
     const t0 = this.d.clock ? this.d.clock() : now;
+    if (this.d.prefetchItem && this.preQ && this.preQ.length) { const it = this.preQ.shift(); if (this.queue.includes(it)) this.d.prefetchItem(it, this.env, this.pre); } // (only one still to come: one done or in hand kicks nothing)
     for (let guard = 0; guard < 64; guard++) {
       if (!this.item) {
         const next = this.queue.shift();
         if (!next) return;
-        this.item = { it: next, gen: this.d.warmItem(next, this.env), t0: this.d.clock ? this.d.clock() : now };
+        this.item = { it: next, gen: this.d.warmItem(next, this.env, { pre: this.pre }), t0: this.d.clock ? this.d.clock() : now };
         this.label = `${next.kind === 'tables' ? 'TABLES' : 'SHADERS'} · ${next.name}`;
       }
       let step;

@@ -123,7 +123,10 @@ float sBedAt(vec2 d) {
     float f = sShoreFine(d);
     if (f < S_REACH || dm < 300.0) {
       // (sea.js blendShore: the drawn and felt coast's distance near the shore, the map's own past it; its loop only where it counts)
-      float s = f >= 0.0 && f < S_BLEND ? f : f >= 0.0 ? (f >= S_REACH ? max(sShoreDist(fuv), S_REACH) : mix(f, max(sShoreDist(fuv), f), smv((f - S_BLEND) / (S_REACH - S_BLEND)))) : sShoreDist(fuv);
+      // (the map's distance asked for once, where it is used: Direct3D's compiler puts a copy of the 7 x 7 search in at every call it sees: docs/engine/d3d-shaders.md)
+      bool fine = f >= 0.0 && f < S_BLEND;
+      float sd = fine ? 0.0 : sShoreDist(fuv);
+      float s = fine ? f : f >= 0.0 ? (f >= S_REACH ? max(sd, S_REACH) : mix(f, max(sd, f), smv((f - S_BLEND) / (S_REACH - S_BLEND)))) : sd;
       return min(uS[SH_LIQ].x, 0.1 * pow(s * s, 1.0 / 3.0) + max(0.0, s - 1e5) * 0.03);
     }
   }
@@ -178,22 +181,33 @@ vec3 sSwellAtD(vec2 d, float foot, float cellFloor, float dep) {
   vec2 g;
   bool onCoast = coastAt(vec2(uS[SH_PL0].x, uS[SH_PL0].y) + d, g);
   vec3 r = vec3(0.0);
-  if (b < 1.0) {
-    for (int k = 0; k < MAXA; k++) {
-      if (k >= K) break;
+  // (one loop and one call of sTrainsK for the three kinds of term, in the order they were summed: the near grids' patches k (while b < 1), the eye's own patch a0 past them (b > 0), then
+  // Blackwater's trains past the grids (b > 0). Direct3D's compiler puts a copy of sTrainsK and its 16-train loop in at every call it sees: docs/engine/d3d-shaders.md)
+  for (int t = 0; t < 2 * MAXA + 1; t++) {
+    int k;
+    float s, kk, wt;
+    bool co = false;
+    if (t < MAXA) {
+      k = t;
+      if (!(b < 1.0) || k >= K) continue;
       float wk = anW(k, d);
       if (wk <= 0.0) continue;
       bool st = anA(k, AN_S).z > 0.5;
-      r += sTrainsK(k, d, sN, st ? 1.0 : ko, onCoast && k == a0 && !st, g) * (wk * (1.0 - b));
+      s = sN; kk = st ? 1.0 : ko; co = onCoast && k == a0 && !st; wt = wk * (1.0 - b);
+    } else if (t == MAXA) {
+      // (the eye's own patch, unweighted, past the grids)
+      k = a0;
+      if (!(b > 0.0)) continue;
+      s = sF; kk = 1.0; wt = b;
+    } else {
+      // (Blackwater's trains past the grids, by the storm's reach alone: sea-draw.js farWaves)
+      k = t - MAXA - 1;
+      if (!(b > 0.0) || k >= K || !(anA(k, AN_S).w > 0.5)) continue;
+      float sw = anStorm(k, d);
+      if (!(sw > 0.0)) continue;
+      s = sF; kk = 1.0; wt = sw * b;
     }
-  }
-  if (b > 0.0) {
-    r += sTrainsK(a0, d, sF, 1.0, false, g) * b;
-    // Blackwater's trains past the grids, by the storm's reach alone (sea-draw.js farWaves)
-    for (int k = 0; k < MAXA; k++) {
-      if (k >= K) break;
-      if (anA(k, AN_S).w > 0.5) { float sw = anStorm(k, d); if (sw > 0.0) r += sTrainsK(k, d, sF, 1.0, false, g) * (sw * b); }
-    }
+    r += sTrainsK(k, d, s, kk, co, g) * wt;
   }
   return r;
 }
@@ -296,11 +310,15 @@ void main() {
   if (morph > 0.0) {
     bool oi = (i & 1) == 1, oj = (j & 1) == 1;
     if (oi || oj) {
-      vec2 di = vec2(cell, 0.0), dj = vec2(0.0, cell);
-      vec3 sm_;
-      if (oi && !oj) sm_ = 0.5 * (sSurf(u - di, ce, foot) + sSurf(u + di, ce, foot));
-      else if (oj && !oi) sm_ = 0.5 * (sSurf(u - dj, ce, foot) + sSurf(u + dj, ce, foot));
-      else sm_ = 0.25 * (sSurf(u - di - dj, ce, foot) + sSurf(u + di - dj, ce, foot) + sSurf(u - di + dj, ce, foot) + sSurf(u + di + dj, ce, foot));
+      // (the two neighbors along the odd axis, or the four diagonal ones, in one loop with one call: Direct3D's compiler puts a copy of sSurf (its shore grids and wave trains) in at every call,
+      // and six calls made this the slowest vertex shader to build: docs/engine/d3d-shaders.md. The same points, the same sums in the same order, the same weights: u - di - dj is u + (-cell, -cell))
+      int n = oi && oj ? 4 : 2;
+      vec3 sm_ = vec3(0.0);
+      for (int k = 0; k < n; k++) {
+        float sx = (k & 1) == 1 ? cell : -cell, sy = (k & 2) == 2 ? cell : -cell;
+        sm_ += sSurf(u + (oi && oj ? vec2(sx, sy) : oi ? vec2(sx, 0.0) : vec2(0.0, sx)), ce, foot);
+      }
+      sm_ *= n == 4 ? 0.25 : 0.5;
       S += (sm_ - S) * morph;
     }
   }

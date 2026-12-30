@@ -66,10 +66,14 @@ vec4 zEncode(float z) { uint u = floatBitsToUint(z); return vec4(float(u & 255u)
  */
 export const NO_UNROLL_UNIFORM = 'uniform highp int uNoUnroll;';
 const LOOP_RE = /for\s*\(\s*int\s+(\w+)\s*=\s*([^;{}]+?);\s*\1\s*(<=|<)\s*([^;{}&|?!=<>]+?)\s*;/g;
+// (a down-count, `for (int i = A; i >= B; i--)`: its bound lowered by the same 0)
+const DOWN_RE = /for\s*\(\s*int\s+(\w+)\s*=\s*([^;{}]+?);\s*\1\s*(>=|>)\s*([^;{}&|?!=<>]+?)\s*;(\s*(?:\1\s*--|--\s*\1)\s*\))/g;
 export function noUnroll(src) {
-  if (/\bgl_Position\b/.test(src) || src.includes(NO_UNROLL_UNIFORM)) return src; // (a vertex shader's loops are small; and never twice)
+  // (vertex shaders too, since the Direct3D work (docs/engine/d3d-shaders.md): the near sea's vertex shader had a 7 x 7 shore search and 16-train loops FXC wrote out; never twice)
+  if (src.includes(NO_UNROLL_UNIFORM)) return src;
   let n = 0;
-  const out = src.replace(LOOP_RE, (m, v, a, op, b) => { n++; return `for (int ${v} = ${a}; ${v} ${op} (${b}) + uNoUnroll;`; });
+  const out = src.replace(LOOP_RE, (m, v, a, op, b) => { n++; return `for (int ${v} = ${a}; ${v} ${op} (${b}) + uNoUnroll;`; })
+    .replace(DOWN_RE, (m, v, a, op, b, inc) => { n++; return `for (int ${v} = ${a}; ${v} ${op} (${b}) - uNoUnroll;${inc}`; });
   if (!n) return src;
   const at = src.indexOf('\n', src.indexOf('#version'));
   return at < 0 ? src : out.slice(0, at + 1) + NO_UNROLL_UNIFORM + '\n' + out.slice(at + 1);

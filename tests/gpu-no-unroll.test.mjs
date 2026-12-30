@@ -24,9 +24,9 @@ test('what is not a plain counted loop is left alone: conditions with && or ||, 
   const cond = frag('for (int i = 0; i < 4 && ok; i++) {}');
   assert.equal(noUnroll(cond), cond);
   const down = frag('for (int i = 8; i > 0; i--) {}');
-  assert.equal(noUnroll(down), down);
+  assert.ok(noUnroll(down).includes('for (int i = 8; i > (0) - uNoUnroll; i--)')); // (changed by the D3D work, docs/engine/d3d-shaders.md: a down-count's bound is hidden too)
   const vert = '#version 300 es\nvoid main() { for (int i = 0; i < 4; i++) {} gl_Position = vec4(0.0); }';
-  assert.equal(noUnroll(vert), vert);
+  assert.ok(noUnroll(vert).includes('i < (4) + uNoUnroll')); // (changed by the D3D work: vertex shaders' loops are hidden too; the near sea's had a 7 x 7 search FXC wrote out)
   const none = frag('float x = 1.0;');
   assert.equal(noUnroll(none), none);
 });
