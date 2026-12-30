@@ -16,8 +16,14 @@ const MINE = ['ship', 'skiff', 'rover', 'suit'];
 
 let forced = null;
 /** The version a new scene's worlds are built at: ?terrainv=1|2|3|4 (3 and 4 only with ?terrain=unified), else 2 with ?terrain=unified, else 1. */
+let lastSearch = null, lastVersion = TERRAIN_V1; // (the address read once: a map world's texture asks for this per sample, celestial.js)
 export function defaultVersion(search = (typeof location !== 'undefined' && location.search) || '') {
   if (forced != null) return forced;
+  if (search === lastSearch) return lastVersion;
+  lastSearch = search;
+  return (lastVersion = versionOfAddress(search));
+}
+function versionOfAddress(search) {
   const q = /[?&]terrainv=([1234])\b/.exec(search || ''), unified = /[?&]terrain=unified\b/.test(search || '');
   if (q && (+q[1] < 3 || unified)) return +q[1]; // (versions 3 and 4 need the unified surface to draw them)
   return unified ? TERRAIN_V2 : TERRAIN_V1;

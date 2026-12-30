@@ -4,7 +4,7 @@
 //
 //   node tools/surface-perf.mjs [--realgpu] [--views orbit,forest,...|sol|mavis] [--seconds 8] [--warm 4] [--viewport 960x540 (640x360 on SwiftShader)] [--scale 1] [--preset HIGH]
 //                               [--json out.json] [--shots DIR (a still picture of each view at its start, and the descent at four heights: for before/after diffs)]
-//                               [--profile DIR (a V8 sampling profile of each view, ranked by part)] [--root CHECKOUT (serve another tree: the "before")] [--query 'a=1&b=2']
+//                               [--profile DIR (a V8 sampling profile of each view, ranked by part)] [--realtime (SwiftShader: the views move by the clock, not 1/60 s a frame)] [--cardsplit (diagnostic: the card finished at every part's edge, so the parts' times hold their card work)] [--root CHECKOUT (serve another tree: the "before")] [--query 'a=1&b=2']
 //
 // Per view it prints the frame interval (requestAnimationFrame to the next: what the player sees; on SwiftShader it is the software card's time) as median, p90, p99, worst and the
 // frames over 16.7 ms; the frame's JS (the callback less the calls that wait on the card: SwiftShader draws inside those, a real card does not); the card's own time where the
@@ -25,7 +25,7 @@ const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const ROOT = path.resolve(opt('--root', path.join(TOOLS, '..')));
 const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 8)), WARM = Number(opt('--warm', 4)), VP = opt('--viewport', REAL ? '960x540' : '640x360').split('x').map(Number), SCALE = opt('--scale', '1'), PRESET = opt('--preset', 'HIGH');
-const JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
+const CARDSPLIT = flag('--cardsplit'), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
 let want = opt('--views', 'all').split(',').filter(Boolean);
 want = want.flatMap((v) => (v === 'all' ? Object.keys(VIEWS) : SYSTEMS[v] ? Object.keys(VIEWS).filter((k) => VIEWS[k].system === v) : [v]));
 for (const v of want) if (!VIEWS[v]) { console.log(`unknown view ${v}: ${Object.keys(VIEWS).join(', ')}, or sol, mavis, all`); process.exit(2); }
@@ -98,19 +98,26 @@ async function runSystem(sysKey, views) {
   await p.waitForFunction(() => window.__pilot.dev && window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
   const off = await ev(async () => { const C = await import('/src/render/gpu/context.js'); return ['sea', 'ground', 'models', 'ocean', 'sea clouds', 'sky'].filter((f) => C.gpuFeatureOn && !C.gpuFeatureOn(f)); }).catch(() => []);
   if (off.length) console.log(`${sysKey}: WARNING: the warm-up left these passes on the processor: ${off.join(', ')}`);
-  const avail = await ev(async () => {
+  const avail = await ev(async (split) => {
     const { createSectionTimer } = await import('/src/bench/section-timer.js'), { gpuDevice } = await import('/src/render/gpu/context.js'), P = await import('/tools/drive-profile-parts.mjs'), WP = await import('/src/flight/world-prep.js');
-    const dev = gpuDevice(), T = createSectionTimer({ gl: dev && dev.gl, now: () => performance.now() - window.__wait });
+    const dev = gpuDevice(), gl = dev && dev.gl, T = createSectionTimer({ gl: split ? null : gl, now: split ? () => performance.now() : () => performance.now() - window.__wait });
+    // (--cardsplit: the card made to finish at every part's entry and exit, so a part's time holds its own card work: a diagnostic on SwiftShader, where the card is the processor; it slows the frame)
+    if (split && gl) { const e = T.enter, l = T.leave; T.enter = (...a) => { gl.finish(); return e(...a); }; T.leave = () => { gl.finish(); return l(); }; }
     const done = await P.wrapParts(T, window.__pilot);
     window.__sp.timer = T; window.__sp.prep = WP.prepStats; window.__sp.on = true;
     return { card: T.available, wrapped: done.length };
-  });
+  }, CARDSPLIT);
   const out = [];
   for (const name of views) {
     const t00 = Date.now();
-    const note = await ev(async (n) => (await import('/tools/surface-perf-views.mjs')).setup(n), name).catch((e) => `setup failed: ${e.message}`);
+    const note = await ev(async ([n, v]) => { const V = await import('/tools/surface-perf-views.mjs'); V.virtualTime(v); return V.setup(n); }, [name, !REAL && !flag('--realtime')]).catch((e) => `setup failed: ${e.message}`);
     if (/failed|unknown|no /.test(note)) { console.log(`${name}: ${note}`); out.push({ view: name, note, error: true }); continue; }
     const isDescent = VIEWS[name].kind === 'descent';
+    // (the worlds made ready where the view starts: the descent at its first height, so its streaming is measured; every other view where it is)
+    if (isDescent) await ev(async () => (await import('/tools/surface-perf-views.mjs')).hold(0));
+    await sleep(1500);
+    const settled = await ev(async () => (await import('/tools/surface-perf-views.mjs')).settle());
+    if (settled.pending) console.log(`${name}: the worlds' preparation still had ${settled.pending} jobs after ${settled.ms} ms`);
     // the shots: the view's start held still (the descent at four heights), after the world has settled
     if (SHOTS) {
       fs.mkdirSync(SHOTS, { recursive: true });
@@ -138,6 +145,7 @@ async function runSystem(sysKey, views) {
     const st = await ev(async () => (await import('/tools/surface-perf-views.mjs')).state());
     if (SHOTS && VIEWS[name].kind !== 'cam' && !isDescent) await p.screenshot({ path: path.join(SHOTS, `${name}.png`) });
     const L = report(name, note, got, prof, st);
+    L.settleMs = settled.ms;
     L.seconds = Math.round((Date.now() - t00) / 1000);
     printView(L);
     out.push(L);
@@ -150,7 +158,7 @@ async function runSystem(sysKey, views) {
 function report(view, note, { fr, card }, prof, st) {
   const frames = fr.slice(1), gaps = frames.map((f) => f.gap).filter((g) => g > 0), js = frames.map((f) => f.js), prep = frames.map((f) => f.prep);
   const cpu = summarize(frames.map((f) => f.cpu)), cardS = summarize(card.map((c) => c.card)), cardTot = card.map((c) => c.total);
-  const L = { view, note, why: VIEWS[view].why, flying: st.flying, err: st.err, frames: frames.length, frame: stats(gaps), js: stats(js), tiles: { mean: r2(prep.reduce((s, x) => s + x, 0) / Math.max(1, prep.length)), worst: r2(prep.length ? Math.max(...prep) : 0), frames: prep.filter((x) => x > 0.05).length },
+  const L = { view, note, why: VIEWS[view].why, flying: st.flying, virtual: !!st.virtual, err: st.err, frames: frames.length, frame: stats(gaps), js: stats(js), tiles: { mean: r2(prep.reduce((s, x) => s + x, 0) / Math.max(1, prep.length)), worst: r2(prep.length ? Math.max(...prep) : 0), frames: prep.filter((x) => x > 0.05).length },
     card: card.length ? stats(cardTot) : null, readbacks: frames.reduce((s, f) => s + Math.max(0, f.readPixels), 0), cardFrames: frames.filter((f) => f.card).length, syncFrames: frames.filter((f) => f.syncs > 0).length, parts: {}, worstFrames: [], profile: null };
   for (const k of new Set([...Object.keys(cpu), ...Object.keys(cardS)])) L.parts[k] = { cpu: cpu[k] ? r2(cpu[k].mean) : 0, cpuP95: cpu[k] ? r2(cpu[k].p95) : 0, card: cardS[k] ? r2(cardS[k].mean) : null };
   // (the five worst frames by interval, and where their processor time went)

@@ -6,6 +6,7 @@ import { trackCache, bytesDeep } from './resource-life.js';
 import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
 import { terrainFor, terrainUnit, reliefKmOf, riverAt, startRivers } from '../flight/terrain.js';
 import { pgDefault } from '../flight/planet-gen.js';
+import { defaultVersion } from '../flight/terrain-version.js';
 import { climateGen as pgClimateGen, climAt as pgClimAt, landColorPg, LAPSE as PG_LAPSE } from '../flight/planet-climate.js';
 
 /**
@@ -470,17 +471,27 @@ export function craterSpots(b, sysSeed) {
  * keyed by its look (the same in any system); one without, from its type, its hue and its system's and its own seed.
  */
 function texture(b, sysSeed) {
+  // (asked for per sample by a map world's sea test, world3d.js wetAt, and per frame by many passes: the key a body's record last had is kept on it, so a texture made is found
+  // without building the key's strings or reordering the cache each time; a texture let go, a changed look or address version, or another system's seed misses, and takes the long way)
+  const m = texMemo.get(b), ver = defaultVersion();
+  if (m && m.sysSeed === sysSeed && m.look === b.look && m.ver === ver && texCache.get(m.key) === m.t) {
+    if (++m.hits >= 512) { m.hits = 0; texCache.delete(m.key); texCache.set(m.key, m.t); } // (the last used kept longest: now and then, which is enough to keep a texture in use from being let go)
+    return m.t;
+  }
   const L = lookOf(b);
   const key = cacheKey(b, sysSeed, L);
   let t = texCache.get(key);
-  if (t) { texCache.delete(key); texCache.set(key, t); return t; } // (the last used kept longest)
+  if (t) { texCache.delete(key); texCache.set(key, t); texMemo.set(b, { sysSeed, look: b.look, ver, key, t, hits: 0 }); return t; } // (the last used kept longest)
   if (lazy && !L && sysSeed !== undefined && !now.force) { const P = terrainFor(b, sysSeed); if (P) { wanted.set(key, { b, sysSeed }); return coarseTexture(b, sysSeed, key, P); } } // (a plate world asked for before its texture is built: a cheap map now, the real one made between frames)
   const s = strHash(texKey(b, sysSeed, L)) % 100000;
   t = L ? lookTexture(b, L, s) : typeTexture(b, s, sysSeed);
   if (texCache.size >= TEX_KEPT) texCache.delete(texCache.keys().next().value);
   texCache.set(key, t);
+  texMemo.set(b, { sysSeed, look: b.look, ver, key, t, hits: 0 });
   return t;
 }
+/** The key and texture each body record last had (texture()'s fast way). */
+const texMemo = new WeakMap();
 /**
  * A world's texture made in slices (a generator), for the worlds with a look of their own and the plain ones (not the plate worlds': textureJob), stored where texture() keeps it, so the first frame that draws the world
  * (the Moon in a descent's sky) finds it made instead of building it whole (50 ms). Returns null where it is kept already or is a plate world's.

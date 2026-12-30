@@ -2168,11 +2168,13 @@ export class SpaceRenderer {
       const i0 = Math.floor(ll.lat / dth);
       // (the cells of the layer's window that hold something, kept while the eye stays within a few cells of where they were gathered: a frame then walks only those, not a string key a cell of the whole square)
       const win = detailWindow(this.detailCache, li, ll, dth, nCell, (i, j) => {
+        // (the cell's dice first: most cells hold nothing, and that needs no key or lookup; only a cell that holds something is kept, the same items as before)
+        if (!(hash(i, j, seed + li * 977) < dens)) return null;
         const key = `${li}:${i}:${j}`;
         let it = cache.get(key);
         if (it === undefined) {
           it = null;
-          if (hash(i, j, seed + li * 977) < dens) {
+          {
             const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
             if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
             if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)

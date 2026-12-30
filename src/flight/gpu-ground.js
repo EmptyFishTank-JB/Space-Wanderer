@@ -63,6 +63,7 @@ const pow2 = (v) => 2 ** Math.round(Math.log2(v));
 export const tileFor = (dm, focal, ringTile) => Math.max(0.5, Math.min(ringTile, pow2((2 * GRAIN * Math.max(0.5, dm)) / focal)));
 /** a mod 64, held to 0..64: a grain's texel is the whole part of this, and the grain wraps there. */
 const m64 = (x) => ((x % 64) + 64) % 64;
+const BLACK = [0, 0, 0];
 
 /** What the card needs to know of a grid's triangles that never changes with the eye: the static table's texels, and the arrays the frame's records are made from. Kept with the grid. */
 export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed = false) {
@@ -79,32 +80,38 @@ export function* staticTrisGen(body, tex, g, nearAlt, rockC, crisp = false, seab
   S.ring = ringOf(Pc);
   let t = 0, o = 0; // (o: the triangle's row in T, which put writes at; made once, not for every triangle)
   const put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
+  // (the corners and the face's numbers in locals, not an array each: a ring's table is made as the eye moves, a slice a frame; the same sums in the same order, so the same table)
+  const pos = g.pos, dir = g.dir, gh = g.h, disp = S.disp, CVd = CV && CV.depth;
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
     if (i === 0 && j > 0) yield; // (a row of cells a slice)
     const a = j * n + i, b = a + 1, cc = a + n + 1, d = a + n;
     let tf = null;
-    for (const [p, q, s] of [[a, b, cc], [a, cc, d]]) {
+    for (let half = 0; half < 2; half++) {
+      const p = a, q = half ? cc : b, s = half ? d : cc;
       const anySea = sea[p] || sea[q] || sea[s], anyRiver = river[p] || river[q] || river[s];
       if (anySea || anyRiver) S.wet = true;
       // (all water: the sea's pass draws it, no land here: the processor leaves the triangle out)
       // (with the seabed the sea's own triangles are the floor, drawn below the water: the sea pass is nearer everywhere, so they show only to an eye under it)
       if (sea[p] && sea[q] && sea[s] && !(seabed && CV)) { S.skip[t] = 1; S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s; S.cell[t * 2] = i; S.cell[t * 2 + 1] = j; t++; continue; }
       // the shore: its water's side sunk below the lowest trough, as deep as its dry side stands (so the water meets the land about halfway across): render.js ground()
-      const sink = anySea ? Math.max(6, (Math.max(sea[p] ? 0 : g.h[p], sea[q] ? 0 : g.h[q], sea[s] ? 0 : g.h[s]) || 0) * 1000) : 0;
-      const ws = [p, q, s];
-      const V = ws.map((w, k) => { const o = [(g.pos[w * 3] - Pc[0]) * 1000, (g.pos[w * 3 + 1] - Pc[1]) * 1000, (g.pos[w * 3 + 2] - Pc[2]) * 1000]; if (sea[w]) { const sk = CV && CV.depth ? CV.depth[w] : sink, dd = [-g.dir[w * 3] * sk, -g.dir[w * 3 + 1] * sk, -g.dir[w * 3 + 2] * sk]; for (let z = 0; z < 3; z++) { o[z] += dd[z]; S.disp[t * 9 + k * 3 + z] = dd[z]; } } return o; });
-      const [A, B, C] = V;
-      const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
-      let nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      const nl = Math.hypot(nn[0], nn[1], nn[2]) || 1;
-      nn = [nn[0] / nl, nn[1] / nl, nn[2] / nl];
-      const dp = [g.dir[p * 3], g.dir[p * 3 + 1], g.dir[p * 3 + 2]];
-      if (nn[0] * dp[0] + nn[1] * dp[1] + nn[2] * dp[2] < 0) nn = [-nn[0], -nn[1], -nn[2]];
-      const slope = nn[0] * dp[0] + nn[1] * dp[1] + nn[2] * dp[2];
+      const sink = anySea ? Math.max(6, (Math.max(sea[p] ? 0 : gh[p], sea[q] ? 0 : gh[q], sea[s] ? 0 : gh[s]) || 0) * 1000) : 0;
+      let Ax = (pos[p * 3] - Pc[0]) * 1000, Ay = (pos[p * 3 + 1] - Pc[1]) * 1000, Az = (pos[p * 3 + 2] - Pc[2]) * 1000;
+      let Bx = (pos[q * 3] - Pc[0]) * 1000, By = (pos[q * 3 + 1] - Pc[1]) * 1000, Bz = (pos[q * 3 + 2] - Pc[2]) * 1000;
+      let Cx = (pos[s * 3] - Pc[0]) * 1000, Cy = (pos[s * 3 + 1] - Pc[1]) * 1000, Cz = (pos[s * 3 + 2] - Pc[2]) * 1000;
+      if (sea[p]) { const sk = CVd ? CVd[p] : sink, x = -dir[p * 3] * sk, y = -dir[p * 3 + 1] * sk, z = -dir[p * 3 + 2] * sk; Ax += x; Ay += y; Az += z; disp[t * 9] = x; disp[t * 9 + 1] = y; disp[t * 9 + 2] = z; }
+      if (sea[q]) { const sk = CVd ? CVd[q] : sink, x = -dir[q * 3] * sk, y = -dir[q * 3 + 1] * sk, z = -dir[q * 3 + 2] * sk; Bx += x; By += y; Bz += z; disp[t * 9 + 3] = x; disp[t * 9 + 4] = y; disp[t * 9 + 5] = z; }
+      if (sea[s]) { const sk = CVd ? CVd[s] : sink, x = -dir[s * 3] * sk, y = -dir[s * 3 + 1] * sk, z = -dir[s * 3 + 2] * sk; Cx += x; Cy += y; Cz += z; disp[t * 9 + 6] = x; disp[t * 9 + 7] = y; disp[t * 9 + 8] = z; }
+      const e1x = Bx - Ax, e1y = By - Ay, e1z = Bz - Az, e2x = Cx - Ax, e2y = Cy - Ay, e2z = Cz - Az;
+      let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      const dpx = dir[p * 3], dpy = dir[p * 3 + 1], dpz = dir[p * 3 + 2];
+      if (nx * dpx + ny * dpy + nz * dpz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const slope = nx * dpx + ny * dpy + nz * dpz;
       tf ??= cellTransform(body, g, i, j);
       // the albedo as the processor works it (render.js ground()): the corners' colors, the bare rock on a steep face, the scree where it steepens
       // (the crisp look takes its color per pixel, from the maps: no per-vertex color is worked out)
-      let col = [0, 0, 0];
+      let col = BLACK;
       if (!CV) {
         col = mix(mix(groundColor(body, tex, g, M, nearAlt, p), groundColor(body, tex, g, M, nearAlt, q), 0.5), groundColor(body, tex, g, M, nearAlt, s), 0.33);
         if (slope < 0.82) col = mix(col, rockC, clamp01((0.82 - slope) * 3));
@@ -115,8 +122,8 @@ export function* staticTrisGen(body, tex, g, nearAlt, rockC, crisp = false, seab
       if (anySea) S.seaTris++;
       if (anyRiver) S.riverTris++;
       o = t * STAT_TEXELS * 4;
-      put(0, A[0], A[1], A[2], i); put(1, B[0], B[1], B[2], j); put(2, C[0], C[1], C[2], bits);
-      put(3, nn[0], nn[1], nn[2]); put(4, dp[0], dp[1], dp[2]); put(5, col[0], col[1], col[2]); put(6, tf.m[0], tf.m[1], tf.m[2], tf.m[3]);
+      put(0, Ax, Ay, Az, i); put(1, Bx, By, Bz, j); put(2, Cx, Cy, Cz, bits);
+      put(3, nx, ny, nz); put(4, dpx, dpy, dpz); put(5, col[0], col[1], col[2]); put(6, tf.m[0], tf.m[1], tf.m[2], tf.m[3]);
       if (CV) {
         put(7, CV.hD[p], CV.hD[q], CV.hD[s], 0); put(8, CV.rs[p], CV.rs[q], CV.rs[s], 0);
         put(9, CV.nv[p * 3], CV.nv[p * 3 + 1], CV.nv[p * 3 + 2]); put(10, CV.nv[q * 3], CV.nv[q * 3 + 1], CV.nv[q * 3 + 2]); put(11, CV.nv[s * 3], CV.nv[s * 3 + 1], CV.nv[s * 3 + 2]);
@@ -125,7 +132,7 @@ export function* staticTrisGen(body, tex, g, nearAlt, rockC, crisp = false, seab
         put(13, CV.nT[p * 3], CV.nT[p * 3 + 1], CV.nT[p * 3 + 2], p); put(14, CV.nT[q * 3], CV.nT[q * 3 + 1], CV.nT[q * 3 + 2], q); put(15, CV.nT[s * 3], CV.nT[s * 3 + 1], CV.nT[s * 3 + 2], s);
       }
       S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s;
-      S.nn[t * 3] = nn[0]; S.nn[t * 3 + 1] = nn[1]; S.nn[t * 3 + 2] = nn[2];
+      S.nn[t * 3] = nx; S.nn[t * 3 + 1] = ny; S.nn[t * 3 + 2] = nz;
       S.cell[t * 2] = i; S.cell[t * 2 + 1] = j; S.tf[t] = tf;
       t++;
     }

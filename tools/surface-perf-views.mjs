@@ -54,7 +54,7 @@ function putCam(body, n, t, upKm, pitch) {
   sh.p = V.add(P, V.mul(f, -0.6));
 }
 /** The clock on to a morning at n (the star past 35 degrees and climbing: divedev.js morningAt). */
-const morning = (body, n) => M.D.morningAt(window.__pilot.session, body, n);
+const morning = (body, n) => { const P = Math.abs(body.period || body.rotS || 86400); return M.D.morningAt(window.__pilot.session, body, n, Math.max(240, P / 720), Math.max(6 * 86400, P * 1.1)); };
 
 /** A dry, sunlit, gently rolling site with land 1.5 km round (tools/drive-profile.mjs's choice), or null. */
 function drySite(body) {
@@ -94,7 +94,11 @@ function coastSpot(body) {
 }
 
 /** The state a view's motion reads each frame (set by setup). */
-const live = { name: null, t0: 0, step: null };
+const live = { name: null, t0: 0, step: null, frames: 0, f0: 0, virtual: false };
+/** Seconds along the view's path: the clock's, or (virtual, on a software card whose frames are a second long) the frames since its start at 60 a second, so a frame moves the eye as far as a player's frame does. */
+const elapsed = () => (live.virtual && !live.descent ? (live.frames - live.f0) / 60 : (performance.now() - live.t0) / 1000);
+/** Virtual time on or off (tools/surface-perf.mjs: on unless --realgpu or --realtime). */
+export function virtualTime(on) { live.virtual = !!on; }
 const keys = () => window.__pilot.keys;
 const press = (want) => { const K = keys(); for (const k of ['w', 'a', 's', 'd']) { if (want.includes(k)) K.add(k); else K.delete(k); } };
 
@@ -118,7 +122,7 @@ export async function setup(name) {
   if (name === 'orbit') {
     const body = sys('earth'), n = W.atLatLon(body, 20 * D2R, 0); morning(body, n);
     const t = bearing(body, n, 60);
-    live.step = drift(body, n, t, 1200, 0.45, 3000); note = 'earth 20N 0E';
+    live.step = drift(body, n, t, 1200, 0.75, 3000); note = 'earth 20N 0E';
   } else if (name === 'forest') {
     const body = sys('earth'), n = W.atLatLon(body, 50.5 * D2R, 10 * D2R); morning(body, n);
     live.step = drift(body, n, bearing(body, n, 70), 0.028, 0.08, 12); note = 'earth 50.5N 10E';
@@ -181,18 +185,34 @@ export async function setup(name) {
     };
     note = 'earth dry site';
   } else return `unknown view ${name}`;
-  live.t0 = performance.now(); live.held = null; live.paused = false;
+  live.t0 = performance.now(); live.f0 = live.frames; live.held = null; live.paused = false; live.descent = VIEWS[name].kind === 'descent';
   if (!live.raf) {
     live.raf = true;
-    const tick = () => { try { if (live.step && !live.paused) live.step(live.held != null ? live.held : (performance.now() - live.t0) / 1000); } catch (e) { live.err = String(e && e.message); } requestAnimationFrame(tick); };
+    const tick = () => { try { live.frames++; if (live.step && !live.paused) live.step(live.held != null ? live.held : elapsed()); } catch (e) { live.err = String(e && e.message); } requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }
   if (live.step) live.step(0);
   return note;
 }
 /** The view's motion restarted from its start (the descent: held at its first height until `start()`). */
-export function restart() { live.t0 = performance.now(); }
+export function restart() { live.t0 = performance.now(); live.f0 = live.frames; }
 export function pause(on) { live.paused = !!on; if (on) press([]); }
 /** The motion held at `el` seconds along its path (a still picture), or let go again (null: it goes on from where the clock says). */
 export function hold(el) { live.held = el == null ? null : el; live.paused = false; }
-export const state = () => ({ name: live.name, err: live.err || null, flying: window.__pilot.flying, el: (performance.now() - live.t0) / 1000 });
+/**
+ * The worlds made ready where the eye is now (world-prep.js prepTick until nothing is pending, the page let breathe between: tools/drive-profile.mjs's way), as a session that came down from
+ * orbit over minutes has them. Returns { ms, pending }.
+ */
+export async function settle(maxMs = 90000) {
+  const WP = await import('/src/flight/world-prep.js'), C = await import('/src/flight/craft.js'), pl = window.__pilot, s = pl.session, t0 = performance.now();
+  const eye = () => (s.fcam ? s.fcam.p : C.toWorld(s.scene, (s[pl.flying] || s.ship).fr, (s[pl.flying] || s.ship).p));
+  let r = null, best = Infinity, still = 0;
+  do {
+    const t1 = performance.now();
+    do { r = WP.prepTick(s.scene, eye(), 0, { targetId: s.target, budgetMs: 60 }); } while (r.pending && performance.now() - t1 < 250);
+    if (r.pending < best) { best = r.pending; still = 0; } else still++;
+    await new Promise((ok) => setTimeout(ok, 0));
+  } while (r.pending && still < 60 && performance.now() - t0 < maxMs);
+  return { ms: Math.round(performance.now() - t0), pending: r.pending };
+}
+export const state = () => ({ name: live.name, err: live.err || null, flying: window.__pilot.flying, el: elapsed(), virtual: live.virtual && !live.descent });
