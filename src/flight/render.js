@@ -3000,7 +3000,8 @@ export class SpaceRenderer {
       for (const L of lampPoints(mesh)) {
         const c = colorOf(L.p), lum = Math.max(c[0], c[1], c[2]) / 255;
         if (lum < 0.12) continue;
-        const w = v3.add(org, v3.mul(v3.add(v3.add(v3.mul(f, L.v[0]), v3.mul(r, L.v[1])), v3.mul(u, L.v[2])), 0.001));
+        const x = L.v[0], y = L.v[1], z = L.v[2]; // (the lamp in the world: v3.add(org, v3.mul(f x + r y + u z, 0.001)) written out, the same sums in the same order, no array made on the way)
+        const w = [org[0] + ((f[0] * x + r[0] * y) + u[0] * z) * 0.001, org[1] + ((f[1] * x + r[1] * y) + u[1] * z) * 0.001, org[2] + ((f[2] * x + r[2] * y) + u[2] * z) * 0.001];
         push(w, c, smoothstep(0.12, 0.9, lum), Math.max(0.3, L.r));
       }
     };
