@@ -406,8 +406,27 @@ const preWanted = (w) => {
   if (!w.core && !warm.only && persistWanted() && skipFor(cardName(), w.feature, hashOf(w))) return false; // (kept as too slow here: not built at all)
   return !!w.pairs || !isGeneratorFn(w.fn);
 };
+// (a pass's programs, the biggest first: the browser's threads take them in the order kicked, so the longest builds start first and the warm-up waits on the slowest the least)
+const bySize = (pairs) => pairs.slice().sort((a, b) => b[0].length + b[1].length - a[0].length - a[1].length);
+const biggest = (pairs) => pairs.reduce((m, [vs, fs]) => Math.max(m, vs.length + fs.length), 0);
 function prefetchStep(d) {
-  if (warm.preWanted) { warm.preWanted = false; if (!warm.sync && parallelBuild(d.gl)) warm.preQ = warmers.filter(preWanted); }
+  if (warm.preWanted) {
+    warm.preWanted = false;
+    if (!warm.sync && parallelBuild(d.gl)) {
+      warm.preQ = warmers.filter(preWanted);
+      // (the passes whose programs are known without running anything (their `pairs`: the near sea's two, the slowest builds on Direct3D) are all kicked at this first step, the pass with the biggest
+      // program first: on the owner's RTX 3060 Ti on Direct3D 11 they used to start tens of seconds in, at their place in the order, and the whole warm-up waited for them after the rest was done)
+      const known = [];
+      for (const w of warm.preQ) {
+        if (!w.pairs || warm.pre.has(w) || warmers.indexOf(w) <= warm.i) continue;
+        let pairs = [];
+        try { pairs = w.pairs(d); } catch { pairs = []; }
+        if (pairs.length) known.push([w, bySize(pairs)]);
+      }
+      known.sort((a, b) => biggest(b[1]) - biggest(a[1]));
+      for (const [w, pairs] of known) { warm.pre.set(w, kickAll(d.gl, pairs)); diagEvent(`${w.label}: ${pairs.length} programs kicked at the start`); }
+    }
+  }
   // (the passes after the one in hand, the next first; one capture a step, so no frame holds them all)
   while (warm.preQ.length) {
     const w = warm.preQ.shift();

@@ -113,11 +113,13 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float zg = wxGround(f).x;
   float rh = max(length(tm.xy), 0.05);
   w.ev = vec3(-tm.y, tm.x, 0.0) / rh; w.nv = cross(tm, w.ev);
-  w.wl = wxWind(sl, 0.0); w.wm = wxWind(sl, 1.0); w.wh = wxWind(sl, 2.0);
+  for (int k = 0; k < 3; k++) { vec2 wk = wxWind(sl, float(k)); if (k == 0) w.wl = wk; else if (k == 1) w.wm = wk; else w.wh = wk; } // (the three levels' winds: one call, Direct3D builds each call as a copy)
   float cl = max(sqrt(max(1.0 - sl * sl, 0.0)), 0.2);
   float zUp = wxCoarse(f - vec2(w.wl.x / cl, w.wl.y) * 1.3);
   // sea share over a wider ring (the marine air)
-  float seaW = 0.4 * sea + 0.15 * (wxSeaAt(f + vec2(2.5, 0.0)) + wxSeaAt(f - vec2(2.5, 0.0)) + wxSeaAt(f + vec2(0.0, 2.5)) + wxSeaAt(f - vec2(0.0, 2.5)));
+  float ring = 0.0; // (the four texels' shares in their old order, one call: f - (2.5, 0) is f + (-2.5, 0) to the bit)
+  for (int k = 0; k < 4; k++) { float sk = wxSeaAt(f + (k == 0 ? vec2(2.5, 0.0) : k == 1 ? vec2(-2.5, 0.0) : k == 2 ? vec2(0.0, 2.5) : vec2(0.0, -2.5))); ring = k == 0 ? sk : ring + sk; }
+  float seaW = 0.4 * sea + 0.15 * ring;
   // (the mask is a 0 or 1 byte, so it reads as 0 or 1/255: terrain version 4 takes it as the share it is, versions 1 to 3 as the clouds have always had it: weather.js seaShareScale)
   if (uS[SH_CLW4].x > 1.5) { sea = min(sea * uS[SH_CLW4].x, 1.0); seaW = min(seaW * uS[SH_CLW4].x, 1.0); }
   vec3 fc = texelFetch(uFace, ivec2(min(int(f.x - TEX_W * floor(f.x / TEX_W)), TEX_WI - 1), int(clamp(f.y, 0.0, TEX_H - 1.001))), 0).rgb;
@@ -127,8 +129,15 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float thick = K3.w, ice = K3.z;
   float tw = uS[SH_CLV7].w;
   vec3 ps = wxDrift(tm * Rm, 1.25);
-  float n1 = 0.62 * c3n3(vec3(ps.xy / 1.9e6, ps.z / 1.9e6 + tw)) + 0.38 * c3n3(vec3(ps.xy / 0.75e6 + 5.1, ps.z / 0.75e6 + tw * 2.0));
-  float nH = c3n3(vec3(ps.xy / 1.2e6 + 9.3, ps.z / 1.2e6 + 4.0 + tw * 0.7)), nI = c3n3(vec3(ps.xy / 0.4e6 + 2.7, ps.z / 0.4e6 + 8.1 + tw * 1.4));
+  // (the system's five slow noises in one loop with one call of c3n3, each at its own scale and offset as before; the cold front's ridge's is the last)
+  float nA = 0.0, nB = 0.0, nH = 0.0, nI = 0.0, nR = 0.0;
+  for (int k = 0; k < 5; k++) {
+    vec3 pk = k == 0 ? vec3(ps.xy / 1.9e6, ps.z / 1.9e6 + tw) : k == 1 ? vec3(ps.xy / 0.75e6 + 5.1, ps.z / 0.75e6 + tw * 2.0) : k == 2 ? vec3(ps.xy / 1.2e6 + 9.3, ps.z / 1.2e6 + 4.0 + tw * 0.7)
+      : k == 3 ? vec3(ps.xy / 0.4e6 + 2.7, ps.z / 0.4e6 + 8.1 + tw * 1.4) : vec3(ps.xy / 0.55e6 + 21.0, ps.z / 0.55e6 + tw * 1.6);
+    float nk = c3n3(pk);
+    if (k == 0) nA = nk; else if (k == 1) nB = nk; else if (k == 2) nH = nk; else if (k == 3) nI = nk; else nR = nk;
+  }
+  float n1 = 0.62 * nA + 0.38 * nB;
   float itcz = exp(-sl * sl / 0.045), trk = exp(-wxSq((al - 0.75) / 0.2)), sub = exp(-wxSq((al - 0.45) / 0.14));
   float lift = clamp(dot(gr, w.wl) * 70.0, -1.0, 1.0), lee = clamp((zUp - zt) / 1800.0, 0.0, 1.0) * (1.0 - sea);
   float hum = 0.32 + 0.3 * itcz + 0.25 * trk - 0.28 * sub + 0.32 * seaW + 0.55 * (mpB - 0.3) - 0.42 * dry + 0.45 * (nH - 0.5) + 0.28 * max(lift, 0.0) - 0.4 * lee;
@@ -160,7 +169,7 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   w.cCu = clamp(ins * (1.0 - w.cNs) * smoothstep(0.15, 0.5, hum), 0.0, 1.0);
   w.cCg = thick > 0.5 ? 0.0 : WX_CGP * smoothstep(0.38, 0.62, ins) * smoothstep(0.35, 0.65, hum) * (1.0 - w.cNs);
   // the cold front's line: a ridge of a second noise inside the system, and the wet tropics' afternoon towers
-  float rd = 1.0 - abs(2.0 * c3n3(vec3(ps.xy / 0.55e6 + 21.0, ps.z / 0.55e6 + tw * 1.6)) - 1.0);
+  float rd = 1.0 - abs(2.0 * nR - 1.0);
   w.cCb = clamp(max(smoothstep(0.82, 0.95, rd) * smoothstep(0.45, 0.7, sys) * (1.0 - smoothstep(0.95, 1.0, sys)) * (0.35 + 0.65 * ins), itcz * hum * ins * 0.9) * smoothstep(0.25, 0.5, ins + 0.3 * hum), 0.0, 1.0);
   if (thick > 0.5) w.cCb = 0.0;
   // (the world's share of each genus: weather.js knobMix; stratus and stratocumulus come from the map's cover, so theirs is taken where they are drawn)
