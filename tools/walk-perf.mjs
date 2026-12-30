@@ -1,0 +1,260 @@
+// Frame time on foot (docs/engine/walk-perf.md): the real game (index.html, the GPU renderer and the one card frame, the HIGH preset, render scale 1, 960 x 540) put into
+// each place you walk, and in each:
+//   - every requestAnimationFrame callback timed: `cb` (all of it), `js` (less the calls that wait for the card: drawImage, getImageData, getError, finish,
+//     readPixels, ...; SwiftShader draws inside them, a real card does not) and `gap` (the time from the frame before: the pacing the player sees). Median, p90,
+//     p99, worst, frames over 16.7 ms;
+//   - the walk's own breakdown where it has one (the card's interior pass, the picture's tail on the card: walkStats below);
+//   - with --profile, a V8 sampling profile of the frames (the top functions by self time, the waits left out);
+//   - with --shots dir, a still of each place with the clock and Math.random pinned, and with --ab the same still with the walk's card work turned off
+//     (WALK_CARD.on = false: the processor's picture as before), both written and pixel-diffed.
+//
+//   node tools/walk-perf.mjs [--scene ship,shipwin,concourse,gallery,fight,promenade,keel,moonpool,hangar | all] [--realgpu] [--seconds 5] [--settle 2500]
+//                            [--warm 12000] [--profile] [--shots dir] [--ab] [--json out.json] [--query "a=1&b=2"] [--off]
+//     scenes: ship (aboard the survey ship, a cabin wall ahead: no glass in view), shipwin (aboard, at the bridge's glass), concourse (the station's concourse
+//             hall, its crowd walking), gallery (the concourse's bay gallery glass, the hangar below), fight (an infiltration site, the alarm up, guards shooting),
+//             promenade (an aerostat's ring promenade), keel (the carrier's Keel Gallery), moonpool (the ocean station's moon pool concourse),
+//             hangar (the station's hangar hall, free camera: flight, for comparison)
+//     --off      the walk's card work off for the whole run (the "before" picture and times in the same tree)
+// Each system's scenes share a page (three systems: the station's, the aerostats', the ocean station's). The whole run is about 4 to 6 minutes here, under 3 on a real card.
+// Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
+import { frameStatsOf, selfTop } from './cpu-frame-lib.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
+const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 5)), SETTLE = Number(opt('--settle', 2500)), JSON_OUT = opt('--json', ''), QUERY = opt('--query', '');
+const WARM = Number(opt('--warm', 12000)), PROFILE = flag('--profile'), SHOTS = opt('--shots', ''), AB = flag('--ab'), OFF = flag('--off'), PRESET = opt('--preset', 'HIGH');
+const STATION = 'mw1:0.-1.-1.4', OCEAN = 'mw1:-1.-1.-1.0';
+const GROUPS = [
+  { system: STATION, scenes: ['ship', 'shipwin', 'concourse', 'gallery', 'fight', 'hangar'] },
+  { system: 'mavis', scenes: ['promenade', 'keel'] },
+  { system: OCEAN, scenes: ['moonpool'], query: 'ocean=pad&pad=1' },
+];
+const ALL = GROUPS.flatMap((g) => g.scenes);
+const want = opt('--scene', 'all'), SCENES = want === 'all' ? ALL : want.split(',').filter(Boolean);
+for (const s of SCENES) if (!ALL.includes(s)) { console.log(`unknown scene ${s}; scenes: ${ALL.join(', ')}`); process.exit(2); }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary' };
+let chromium;
+try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
+const srv = http.createServer((req, res) => {
+  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const browser = await chromium.launch(launchOptions(REAL));
+const base = `http://127.0.0.1:${srv.address().port}`;
+const Q = `skipmenu=1&renderer=gpu${REAL ? '' : '&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1'}${QUERY ? '&' + QUERY : ''}`;
+
+// The frame's times: cb (the callback), js (less the waits on the card), at (its start).
+const probe = () => {
+  window.__wait = 0; window.__wf = { on: false, cb: [], js: [], at: [] };
+  const wrap = (proto, name) => { const f = proto && proto[name]; if (!f) return; proto[name] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { window.__wait += performance.now() - t; } }; };
+  for (const P of [CanvasRenderingContext2D.prototype, typeof OffscreenCanvasRenderingContext2D !== 'undefined' && OffscreenCanvasRenderingContext2D.prototype]) if (P) { wrap(P, 'drawImage'); wrap(P, 'getImageData'); }
+  for (const P of [typeof WebGL2RenderingContext !== 'undefined' && WebGL2RenderingContext.prototype, typeof WebGLRenderingContext !== 'undefined' && WebGLRenderingContext.prototype]) for (const n of ['readPixels', 'finish', 'getError', 'getSyncParameter', 'clientWaitSync']) wrap(P, n);
+  const raf = window.requestAnimationFrame.bind(window), now = performance.now.bind(performance);
+  window.requestAnimationFrame = (cb) => raf((ts) => { const t0 = now(), w0 = window.__wait; try { cb(ts); } finally { const c = window.__wf; if (c.on) { const t1 = now(); c.cb.push(t1 - t0); c.js.push(Math.max(0, t1 - t0 - (window.__wait - w0))); c.at.push(t0); } } });
+  // (the clock and Math.random, pinned for a still: window.__pin(true) / (false))
+  const rnd = Math.random;
+  window.__pin = (on) => {
+    if (on) { const t = window.__pinT ?? (window.__pinT = now()); let s = 12345; // (the same instant for both stills of an A/B: the crowd and the grain where they were)
+      performance.now = () => t; Math.random = () => { s = (s * 1103515245 + 12345) >>> 0; return (s >>> 8) / 16777216; }; }
+    else { performance.now = now; Math.random = rnd; }
+  };
+};
+
+async function open(system, extra = '') {
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu' })); } catch { /* fine */ } });
+  await ctx.addInitScript(probe);
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(600000);
+  p.on('pageerror', (e) => console.log('page error:', e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); });
+  let sys = system;
+  if (system === 'mavis') {
+    // (the aerostats' system: tools/mavis-playtest.mjs's)
+    const { mavisEntry } = await import('../src/space/authored.js'), { MW1_SEED } = await import('../src/space/world.js'), { loadData } = await import('./node-data.mjs');
+    sys = mavisEntry(MW1_SEED, loadData().space).id;
+    if (!sys) throw new Error('the aerostats\' system was not found');
+  }
+  await p.goto(`${base}/?${Q}&system=${encodeURIComponent(sys)}${extra ? '&' + extra : ''}`);
+  await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
+  await p.evaluate(async ([PRESET, OFF]) => {
+    const G = await import('/src/render/graphics.js');
+    for (const [id, v] of Object.entries(G.PRESETS[PRESET] || G.PRESETS.HIGH)) G.setGfx(id, v);
+    G.setGfx('renderScale', 1); G.setGfx('renderer', 'gpu');
+    if (OFF) { const K = await import('/src/walk/walk-card.js').catch(() => null); if (K) K.WALK_CARD.on = false; }
+  }, [PRESET, OFF]);
+  await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
+  return p;
+}
+
+/** The walker put at (room, x, y) facing yaw, pitch. */
+const put = (p, room, x, y, yaw, pitch = -0.05) => p.evaluate(([room, x, y, yaw, pitch]) => { const w = window.__pilot.walkUI.here.walker; if (room) w.place(room, x, y); else { w.x = x; w.y = y; } w.yaw = yaw; w.pitch = pitch; }, [room, x, y, yaw, pitch]);
+const toShip = (p) => p.evaluate(() => { const pl = window.__pilot; if (pl.session.fcam) pl.leaveFreeCam(); if (pl.walkUI.place !== 'ship') pl.walkUI.setPlace('ship'); if (pl.flying !== 'ship') pl.takeHelm(); pl.dev.flying = null; });
+const docked = (p) => p.evaluate(async () => {
+  const C = await import('/src/flight/craft.js'), pl = window.__pilot, s = pl.session, sh = s.ship;
+  if (s.fcam) pl.leaveFreeCam();
+  if (!s.scene.station) return 'no station in the system';
+  if (pl.flying !== 'ship') pl.takeHelm();
+  if (sh.mode !== 'docked') C.placeOnPad(s.scene, sh, 1, { down: true });
+  pl.dev.flying = null; pl.goConcourse();
+  return pl.walkUI.place.startsWith('concourse') ? null : `walk place ${pl.walkUI.place}`;
+});
+
+const SETUPS = {
+  ship: async (p) => { await toShip(p); await p.evaluate(() => { const w = window.__pilot.walkUI.here.walker; w.x -= 0.9; w.yaw = Math.PI; w.pitch = -0.1; }); },
+  shipwin: async (p) => { await toShip(p); await p.evaluate(() => { const w = window.__pilot.walkUI.here.walker; w.yaw = 0; w.pitch = -0.05; }); },
+  concourse: async (p) => { const why = await docked(p); if (why) throw new Error(why); await put(p, 'cc_hall', 20, 0, 0, -0.04); },
+  gallery: async (p) => {
+    const why = await docked(p); if (why) throw new Error(why);
+    // (the bay gallery: the room with glass, its window toward the hangar)
+    const r = await p.evaluate(() => { const w = window.__pilot.walkUI.here.world, g = Object.values(w.rooms).find((r) => /gallery/i.test(r.name)) || null; return g ? { id: g.id, x: (g.x[0] + g.x[1]) / 2, y: (g.y[0] + g.y[1]) / 2 } : null; });
+    if (!r) throw new Error('no gallery');
+    await put(p, r.id, r.x, r.y, 0, -0.15);
+  },
+  fight: async (p) => {
+    const why = await docked(p); if (why) throw new Error(why);
+    await p.evaluate(() => {
+      const pl = window.__pilot, st = pl.session.scene.station;
+      const m = { kind: 'infiltrate', id: 'walkperf', op: 'data', level: 2, stage: 'go', system: pl.session.systemId, dest: { id: st.id, name: st.name, faction: st.faction, kind: 'station' }, issuer: { name: 'Test', faction: st.faction }, reward: 1000 };
+      pl.goSite(m, 'concourse');
+      const run = pl.siteRun.run, f = run.f;
+      f.me.hp = 1e9; // (kept standing for the measurement)
+      f.alarm = true; f.alarmAt = 0; f.seen = true;
+      for (const g of f.guards) if (!g.down) { g.state = 'alert'; g.aware = 1; g.last = [f.me.x, f.me.y]; }
+      clearInterval(window.__keep); window.__keep = setInterval(() => { if (f.me) { f.me.hp = 1e9; f.me.down = false; } }, 100);
+    });
+  },
+  hangar: (p) => p.evaluate(async () => {
+    const W = await import('/src/flight/world3d.js'), C = await import('/src/flight/craft.js'), pl = window.__pilot, s = pl.session, sc = s.scene, st = sc.station;
+    if (pl.walkUI.place !== 'ship') pl.walkUI.setPlace('ship');
+    if (pl.flying !== 'ship') pl.takeHelm();
+    if (s.ship.fr.kind !== 'station') { const sh = s.ship, q = C.ortho([-1, 0, 0], [0, 0, 1]); sh.mode = 'normal'; sh.fr = { kind: 'station' }; sh.dock = null; sh.p = [0, 0, -0.25]; sh.f = q.f; sh.r = q.r; sh.u = q.u; sh.v = [0, 0, 0]; sh.gear = false; }
+    const fr = W.stationFrame(st, sc.t), V = W.v3, w = (q) => W.fromStation(fr, q), d = (q) => V.add(V.add(V.mul(fr.f, q[0]), V.mul(fr.r, q[1])), V.mul(fr.u, q[2]));
+    if (!s.fcam) pl.enterFreeCam();
+    const from = [380, 0, 40], to = [-200, 0, 20], f = V.norm(V.sub(w(to), w(from))), r = V.norm(V.cross(f, d([0, 0, 1]))), u = V.cross(r, f);
+    Object.assign(s.fcam, { p: w(from), f, r, u, hud: false, note: null, fov: 1.5 });
+  }),
+  promenade: async (p) => {
+    const why = await p.evaluate(async () => {
+      const A = await import('/src/flight/aerostat.js'), Pm = await import('/src/walk/promenade.js'), pl = window.__pilot, s = pl.session, sc = s.scene;
+      if (s.fcam) pl.leaveFreeCam();
+      const list = A.aerostatsOf(sc);
+      const sp = list.find((a) => a.kind !== 'carrier') || list[0];
+      if (!sp) return 'no aerostat';
+      if (pl.flying !== 'ship') pl.takeHelm();
+      const sh = s.ship; sh.mode = 'landed'; sh.gear = true; sh.atSpire = 1; sh.dockSpire = 1; sh.spireId = sp.id; sh.tubeT = 0.99; s.at = `spire:${sp.id}`;
+      pl.dev.flying = null; pl.walkUI.setPlace(`promenade:${sp.id}`, Pm.promenadeLayout(sp, s.seed));
+      const w = pl.walkUI.here.walker, R = Pm.RING, a = 0.3; w.place(pl.walkUI.here.walker.room ? w.room.id : Object.keys(pl.walkUI.here.world.rooms)[0], Math.cos(a) * (R.ri + 1.6), Math.sin(a) * (R.ri + 1.6)); w.yaw = a + Math.PI / 2; w.pitch = -0.04;
+      return pl.walkUI.place.startsWith('promenade') ? null : `walk place ${pl.walkUI.place}`;
+    });
+    if (why) throw new Error(why);
+  },
+  keel: async (p) => {
+    const why = await p.evaluate(async () => {
+      const A = await import('/src/flight/aerostat.js'), Kl = await import('/src/walk/keel.js'), pl = window.__pilot, s = pl.session, sc = s.scene;
+      const list = A.aerostatsOf(sc);
+      const sp = list.find((a) => a.kind === 'carrier');
+      if (!sp) return 'no carrier';
+      const sh = s.ship; sh.spireId = sp.id; s.at = `spire:${sp.id}`;
+      pl.walkUI.setPlace(`keel:${sp.id}`, Kl.keelLayout(sp, s.seed));
+      const w = pl.walkUI.here.walker; w.x = 0; w.y = 0; w.yaw = 0; w.pitch = -0.04;
+      return pl.walkUI.place.startsWith('keel') ? null : `walk place ${pl.walkUI.place}`;
+    });
+    if (why) throw new Error(why);
+  },
+  moonpool: async (p) => {
+    if (!(await p.evaluate(() => (window.__pilot.walkUI.place || '').startsWith('moonpool')))) {
+      await p.evaluate(() => { const k = window.__pilot; if (k.session.ship.mode === 'docked' || k.oceanHere()) k.goConcourse(); });
+      await p.waitForFunction(() => (window.__pilot.walkUI.place || '').startsWith('moonpool'), null, { timeout: 30000 });
+    }
+  },
+};
+
+async function stats(p, seconds) {
+  await p.evaluate(() => { const c = window.__wf; c.cb.length = 0; c.js.length = 0; c.at.length = 0; c.on = true; });
+  await p.waitForTimeout(seconds * 1000);
+  const fr = await p.evaluate(() => { const c = window.__wf; c.on = false; return { cb: c.cb.slice(), js: c.js.slice(), at: c.at.slice() }; });
+  const gaps = fr.at.slice(1).map((t, i) => t - fr.at[i]);
+  return { cb: frameStatsOf(fr.cb, fr.at), js: frameStatsOf(fr.js), gap: frameStatsOf(gaps) };
+}
+const walkStats = (p) => p.evaluate(async () => {
+  const pl = window.__pilot, v = pl.walkUI.here && pl.walkUI.here.view, K = await import('/src/walk/walk-card.js').catch(() => null);
+  return { place: pl.walkUI.place, on: pl.walkUI.on, card: v && v.cardStats ? { ...v.cardStats } : null, tail: K ? { ...K.WALK_CARD.last, on: K.WALK_CARD.on, why: K.WALK_CARD.why, frames: K.WALK_CARD.frames } : null, filmFrom: (await import('/src/render/gpu/post-gl.js')).gpuPost()?.filmFrom };
+});
+
+/** A still of the page with the clock and Math.random pinned (after `frames` frames drawn so), as PNG bytes. */
+async function still(p, frames = 8) {
+  await p.evaluate(() => window.__pin(true));
+  await p.evaluate((n) => new Promise((ok) => { let k = 0; const f = () => (++k >= n ? ok() : requestAnimationFrame(f)); requestAnimationFrame(f); }), frames);
+  const png = await p.screenshot({ type: 'png' });
+  await p.evaluate(() => window.__pin(false));
+  return png;
+}
+/** Two PNGs compared in the page (decoded by the browser): bytes that differ, the largest difference, of how many. */
+const diffPng = (p, a, b) => p.evaluate(async ([a, b]) => {
+  const img = async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height).data; };
+  const A = await img(a), B = await img(b);
+  let n = 0, max = 0, px = 0;
+  for (let k = 0; k < A.length; k += 4) { let d0 = 0; for (let c = 0; c < 3; c++) { const d = Math.abs(A[k + c] - B[k + c]); if (d) { n++; d0 = Math.max(d0, d); } } if (d0) px++; max = Math.max(max, d0); }
+  return { bytes: n, of: (A.length / 4) * 3, pixels: px, max };
+}, [a.toString('base64'), b.toString('base64')]);
+
+const out = { real: REAL, preset: PRESET, off: OFF, scenes: {} };
+const fmt = (s) => `med ${s.median.toFixed(1)}  p90 ${s.p90.toFixed(1)}  p99 ${s.p99.toFixed(1)}  worst ${s.worst.toFixed(1)}  >16.7 ${s.over16}/${s.n}`;
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+try {
+  for (const G of GROUPS) {
+    const mine = G.scenes.filter((s) => SCENES.includes(s));
+    if (!mine.length) continue;
+    let p;
+    try { p = await open(G.system, G.query || ''); } catch (e) { for (const s of mine) { console.log(`${s}: skipped (${e.message})`); out.scenes[s] = { error: e.message }; } continue; }
+    await p.waitForTimeout(WARM); // (the worlds' maps made ahead and the first bakes after the load: not the steady frame's)
+    const cdp = PROFILE ? await p.context().newCDPSession(p) : null;
+    for (const id of mine) {
+      try {
+        await SETUPS[id](p);
+        await p.waitForTimeout(SETTLE);
+        const r = await stats(p, SECONDS);
+        r.walk = await walkStats(p);
+        console.log(`\n${id}  (${r.walk.place}${r.walk.on ? '' : ', not walking'}; ${r.cb.fps.toFixed(1)} fps)`);
+        console.log(`  cb   ${fmt(r.cb)}`);
+        console.log(`  js   ${fmt(r.js)}`);
+        console.log(`  gap  ${fmt(r.gap)}`);
+        console.log(`  walk card ${JSON.stringify(r.walk.card)}  tail ${JSON.stringify(r.walk.tail)}  film ${JSON.stringify(r.walk.filmFrom)}`);
+        if (cdp) {
+          await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
+          await p.waitForTimeout(4000);
+          const { profile } = await cdp.send('Profiler.stop');
+          r.top = selfTop(profile, 20);
+          console.log(`  top by self time (${r.top.totalMs.toFixed(0)} ms in frames, gc ${r.top.gcMs.toFixed(0)}):`); for (const t of r.top.top) console.log(`    ${t.pct.toFixed(1).padStart(5)}%  ${t.key}`);
+        }
+        if (SHOTS) {
+          await p.evaluate(() => { window.__pinT = undefined; });
+          const a = await still(p);
+          fs.writeFileSync(path.join(SHOTS, `${id}${OFF ? '-off' : ''}.png`), a);
+          if (AB) {
+            await p.evaluate(async () => { const K = await import('/src/walk/walk-card.js'); K.WALK_CARD.on = !K.WALK_CARD.on; });
+            const b = await still(p);
+            await p.evaluate(async () => { const K = await import('/src/walk/walk-card.js'); K.WALK_CARD.on = !K.WALK_CARD.on; });
+            fs.writeFileSync(path.join(SHOTS, `${id}-${OFF ? 'on' : 'off'}.png`), b);
+            r.diff = await diffPng(p, a, b);
+            console.log(`  A/B (card on vs off): ${r.diff.bytes} of ${r.diff.of} bytes differ (${r.diff.pixels} pixels), at most ${r.diff.max} levels`);
+          }
+        }
+        out.scenes[id] = r;
+      } catch (e) { console.log(`${id}: failed: ${e.message.split('\n')[0]}`); out.scenes[id] = { error: e.message }; }
+    }
+    await p.context().close();
+  }
+} finally {
+  await browser.close();
+  srv.close();
+}
+if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(out, null, 1));

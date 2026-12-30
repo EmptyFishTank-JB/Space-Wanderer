@@ -56,6 +56,8 @@ import { isShut } from '../render/shutters.js';
 import { activityLabel } from '../ui/telemetry-model.js';
 import { Raster, pack, InteriorRecord } from './raster.js';
 import { interiorCard } from './interior-gl.js';
+import * as WalkCard from './walk-card.js';
+import { walkCardReady } from './walk-card.js';
 import { TextureStore, personSprite, BAND, FPPM, shortName } from './textures.js';
 import { roomPoint, DOOR_W, DOOR_H } from './world.js';
 import { clipAbove } from '../ships/build.js';
@@ -752,6 +754,10 @@ export class WalkView {
     // (only when some of it can be seen: the interior covering every pixel, what's behind it is never drawn. A raster
     // smaller than the canvas leaves an edge uncovered: drawn then too)
     const tRec = performance.now();
+    // (no glass in view, nothing outside to draw: the card draws the interior alone and ends the picture itself, its effects too (src/walk/walk-card.js), where it can; m.cardEnd false: something
+    // is drawn on the picture after the view (a fight's gun), so the app's end does it after that)
+    const here0 = R.rec && !R.rec.cpuOnly && !outside && m.cardEnd !== false && walkCardReady(ctx) ? this.interiorAlone(ctx, R, s, walker, state, t, rec, tRec - tWalk0) : false;
+    if (here0) { R.rec = null; this.outsideDrawn = false; this.outsideMs = 0; this.look = this.lookAt(); if (!m.noHud) this.hud(m.ui || ctx, m, walker); return; }
     if (R.rec && (R.rec.cpuOnly || !outside)) R.replay(); // (no glass in view, or a material the card does not draw: the same triangles filled here, the old way below)
     const cv = ctx && ctx.canvas, seen = !!R.rec || (cv && (cv.width > R.w || cv.height > R.h)) || R.seeThrough();
     this.outsideDrawn = false;
@@ -840,6 +846,23 @@ export class WalkView {
     R.rec = null;
     this.look = this.lookAt();
     if (!m.noHud) this.hud(m.ui || ctx, m, walker);
+  }
+
+  /**
+   * The interior alone on the card, nothing outside in view (src/walk/walk-card.js): its triangles (recorded) drawn by the card with its AO, fog and the room's tints (interior-gl.js), laid
+   * on black, the picture's own effects after it, onto ctx; the film look reads the card's texture. False where the card would not: the caller fills the triangles on the processor.
+   */
+  interiorAlone(ctx, R, s, walker, state, t, rec, recordMs) {
+    const IC = interiorCard();
+    if (!IC) return false;
+    const here = walker.room && walker.mode === 'room' ? this.light(state, walker.room, t) : null, heat = state.ship.thermal.heat, tints = [];
+    if (here && here.tint) tints.push([here.tint.c[0], here.tint.c[1], here.tint.c[2], here.tint.a]);
+    if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) tints.push(heat > 0.95 ? [255, 40, 30, 0.16] : [255, 160, 30, 0.11]);
+    const st = (this.cardStats = { card: false, alone: true, tris: rec.count, hull: 0, recordMs: +recordMs.toFixed(3), ms: 0 });
+    const tex = IC.draw(rec, { w: R.w, h: R.h, ao: gfx('ao') ? { focal: R.focal, scale: s } : null, fog: gfx('fog') === 'pixels', tints });
+    Object.assign(st, { card: !!tex, ...IC.last });
+    if (!tex) return false;
+    return WalkCard.interior(ctx, tex, R.w, R.h);
   }
 
   /** The canvas the hull and the interior are drawn on to lie over the view outside (the picture's size, clear where they leave it open): made again when the size changes. */

@@ -353,7 +353,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       // the help, written from the bindings as they stand (the controller's with one connected)
       const wheel = m.ui && !holding && comboHud('walk');
       view.help = wheel ? false : performance.now() / 1000 < view.helpUntil ? helpFor(hooks.overlay ? 'site' : 'walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT', omit: wanderer ? [] : ['FIND TRAVELER'] }) : null;
-      view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
+      view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull(), cardEnd: !hooks.overlay }, walker); // (cardEnd: the card may end the picture inside the view, src/walk/walk-card.js; not with a fight's gun drawn on it after)
       if (hooks.overlay) hooks.overlay(m.ui || ctx, { walker, view, holding, ui: !!m.ui, fb: ctx });
       // holding A, B, X or Y: what each button does with it (the help gives way to it)
       if (wheel) drawComboHud(m.ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));

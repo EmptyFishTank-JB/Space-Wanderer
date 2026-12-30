@@ -24,6 +24,7 @@ import { gpuDecide, gpuFrameWanted, frameState, gpuFrameTook } from './gpu/conte
 import { gpuPost } from './gpu/post-gl.js';
 import { drawDevice } from './gpu/device-canvas.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
+import { walkCardReady, walkCardCan, picture as walkCardPicture } from '../walk/walk-card.js';
 import { bloomOptions, SHARPEN_OPTIONS } from './picture-fx.js';
 import { PictureHold } from './hold.js';
 import { picks } from './picks.js';
@@ -285,7 +286,9 @@ export class TerrariumRenderer {
     // those frames, not the card's picture read back for them and copied into a processor canvas the frame after; CARD_MISS_FRAMES in a row and the canvas in memory is taken,
     // as when the card does none of them (walking with no flight under way, the processor's renderer))
     const cardEnds = frameOn && !!(this.walk && this.walk.on) && !!gpuPost();
-    const cpu = fxMissing(pf, this.gpuQuantPrev) && !(cardEnds && (this.fxMiss || 0) < CARD_MISS_FRAMES);
+    // (on foot, the walk's own card end takes any frame the flight's does not (src/walk/walk-card.js): the card's canvas kept for it)
+    const walkEnds = cardEnds && walkCardCan() && !(hi && ss > rs) && !(this.walk.hooks && this.walk.hooks.flying());
+    const cpu = fxMissing(pf, this.gpuQuantPrev) && !(cardEnds && ((this.fxMiss || 0) < CARD_MISS_FRAMES || walkEnds));
     // (with the card's frame ending the picture and nothing to be read back, the picture's canvas is one the browser keeps on the card: the frame is put on it and the film look
     // reads it with no trip through the processor. this.fb is kept in memory for the effects and cameras that read it, so copying the card's picture onto it would be a readback a frame)
     const onCard = !cpu && cardEnds, own = onCard ? this.pic('card', this.fb.width, this.fb.height) : { canvas: this.fb, ctx: this.fbx };
@@ -313,6 +316,8 @@ export class TerrariumRenderer {
       // walking the ship: first person, in place of the cameras
       frameState.quantDone = false;
       this.walk.frame(g, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt, ui: this.uiLayer(), hold });
+      // (on foot with no card frame ending it (nothing outside in view, a fight, the ductwork): the picture's own effects on the card all the same, src/walk/walk-card.js)
+      if (!frameState.fxDone && frameState.fx && !(this.walk.hooks && this.walk.hooks.flying()) && walkCardReady(g)) walkCardPicture(g, fb, fb.width, fb.height);
       // (the flight's GPU frame put the palette and dither on the picture itself: the pass here would only read it back to do it again)
       this.gpuQuantPrev = frameState.quantDone;
       if (frameState.quantDone) quant = null;
