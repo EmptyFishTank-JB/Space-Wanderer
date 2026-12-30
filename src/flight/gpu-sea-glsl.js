@@ -393,9 +393,12 @@ vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv
 
 // ───────── the card's look (sea-look.js says what and why; its JS twins are tested) ─────────
 const float LK_F0 = ${f(SEA_LOOK.F0)}, LK_F90 = ${f(SEA_LOOK.F90)}, LK_FPOW = ${f(SEA_LOOK.FPOW)}, LK_SLOPE = ${f(SEA_LOOK.slopeK)}, LK_FMIN = ${f(SEA_LOOK.faceMin)}, LK_FMAX = ${f(SEA_LOOK.faceMax)};
-const float LK_SSS = ${f(SEA_LOOK.sss)}, LK_GRAIN = ${f(SEA_LOOK.grain)}, LK_GLIT = ${f(SEA_LOOK.glitter)}, LK_FS2 = ${f(SEA_LOOK.facetS2)}, LK_CELL = ${f(SEA_LOOK.cellK)};
+const float LK_SLOPEG = ${f(SEA_LOOK.slopeG)}, LK_SFAR = ${f(SEA_LOOK.slopeFar)}, LK_HK = ${f(SEA_LOOK.heightK)}, LK_SSS = ${f(SEA_LOOK.sss)}, LK_GRAIN = ${f(SEA_LOOK.grain)}, LK_GLIT = ${f(SEA_LOOK.glitter)}, LK_FS2 = ${f(SEA_LOOK.facetS2)}, LK_CELL = ${f(SEA_LOOK.cellK)};
 vec2 gXY = vec2(0.0);   // the pixel's point on its anchor's plane (m): the facets' and the grain's cells
 float gFoot = 1.0;      // the pixel's footprint on the water (m)
+float gH = 0.0;         // the wave's height at the pixel (m)
+float slopeGain(float foot) { return LK_SLOPEG * (1.0 + LK_SFAR * smv((foot - 0.3) / 1.7)); }
+float heightLight(float h, float amax) { return 1.0 + LK_HK * clamp(h / max(amax, 0.3), -1.0, 1.0); }
 bool lookOn() { return uS[SH_LOOK].x > 0.5; }
 float lookFresnel(float c, float F) { return max(F, LK_F0 + (LK_F90 - LK_F0) * pow(1.0 - clamp(c, 0.0, 1.0), LK_FPOW)); }
 float faceLight(float lamN, float lam) { return clamp(1.0 + LK_SLOPE * (lamN - lam), LK_FMIN, LK_FMAX); }
@@ -455,9 +458,9 @@ vec3 seaLightN(vec3 W, float bed, vec3 n, vec3 u, vec3 v, vec3 L, float sig2, ve
   if (lookOn()) {
     // (the card's look: the sky's share by the look's curve; the body's light brighter on the faces turned to the star, the crests' teal in it, the grain of the waves too small to draw)
     Fs = lookFresnel(mu, Fs + Fd) - Fd;
-    float gr = 1.0 + LK_GRAIN * (detailN(gXY.x * 0.9 + 13.0, gXY.y * 0.9 + 71.0) - 0.5) * (1.0 - smv((gFoot - 0.6) / 1.4));
+    float gr = 1.0 + LK_GRAIN * ((detailN(gXY.x * 0.3 + 13.0, gXY.y * 0.3 + 71.0) - 0.5) * (1.0 - smv((gFoot - 1.5) / 3.0)) * 0.65 + (detailN(gXY.x * 1.1 + 5.0, gXY.y * 1.1 + 29.0) - 0.5) * (1.0 - smv((gFoot - 0.4) / 0.8)) * 0.35) * 2.0;
     float mk = uS[SH_LOOK].z, faceM = mk > 0.0 ? max(0.0, dot(uS[SH_LOOK2].xyz, n)) * mk * 0.25 : 0.0;
-    Wl = (W * faceLight(lamN, lam) + uO[OH_LIQC].rgb * (LK_SSS * max(lam, 0.0) * lit)) * gr + uS[SH_LOOK3].rgb * (0.06 * faceM);
+    Wl = (W * faceLight(lamN, lam) + uO[OH_LIQC].rgb * (LK_SSS * max(lam, 0.0) * lit)) * gr * heightLight(gH, uS[SH_FLG].z) + uS[SH_LOOK3].rgb * (0.06 * faceM);
   }
   float F = Fs + Fd, kb = (1.0 - F) * E, kd = Fd * E * 0.5;
   vec3 c = Wl * (kb + kd) + SKY * Fs;
@@ -661,7 +664,8 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     }
     sig2 = max(sig2, uS[SH_LIQ].y);
     float wcap = (Upix == Uw && gStorm <= 0.0 ? uS[SH_WIND2].z : whitecapCoverG(Upix)) * noSea;
-    vec3 n = normalize(vec3(u.x - sx, u.y - sy, u.z));
+    float sg = lookOn() ? slopeGain(foot) : 1.0; // (the card's look: the drawn slopes' gain on the light, sea-look.js)
+    vec3 n = normalize(vec3(u.x - sx * sg, u.y - sy * sg, u.z));
     // the water's own color: deep water's, the floor through it where it's shallow (sea-draw.js near(): the depth is the floor's with the wave's height on it), and the shore's wash and the reef's surf
     // (the shelf of the fine map under the pixel, where the world has one: the water's color reads the shallower of the two floors, as the ball's does; the waves' cut keeps the map's)
     float depC = dep, hdn = shelfDepth(toMap(u), dist / (uS[SH_VIEW].z * Rm));
@@ -711,7 +715,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
       }
     }
     float F0;
-    gXY = xy; gFoot = foot;
+    gXY = xy; gFoot = foot; gH = h;
     vec3 c = seaLightN(Wc, bedK, n, u, v, L, sig2, uS[SH_SKY].xyz, uS[SH_SKY].w, lit, wcap, F0);
     // the lamps' pools
     vec3 lampC = vec3(0.0);
@@ -982,17 +986,21 @@ uniform int uMode;
 const float TW_BASE = ${f(STORM_SHAPE.base)}, TW_TOP = ${f(STORM_SHAPE.top)}, TW_AX = ${f(STORM_SHAPE.ax)}, TW_AY = ${f(STORM_SHAPE.ay)};
 const float RAIN_CELL = ${f(STORM_LOOK.rainCell)}, RAIN_TOP = ${f(STORM_LOOK.rainTop)}, RAIN_SLANT = ${f(STORM_LOOK.drift)};
 float twTop(vec2 p) { return TW_BASE + (TW_TOP - TW_BASE) * (0.55 + 0.45 * stormAt(p.x * 1.25, p.y * 1.25)) * (0.82 + 0.36 * detailN(p.x / 3100.0 + 17.9, p.y / 3100.0 + 61.3)); }
-// whether a track point (the storm's frame, height z) is inside a tower: its cloud there (0 outside)
+// whether a track point (the storm's frame, height z) is inside a tower: its cloud there (0 outside). The wall's threshold moves with the height (the oceans rework: a tower was its footprint stood
+// straight up, so the sky between two read as a hard-sided column of light), and the base is ragged
+float twEdge(vec2 p, float z) { return 0.04 + 0.16 * detailN(p.x / 1700.0 + z / 650.0 + 3.1, p.y / 1700.0 - z / 900.0 + 8.7); }
 float twInside(vec2 p, float z) {
-  float c = stormAt(p.x, p.y);
-  return c > 0.04 && z > TW_BASE * 0.8 && z < twTop(p) ? c : 0.0;
+  float c = stormAt(p.x, p.y), base = TW_BASE * (0.72 + 0.16 * detailN(p.x / 900.0 + 41.0, p.y / 900.0 + 7.0));
+  return c > twEdge(p, z) && z > base && z < twTop(p) ? c : 0.0;
 }
 // the rain's shafts at a point under the base: curtains a few hundred meters wide that lean downwind and drift (0..1)
-float rainAt(vec2 p, float z) {
+// (ds: the march's step there, m: where it spans the curtains' cells their noise is taken at its mean (the oceans rework: undersampled, the curtains far off aliased into a stair-stepped band over the horizon))
+float rainAt(vec2 p, float z, float ds) {
   vec2 q = (p + STORM_DIR * (z * RAIN_SLANT)) / RAIN_CELL;
   vec4 d = uS[SH_RAIN]; // (the curtains' drift downwind in noise cells, one for each octave: card-time.js rainOffsets)
-  float n = 0.62 * detailN(q.x + d.x + 71.0, q.y + d.y + 9.0) + 0.38 * detailN(q.x * 3.1 + d.z + 5.0, q.y * 3.1 + d.w + 40.0);
-  return smv((n - 0.5) / 0.28);
+  float k1 = 1.0 - smv((ds / RAIN_CELL - 0.35) / 0.9), k2 = 1.0 - smv((3.1 * ds / RAIN_CELL - 0.35) / 0.9);
+  float n = 0.5 + 0.62 * (detailN(q.x + d.x + 71.0, q.y + d.y + 9.0) - 0.5) * k1 + 0.38 * (detailN(q.x * 3.1 + d.z + 5.0, q.y * 3.1 + d.w + 40.0) - 0.5) * k2;
+  return smv((n - 0.5 + 0.12 * (1.0 - k1)) / 0.28);
 }
 // the bolt's lateral jag at a height (m): two octaves of the stroke's own noise
 float boltJag(float z, float n) { return (detailN(z / 120.0 + n * 3.7, n * 1.3 + 0.5) - 0.5) * 260.0 + (detailN(z / 33.0 + n * 7.1, n * 2.9 + 3.5) - 0.5) * 70.0; }
@@ -1023,8 +1031,9 @@ void main() {
   float skyK = uS[SH_SKY2].x, beta = uS[SH_SKY2].z, sunU = lsSunSoft(L.z);
   // ── the march: the rain by the way, the first tower's edge ──
   float tau = 0.0, rainLit = 0.0, rainS = 0.0, sHit = -1.0, cHit = 0.0, s = max(s0, 25.0), sPrev = s;
+  s += max(25.0, 0.045 * s) * h21(gl_FragCoord.x * 1.37, gl_FragCoord.y * 2.11); // (a fixed jitter of the march's start: what is left of the steps shows as a fine dither, not stairs)
   if (s1 > s) {
-    for (int i = 0; i < 120; i++) {
+    for (int i = 0; i < 200; i++) {
       if (s > s1) break;
       vec2 pw = e + dd * s;
       float z = H + s * tanE - s * s * curve;
@@ -1033,13 +1042,13 @@ void main() {
       if (uMode == 0 && z > 0.0 && z < TW_BASE * RAIN_TOP) {
         float cv = stormAt(pw.x, pw.y);
         if (cv > 0.25) {
-          float ds = max(30.0, 0.075 * s), dn = rainAt(pw, z) * smv((cv - 0.25) / 0.5) * (1.0 - 0.55 * z / (TW_BASE * RAIN_TOP));
+          float ds = max(25.0, 0.045 * s), dn = rainAt(pw, z, ds) * smv((cv - 0.25) / 0.5) * (1.0 - 0.55 * z / (TW_BASE * RAIN_TOP));
           tau += 0.0014 * dn * ds;
           rainLit += dn * ds; rainS += dn * ds * s;
         }
       }
       sPrev = s;
-      s += max(30.0, 0.075 * s);
+      s += max(25.0, 0.045 * s);
     }
   }
   float sTow = -1.0, edge = 0.0, zT = 0.0, up = 0.0, cT = 0.0;
@@ -1056,7 +1065,7 @@ void main() {
     for (int q = 1; q <= 4; q++) { float cq = twInside(e + dd * (sh + float(q) * 600.0), H + (sh + float(q) * 600.0) * tanE - (sh + float(q) * 600.0) * (sh + float(q) * 600.0) * curve); if (cq > cT) cT = cq; }
     up = clamp((zT - TW_BASE) / (top - TW_BASE), 0.0, 1.0);
     float lightK = 0.16 + 0.1 * skyK + sunU * (0.85 * up * sqrt(up) + 0.2 * max(0.0, -dot(u, L.xy)) * up);
-    edge = min(1.0, cT * 2.2) * min(1.0, (top - zT) / 400.0 + 0.15);
+    edge = smv((cT - twEdge(pw, zT)) / 0.4) * min(1.0, (top - zT) / 400.0 + 0.15) * smv((zT - TW_BASE * 0.7) / 260.0); // (soft at the walls and the base: by how thick the cloud the ray goes into is, on a gentler ramp)
     towC = CC * vec3(lightK * 0.9, lightK * 0.94, lightK);
     // a stroke lights the cloud from inside: the nearer the bolt, the more, the thick body glowing most
     if (flash > 0.01) {

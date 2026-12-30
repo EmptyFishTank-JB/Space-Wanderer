@@ -84,8 +84,9 @@ void main() {
   vec2 dir = L0 > 1e-3 ? d / L0 : vec2(0.0, 1.0), pp = vec2(-dir.y, dir.x);
   if (snow) {
     // a flake 1.8 cm across (the clumps a snowfall is made of), a round soft spot; one smaller than a pixel is as faint as its share of the pixel (never a hard square)
+    // (the oceans rework: a flake near the eye is out of focus and moving, not a disc a dozen pixels across: its radius held to 1.3 pixels, a bigger one fainter by its size, its dash to 5: spriteOf)
     float D = uView.z * 0.018 / zH;
-    R = max(0.5 * D, 0.7 * k); aK = clamp(D * D / (4.0 * R * R), 0.25, 1.0); L = L0;
+    R = clamp(0.5 * D, 0.55 * k, 1.3 * k); aK = clamp(D * D / (4.0 * R * R), 0.25, 1.0) * clamp(2.6 * k / max(D, 1e-3), 0.3, 1.0); L = min(L0, 5.0 * k);
   } else {
     // a streak a pixel wide (at 320 x 180), never shorter than a few pixels (a short one is a speck, not rain: it is drawn that long and that much fainter), a long one a little fainter
     float Lmin = (uBox.w > 1.5 ? 6.0 : 3.5) * k;
@@ -191,6 +192,19 @@ void main() {
   oColor = vec4(col, 1.0);
 }`;
 
+/**
+ * PRECIP_VS's sprite for a drop (its JS twin, for the tests): mode 0 rain (or 2 the far sheets), 1 snow; zH its distance along the view (m), L0 its streak's length on the screen (render pixels: its
+ * velocity against the eye's over the exposure, projected), focal (render pixels), k the render scale. Returns { L (the streak's length), R (its half width), aK (its opacity's factor) }.
+ */
+export function spriteOf(mode, zH, L0, focal, k = 1) {
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, cl = (x, a, b) => Math.max(a, Math.min(b, x));
+  if (mode === 1) {
+    const D = (focal * 0.018) / zH, R = cl(0.5 * D, 0.55 * k, 1.3 * k);
+    return { L: Math.min(L0, 5 * k), R, aK: cl((D * D) / (4 * R * R), 0.25, 1) * cl((2.6 * k) / Math.max(D, 1e-3), 0.3, 1) };
+  }
+  const Lmin = (mode === 2 ? 6 : 3.5) * k, L = Math.max(L0, Lmin);
+  return { L, R: 0.5 * k, aK: cl(Math.sqrt(L0 / Lmin), 0.3, 1) * cl(Math.sqrt((16 * k) / L), 0.5, 1) * sm(0.1 * k, 0.8 * k, L0) };
+}
 const fr = (x, m) => ((x % m) + m) % m;
 /**
  * The pass's numbers for a frame (pure: tests read it): from the weather (wx-here.js groundWeather's { kind, rain, snow, overcast }), the wind ({ dir (body frame unit), ms }), the eye (eyeM: its

@@ -59,7 +59,7 @@ export function reworkViews(list, data) {
     const toward = (az) => { const Ld = v3.norm(v3.sub(star, earth.c)), h = v3.norm(v3.sub(Ld, v3.mul(upDay, v3.dot(Ld, upDay)))), e = v3.cross(upDay, h); return v3.add(v3.add(earth.c, v3.mul(upDay, earth.R)), v3.mul(v3.add(v3.mul(h, Math.cos(az * D2R)), v3.mul(e, Math.sin(az * D2R))), 10)); };
     views.push({ name: 'calmDay', why: 'Earth, 6 m over open water, the star 40 degrees up, clear weather, looking across the swell (90 degrees from the star)', wx: CLEAR, opts: () => base(sc, day.sky, camAt(earth, upDay, 6, toward(90), -4)) });
     views.push({ name: 'calmHigh', why: 'the same sea from 120 m, looking 20 degrees down across it: the wave trains over a wide stretch', wx: CLEAR, opts: () => base(sc, day.sky, camAt(earth, upDay, 120, toward(60), -20)) });
-    views.push({ name: 'underwater', why: 'the calm day\'s water, the eye 4 m under its surface, looking 15 degrees up: the surface from below, the light shafts, the water\'s color by depth', wx: CLEAR, opts: () => { const s = seaSample(earth, rotate(upDay, earth.axis, -earth.spin), sc.mt ?? 0); return base(sc, day.sky, camAt(earth, upDay, s.h - 4, toward(30), 15)); } });
+    views.push({ name: 'underwater', why: 'the calm day\'s water, the eye 4 m under its surface, looking 35 degrees up: the surface from below (Snell\'s window), the light shafts, the water\'s color by depth', wx: CLEAR, opts: () => { const s = seaSample(earth, rotate(upDay, earth.axis, -earth.spin), sc.mt ?? 0); return base(sc, day.sky, camAt(earth, upDay, s.h - 4, toward(30), 35)); } });
   }
   views.push({ name: 'windDay', why: 'Earth\'s sea day as the world has it (its wind, clouds and rain), 28 m up', wx: null, opts: () => day.opts(true) });
   const upSet = find(earth, (up) => Math.abs(elev(earth, up, star) - 4) < 1.5);
@@ -105,7 +105,7 @@ export function reworkViews(list, data) {
       const P = pick(wantDay);
       if (!P) continue;
       views.push({ name, why: wantDay ? 'Damian 1020\'s open sea by day, 10 m up, looking toward Mavis 1102 (20 to 32 degrees up) and its rings' : 'Damian 1020\'s sea at night, Mavis 1102 over it lit by the star: its light on the water', wx: CLEAR,
-        opts: () => { advance(msc, P.mt); const d = dam(), up = rotate(P.nb, d.axis, d.spin); return base(msc, skyD, camAt(d, up, 10, mav().c, wantDay ? 6 : 8), 0); } });
+        opts: () => { advance(msc, P.mt); const d = dam(), up = rotate(P.nb, d.axis, d.spin); const em = elev(d, up, mav().c); return base(msc, skyD, camAt(d, up, 10, mav().c, Math.max(2, em - 15)), 0); } });
     }
   } catch (e) { console.warn('the Damian views:', e); }
   return views;

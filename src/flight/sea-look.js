@@ -16,8 +16,13 @@
 export const SEA_LOOK = {
   F0: 0.05, F90: 0.67, FPOW: 3,       // the sky's share: F0 + (F90 - F0) (1 - cos)^FPOW
   slopeK: 2.4, faceMin: 0.55, faceMax: 1.7, // the body's light by the face's turn toward the star: 1 + slopeK (n.L - u.L), held in [faceMin, faceMax]
-  sss: 0.2,                            // the crests' teal in the body's light (a share of the liquid's crest color times the light)
-  grain: 0.16,                         // the waves too small to draw: the body's light varied by this much (peak to peak), fading out where a pixel is wider than the grain
+  slopeG: 3.2,                         // the drawn slopes' gain on the shading normal (the light only: the mesh, the flight and the floating keep the real sea): what a pixel can show of a sea is a
+                                       // fraction of its slope (the rest is under the pixel), and that fraction alone does not make the wave trains read at 320 x 180
+  heightK: 0.4,                       // the body's light by the wave's height (crests lighter, troughs darker: 1 + heightK h / the sea's crest height), which still shows the long trains where a pixel
+                                       // is too wide for their slopes
+  slopeFar: 1.2,                       // and the slope gain grows by this share as the pixel's footprint grows past a third of a meter to two (the drawn fraction of the slope falls)
+  sss: 0.55,                           // the crests' teal in the body's light (a share of the liquid's crest color times the light)
+  grain: 0.22,                         // the waves too small to draw: the body's light varied by this much (peak to peak), fading out where a pixel is wider than the grain
   glitter: 0.85,                       // the glint's share drawn from facets (the rest the smooth rough lobe's)
   facetS2: 0.0005,                     // a facet's own mean square slope (a capillary's)
   cellK: 0.75,                         // a facet cell's side, in the pixel's footprint on the water
@@ -32,6 +37,10 @@ export function lookFresnel(c, F = 0) {
   return Math.max(F, SEA_LOOK.F0 + (SEA_LOOK.F90 - SEA_LOOK.F0) * t ** SEA_LOOK.FPOW);
 }
 /** The body's light factor by the face's turn toward the star: lamN = n.L, lam = u.L. */
+/** The slope gain at a pixel's footprint foot (m). */
+export const slopeGain = (foot) => { const t = clamp((foot - 0.3) / 1.7, 0, 1); return SEA_LOOK.slopeG * (1 + SEA_LOOK.slopeFar * t * t * (3 - 2 * t)); };
+/** The body's light by the wave's height h (m) for a sea whose crests stand amax (m). */
+export const heightLight = (h, amax) => 1 + SEA_LOOK.heightK * clamp(h / Math.max(amax, 0.3), -1, 1);
 export const faceLight = (lamN, lam) => clamp(1 + SEA_LOOK.slopeK * (lamN - lam), SEA_LOOK.faceMin, SEA_LOOK.faceMax);
 /** How murky the air over the sea is (0 clear .. 1): the weather at the eye ({ overcast, rain, snow }, wx-here.js) and Blackwater's share (storm 0..1). */
 export function seaMurk(wx, storm = 0) {

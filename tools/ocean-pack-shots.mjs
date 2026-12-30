@@ -27,7 +27,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
   page.on('pageerror', (e) => console.log('page error:', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 600)); });
-  await page.goto(`http://127.0.0.1:${srv.address().port}/dev/ocean-pack.html?renderer=gpu&gpusea=1&gpuground=1&gpufx=1`);
+  await page.goto(`http://127.0.0.1:${srv.address().port}/dev/ocean-pack.html?renderer=gpu&gpusea=1&gpuground=1&gpufx=1${opt('--q', '')}`);
   await page.waitForFunction(() => window.oceanPackReady, null, { timeout: 600000 });
   if (what === 'rework') {
     const views = await page.evaluate(() => window.oceanPack.views);
