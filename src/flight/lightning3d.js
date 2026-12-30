@@ -18,7 +18,7 @@
 // the whole channel at once, then 2-4 re-strikes down the struck path at ~35-120 ms gaps (a few branches dropping in and out), sometimes a continuing glow, dim between.
 //
 // Pure and seeded: the same flash from the same seed and the same place, at any frame rate.
-import { boltStart, boltGrow, thunderFrom, SOUND_KMS } from './lightning.js';
+import { boltStart, boltGrow, boltReplay, thunderFrom, SOUND_KMS } from './lightning.js';
 import { tlePlan } from './tle3d.js';
 
 /** A small seeded generator (mulberry32). */
@@ -152,7 +152,7 @@ export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = nu
     len = top - foot;
   } else top = (water ? water.mid + water.up * 0.5 : low.mid) + 0.2 * span * Rn(); // (within the water cloud)
   const eta = G.eta[0] + (G.eta[1] - G.eta[0]) * Rn();
-  const st = boltStart({ w: G.w, h: G.h, eta, mode: G.mode, seed: (seed * 131 + 7) >>> 0, maxSteps: G.maxSteps });
+  const go = { w: G.w, h: G.h, eta, mode: G.mode, seed: (seed * 131 + 7) >>> 0, maxSteps: G.maxSteps }, st = boltStart(go);
   const plan = flashPlan(kind, seed);
   const lead = len / K.speed; // (s: the leader's crossing, at its speed)
   const F = { b3: true, kind, seed, C, n, e, s, top, len, tilt, tops: deck.mid + 0.45 * deck.up, lowTop: low.mid + 0.5 * low.up, st, plan, rate: K.estSteps / lead, grown: 0, segs: null, cells: null, strikeAt: null, wander: 0.12 * len, born: null };
@@ -162,6 +162,8 @@ export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = nu
   F.tle = tlePlan(F, tle);
   for (const ev of F.tle) plan.end = Math.max(plan.end, ev.at + ev.end);
   if (K.walk) F.kc = recoilPlan(seed, lead);
+  F.go = go; // (boltStart's settings: the worker grows the same tree from them)
+  growAhead(F, go);
   return F;
 }
 
@@ -370,6 +372,45 @@ export function toBody(F, q, out = [0, 0, 0]) {
   return out;
 }
 
+// ── the breakdown model grown off the main thread (docs/engine/giant-perf.md) ──
+// Growing it is the flash's one big cost on the processor (the field relaxed over the whole grid every step: 2 to 4 ms in a frame on a slow machine as a leader steps out). A
+// worker (lightning-worker.js) grows the same tree whole as the flash is made; flashStep takes its steps from it on the flash's own schedule (lightning.js boltReplay), so what
+// shows and when is the same to the bit. Until it answers the steps are grown here as before; during the glow before the leader, when nothing of the tree shows, they are owed
+// instead (F.owe) and paid from the worker's tree when it comes, or grown here as the leader starts. Where there is no worker (Node, the tests, a page that serves none) all is as before.
+let growOn = true, growInst, growSeq = 0;
+const growWait = new Map();
+/** setGrowWorker(false): every flash grown on the main thread (as the tests in Node always are). */
+export function setGrowWorker(on) { growOn = !!on; }
+/** The worker started ahead of the first flash (its module loaded while nothing waits on it): render.js storm, each frame in a giant's air (nothing after the first). */
+export function warmGrowWorker() { growWorker(); }
+function growWorker() {
+  if (!growOn) return null;
+  if (growInst !== undefined) return growInst;
+  growInst = null;
+  try {
+    if (typeof Worker !== 'undefined' && typeof window !== 'undefined') {
+      growInst = new Worker(new URL('./lightning-worker.js', import.meta.url), { type: 'module' });
+      growInst.onmessage = (e) => { const d = e.data || {}, G = growWait.get(d.id); growWait.delete(d.id); if (G) { G.wait = false; if (!d.error) G.tree = d; } };
+      growInst.onerror = () => { growInst = null; growOn = false; for (const G of growWait.values()) G.wait = false; growWait.clear(); }; // (no worker after all: grown here)
+    }
+  } catch { growInst = null; }
+  return growInst;
+}
+function growAhead(F, o) {
+  const w = growWorker();
+  if (!w) return;
+  // (its answer kept in a box of its own, held by reference: the game keeps a copy of the flash ({ ...newFlash(), doneAt }), which shares the box)
+  const id = ++growSeq, G = (F.grow = { wait: true, tree: null });
+  F.owe = 0;
+  growWait.set(id, G);
+  try { w.postMessage({ id, o }); } catch { growWait.delete(id); G.wait = false; }
+}
+/** n more of the model's steps: from the worker's tree where it has answered, else grown here. */
+function growSome(F, n) {
+  const T = F.grow && F.grow.tree;
+  if (T && T.cells) boltReplay(F.st, T, n); else boltGrow(F.st, n);
+}
+
 /**
  * The flash at time t (s, the game's clock): its leader grown as far as its pace has reached (the breakdown model grown on, as many steps as that takes: so it is the same at any
  * frame rate), its strokes. Returns F.ph: { phase ('pre', 'leader', 'stroke'), front (0..1 of the strike's steps the leader has reached), k (the struck path's light now), flash
@@ -384,9 +425,18 @@ export function flashStep(F, t, budget = 4000) {
     // (the model grown a share a frame: during the glow before it up to half its steps, then on to the end at most GROW_STEPS a frame (more only to keep up with the leader's
     // pace), so its cost is spread over the frames and the leader can be drawn from early on)
     const want = Math.max(0, (age - P.pre) * F.rate), st = F.st;
-    const ahead = age < P.pre ? Math.max(30, (age / P.pre) * 0.5 * KINDS[F.kind].estSteps) : Infinity, cap = Math.max(KINDS[F.kind].grow ?? GROW_STEPS, want - st.step + 30);
+    // (with the worker still out during the glow, the steps are owed, the count kept as if taken: nothing of the tree shows before the leader; paid once its tree is in, or as
+    // the leader starts. F.grow.tree is the tree boltGrow would grow, so each frame's tree is as before)
+    // (owed only for the flash's first two frames, the costliest of its growth (its first 30 steps relax the field four times over); a worker slower than that (a machine whose
+    // cores are all busy) is caught up 20 steps a frame on top of the frame's own, so a late answer never piles the glow's whole growth into one frame)
+    F.calls = (F.calls || 0) + 1;
+    const Gw = F.grow, tree = !!(Gw && Gw.tree), waiting = !!(Gw && Gw.wait);
+    if (F.owe && (tree || age >= P.pre || !waiting)) { const o = F.owe; F.owe = 0; growSome(F, o); }
+    else if (F.owe && F.calls > 2) { const o = Math.min(F.owe, 20); F.owe -= o; growSome(F, o); }
+    const owing = waiting && !tree && age < P.pre && F.calls <= 2, at = () => st.step + (F.owe || 0);
+    const ahead = age < P.pre ? Math.max(30, (age / P.pre) * 0.5 * KINDS[F.kind].estSteps) : Infinity, cap = Math.max(KINDS[F.kind].grow ?? GROW_STEPS, want - at() + 30);
     let n = 0;
-    while (!st.done && st.step < ahead && n < Math.min(cap, budget)) { boltGrow(st, 10); n += 10; }
+    while (!st.done && at() < ahead && n < Math.min(cap, budget)) { if (owing) F.owe += 10; else growSome(F, 10); n += 10; }
     if (st.done && !F.segs) layOut(F);
     if (F.segs && want >= F.hitStep) { if (F.strikeAt == null) { F.strikeAt = F.born + P.pre + F.hitStep / F.rate; struck = true; } }
     else {

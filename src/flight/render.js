@@ -29,7 +29,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
-import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM } from './lightning3d.js';
+import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM, warmGrowWorker } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -1179,6 +1179,7 @@ export class SpaceRenderer {
     const t = o.t || 0, tick = Math.floor(t * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
     const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
     this.boltEye = this.eyeInGiant(b, o.cam);
+    warmGrowWorker(); // (the flashes' growth worker started before the first flash: lightning3d.js)
     if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, t); }
     // (and on a roll of its own, a tenth as often, a deep flash in the water deck: a big glow far under you, too far to hear: the storm's background, not a bolt near you;
     // seen from high over the decks too, as Galileo saw them, out toward the horizon: lightning3d.js deepDist)
