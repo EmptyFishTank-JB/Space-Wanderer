@@ -53,11 +53,26 @@ All are exact in meaning: the same points sampled, the same sums in the same ord
    - `airLam` (the models' air light): the point's own `sampleAt` folded into the star's-way loop as step -1 (models 124k → 55k).
 2. **No loop FXC can count, vertex shaders too.** `noUnroll` now covers vertex shaders (their `texture()` has no implicit derivative, so it is safe there) and down-counting loops (`i >= (B) - uNoUnroll`). The interior's shaders now go through it too.
 3. **Every pass kicked at once.** The browser builds kicked programs on its own threads (`KHR_parallel_shader_compile`; Chrome's ANGLE on Direct3D 11 uses a pool of them), but the warm-up kicked each pass only when the one before was done, so the build took the sum of every pass's slowest program. Now `context.js prefetchStep` captures and kicks the next pass's programs one step at a time from the start of the warm-up, while the first passes build. The sea's two generator warmers give theirs through a new `pairs` option. When a pass's turn comes it waits for its own programs (they have been building meanwhile), then is made for real, served by the browser's program cache. Its time budget still counts from its turn. Programs of a pass never reached are deleted at the end. The loading screen's list does the same (`warm-list.js prefetchItem`, one item a frame). `tests/gpu-warm-prefetch.test.mjs`.
-4. **A budget so it can't creep back.** `tests/d3d-shader-budget.test.mjs` checks every exported shader string as built, and the sea's programs as built. It fails on a loop FXC could count over 16 iterations, a source over 100k code characters, a fragment shader over 400k inlined, a vertex shader over 40k inlined, or the sea's programs over 1.6M together. On main it fails on the sea's vertex shader (a 49-count loop, 147k inlined) and on the cloud layers (474k).
+4. **The volume's shade on the water as a pass of its own** (`SEA_FS_SHADEPX`, `gpu-sea-draw.js drawShadePx`). The sea's pixel took the 3D cloud shade (`c3SunLitX`, the whole density stack) from the nodes, and worked it out itself only where one of the four nodes round it missed the sea: a band of a few rows under the horizon. For that band alone, FXC compiled the stack into the mesh and far programs. Now a small program writes the shade into an R32F texture of the picture's size, only for the pixels whose nodes miss (with a 4 x 4 margin, so never fewer pixels than are read; the rest are discarded at once). The mesh and the far sea read it there. For the far sea's pixels it is the same function at the same point. For the mesh's pixels in that band, it is the mean sea's point on the pixel's ray, a few meters from the wave's, under a shade at least 700 m wide (in the ocean rework views: 16 of 18 identical; cross.png 0.24% of pixels by up to 4 levels, all in rows 86-91, the horizon). It is its own program: put into the nodes program as a second mode, it made that program's build 47 s instead of 19 s.
+5. **The cloud layers' march looks the clouds up once a turn** (`gpu-cloud-layers-glsl.js`): a small state machine whose turn is either the march's next sample or one of that sample's light taps (`wxTap`, `wxNextTap`, then `wxShadeLit` for the light once the taps are in). The density was in that program twice (the sample and the taps). It is now once. `wxDens` never read its quality argument, so nothing in it changed. The sample's own work, its taps' points and its light are as they were, in their order (render time on SwiftShader the same).
+6. **A budget so it can't creep back.** `tests/d3d-shader-budget.test.mjs` checks every exported shader string as built, and the sea's programs as built. It fails on a loop FXC could count over 16 iterations, a source over 100k code characters, a fragment shader over 400k inlined, a vertex shader over 40k inlined, or the sea's programs over 1.6M together. On main it fails on the sea's vertex shader (a 49-count loop, 147k inlined) and on the cloud layers (474k).
 
 ### After (static)
 
-AFTER_TABLE
+The warm-up's programs as built after (`node tools/shader-audit.mjs`, collected on SwiftShader with `?gpureal=1`; thousands of code characters):
+
+| program | main: inlined | main: unrolled | after: inlined |
+|---|---:|---:|---:|
+| sea mesh (vertex + fragment) | 444 | 2,389 | 169 |
+| sea far | 298 | 298 | 143 |
+| sea nodes | 210 | 210 | 210 |
+| sea shade pass (new) | | | 154 |
+| sea cloud layers | 474 | 474 | 243 |
+| giant | 132 | 132 | 78 |
+| models | 149 | 160 | 80 |
+| air march | 117 | 128 | 48 |
+| interior sum | 0.5 | 1,540 | 0.5 (its loops hidden) |
+| all programs | 2,496 (129) | 6,085 | about 1,800 (130: the shade pass added) |
 
 ### Not done (and why)
 

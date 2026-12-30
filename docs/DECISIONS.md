@@ -12,6 +12,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-30: shaders built for Direct3D 11 too (docs/engine/d3d-shaders.md, Claude)
+- **The cause of the 241 s warm-up on Direct3D 11** (Chrome's and Electron's default on Windows; 6 s on OpenGL) is FXC's inlining: it puts a copy of a function in at every call site and its work grows much faster than the result's size. Measured on the owner's card with `tools/shader-build-times.mjs` and `tools/shader-variants.mjs`: the cloud stack's density (`wxDens` and its noise) is 75 to 90% of every slow sea program's build.
+- **One call site per heavy function** in every shader: calls of the same function at several places are folded into a loop with one call (the sea's vertex shader, the swell's trains, the shore search, the cloud taps, the giant's relief taps, the air's `sampleAt`, the models' air light), always with the same points and the same sums in the same order. `tests/d3d-shader-budget.test.mjs` holds each shader's size with its calls put in under a cap; a change that needs a bigger cap should fold its calls instead.
+- **`noUnroll` covers vertex shaders and down-counts too**, and the interior's shaders.
+- **Every pass's programs are kicked at the start of the warm-up**, a pass a step (`context.js prefetchStep`, `warm-list.js prefetchItem`), so the browser builds them side by side; each pass still waits for its own and keeps its own time budget from its turn.
+- **The volume's shade on the water near the horizon is a pass of its own** (`SEA_FS_SHADEPX`, an R32F texture of the picture's size, only the band of pixels whose nodes miss the sea): the mesh and the far sea read it instead of holding the cloud stack. The far sea's pixels get the same value; the mesh's pixels in that band take it at the mean sea's point on their ray, a few meters from the wave's (under a shade 700 m wide at least: 0.24% of one test view's pixels moved by up to 4 levels, all in the horizon band).
+- **The cloud layers' march looks the clouds up once a turn** (the sample, or one of its light taps), so the density is in that program once.
+
 ## 2026-12-30: the oceans rework: the sea's look on the card, the storm's towers and rain, under the water (Claude)
 
 - **The look is the card's alone, over the shared physical light** (`src/flight/sea-look.js`, `gpu-sea-glsl.js` LOOK): the processor's sea draws as it did (the card leads; new visual work is card-only). The parity tool's sea pictures now differ by design.

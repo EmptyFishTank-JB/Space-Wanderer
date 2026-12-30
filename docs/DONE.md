@@ -273,6 +273,8 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
   water in it and its sea does not draw over a surveyed coast, so Earth's lowlands are the processor's. A coast mask as a texture (a signed distance, made once per cell and kept)
   read by both shaders; about one stage for the ground and one for the sea.
 
+- [x] **Shaders built for Direct3D 11 too** *(2026-12-30, untested on the owner's card as a whole warm-up: `docs/engine/d3d-shaders.md`, `docs/DECISIONS.md` 2026-12-30)*. The warm-up took 241 s on D3D11 (Chrome's and Electron's default on Windows) and left the sea on the processor. Tools: `tools/shader-build-times.mjs` (each program built cold, ranked, crash-safe, `--from`), `tools/shader-audit.mjs` / `glsl-audit.mjs` (the static ranking), `tools/shader-variants.mjs` (which part a program's build goes to). Fixes: one call site per heavy function across the sea, cloud, giant, air and models shaders; `noUnroll` on vertex shaders and down-counts; every pass kicked at the start of the warm-up; the shade pass out of the sea's pixel; the cloud march with one density call. Measured: sea mesh 139 → 37 s, far 122 → 34 s on D3D11 at the halfway point. Tests: `tests/d3d-shader-budget.test.mjs`, `tests/gpu-warm-prefetch.test.mjs`.
+
 ## The main menu and the editor (planned 2026-12-08, in this order)
 
 > **The ship editor is retired (2026-12-15).** Modeling is done in Blender now, brought into the game with

@@ -417,6 +417,8 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
       contract: down to a band (1, 3 or 6-ish bar), the scoop out, held there; aerostat boards offer it most. Tested in
       play 2026-12-28, every band taken, flown, sealed and handed in: `docs/mavis/playtest.md`)*
 
+- **The warm-up on Direct3D 11** (*Claude, 2026-12-30, `docs/engine/d3d-shaders.md`*): main took 241 s on the owner's card (6 s on OpenGL); the call-site work, the shade pass, the single-call cloud march and the early kick are in (done, see `DONE.md`). Open: the measured whole warm-up on D3D11 after them (`SW_ANGLE=d3d11 node tools/loading-shots.mjs --realgpu`), and whether Chrome builds the early-kicked passes in parallel there. If it is still over about 15 s: the cloud density function itself (`wxDens`: about 40 noise call sites; a cheap noise cut its build by about 40% on the card) is the next lever, a frame-time trade the card must measure. The kept skip (`skips.js`) never retries a pass on the next start, though Chrome's disk cache would then build it in a moment: worth a second look.
+
 ## Decided 2026-12-05 (the galaxy, terrain, HUD)
 
 ### The new galaxy (replaces the galaxy-map items you listed; following the galaxy map spec and the density file)
