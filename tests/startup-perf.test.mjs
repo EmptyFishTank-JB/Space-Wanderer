@@ -76,3 +76,40 @@ test('the galaxy\'s density map: the worker\'s bake is galaxyMap\'s bytes, taken
   assert.match(src('src/space/galaxy-map-worker.js'), /bakeGalaxyMap\(MW_MODEL_DEFAULT\)/);
   assert.match(src('src/load.js'), /adoptGalaxyMap/);
 });
+
+test('the loading screen\'s station draws the very same picture with its empty sky: the processor\'s draw calls, call for call, with the old sky and the new', async () => {
+  const { LoadingStation } = await import('../src/ui/loading-station.js');
+  const { skyFor } = await import('../src/render/sky.js');
+  const { blackSky } = await import('../src/flight/menustages.js');
+  const { MW1_SEED } = await import('../src/space/world.js');
+  // (a 2D context that writes down every call and every property set, numbers rounded, pixel buffers as a checksum)
+  const sum = (a) => { let h = 2166136261; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (a[i] | 0), 16777619); return h >>> 0; };
+  const enc = (v) => (typeof v === 'number' ? +v.toFixed(4) : v && v.data && v.data.length ? `px:${sum(v.data)}` : v && typeof v === 'object' ? (v.width !== undefined ? `canvas ${v.width}x${v.height}` : 'obj') : v);
+  const recorder = (log) => {
+    const ctx = new Proxy({ canvas: { width: 320, height: 180 } }, {
+      get(o, k) {
+        if (k in o) return o[k];
+        if (k === 'createImageData' || k === 'getImageData') return (...a) => { const w = a[0] && a[0].width || a[a.length === 4 ? 2 : 0], h = a[0] && a[0].height || a[a.length === 4 ? 3 : 1]; log.push(`${String(k)}(${w},${h})`); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; };
+        if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern') return (...a) => { log.push(`${String(k)}(${a.map(enc)})`); return { addColorStop: (...b) => log.push(`stop(${b.map(enc)})`) }; };
+        if (k === 'measureText') return (t) => ({ width: String(t).length * 4 });
+        return (...a) => { log.push(`${String(k)}(${a.map(enc)})`); };
+      },
+      set(o, k, v) { log.push(`${String(k)}=${enc(v)}`); o[k] = v; return true; },
+    });
+    return ctx;
+  };
+  const was = globalThis.OffscreenCanvas, wasImg = globalThis.ImageData;
+  globalThis.ImageData ??= class { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } }; // (the raster's picture: render.js composes only with one)
+  const log = []; let n = 0;
+  globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; this.id = n++; } getContext() { const id = this.id; return (this.ctx ||= recorder({ push: (x) => log.push(`#${id} ${x}`) })); } };
+  try {
+    const now = new LoadingStation(data().space), old = new LoadingStation(data().space);
+    old.sky = blackSky(skyFor(MW1_SEED, old.stage.scene.sys, data().space)); // (what it drew before)
+    const drawn = (st, t) => { const i = log.length; st.render(t, false); return log.slice(i).map((x) => x.replace(/^#\d+ /, '')); }; // (the canvases' ids differ between the two stations)
+    for (const t of [0.5, 7.25]) {
+      const a = drawn(now, t), b = drawn(old, t);
+      assert.ok(a.length > 4 && a.some((x) => x.includes('px:')), `a picture was drawn (${a.length} calls)`);
+      assert.deepEqual(a, b, `the same picture at ${t} s`);
+    }
+  } finally { globalThis.OffscreenCanvas = was; if (wasImg === undefined) delete globalThis.ImageData; }
+});
