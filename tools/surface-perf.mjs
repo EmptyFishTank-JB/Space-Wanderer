@@ -4,7 +4,7 @@
 //
 //   node tools/surface-perf.mjs [--realgpu] [--views orbit,forest,...|sol|mavis] [--seconds 8] [--warm 4] [--viewport 960x540 (640x360 on SwiftShader)] [--scale 1] [--preset HIGH]
 //                               [--json out.json] [--shots DIR (a still picture of each view at its start, and the descent at four heights: for before/after diffs)]
-//                               [--profile DIR (a V8 sampling profile of each view, ranked by part)] [--realtime (SwiftShader: the views move by the clock, not 1/60 s a frame)] [--cardsplit (diagnostic: the card finished at every part's edge, so the parts' times hold their card work)] [--root CHECKOUT (serve another tree: the "before")] [--query 'a=1&b=2']
+//                               [--profile DIR (a V8 sampling profile of each view, ranked by part)] [--realtime (SwiftShader: the views move by the clock, not 1/60 s a frame)] [--frames 90 (SwiftShader: frames measured a view; the descent is its 20 s at 20 frames a second)] [--cardsplit (diagnostic: the card finished at every part's edge, so the parts' times hold their card work)] [--root CHECKOUT (serve another tree: the "before")] [--query 'a=1&b=2']
 //
 // Per view it prints the frame interval (requestAnimationFrame to the next: what the player sees; on SwiftShader it is the software card's time) as median, p90, p99, worst and the
 // frames over 16.7 ms; the frame's JS (the callback less the calls that wait on the card: SwiftShader draws inside those, a real card does not); the card's own time where the
@@ -19,13 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 import { summarize } from '../src/bench/section-timer.js';
 import { rankProfile } from './drive-profile-parts.mjs';
-import { VIEWS, SYSTEMS, DESCENT } from './surface-perf-views.mjs';
+import { VIEWS, SYSTEMS, DESCENT, DESCENT_VFPS } from './surface-perf-views.mjs';
 
 const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const ROOT = path.resolve(opt('--root', path.join(TOOLS, '..')));
 const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 8)), WARM = Number(opt('--warm', 4)), VP = opt('--viewport', REAL ? '960x540' : '640x360').split('x').map(Number), SCALE = opt('--scale', '1'), PRESET = opt('--preset', 'HIGH');
-const CARDSPLIT = flag('--cardsplit'), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
+const FRAMES = Number(opt('--frames', 90)), CARDSPLIT = flag('--cardsplit'), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
 let want = opt('--views', 'all').split(',').filter(Boolean);
 want = want.flatMap((v) => (v === 'all' ? Object.keys(VIEWS) : SYSTEMS[v] ? Object.keys(VIEWS).filter((k) => VIEWS[k].system === v) : [v]));
 for (const v of want) if (!VIEWS[v]) { console.log(`unknown view ${v}: ${Object.keys(VIEWS).join(', ')}, or sol, mavis, all`); process.exit(2); }
@@ -137,7 +137,10 @@ async function runSystem(sysKey, views) {
     const i0 = await ev(() => window.__sp.frames.length);
     let cdp = null;
     if (PROFILE) { cdp = await ctx.newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
-    await sleep((isDescent ? DESCENT.seconds + 1 : SECONDS) * 1000);
+    // (virtual time: the measure is a number of frames (the view's seconds at 60 a second, the descent's at DESCENT_VFPS), however long the software card takes over them)
+    const virt = !REAL && !flag('--realtime');
+    if (virt) { const nWant = isDescent ? DESCENT.seconds * DESCENT_VFPS : FRAMES; await p.waitForFunction(([i0, n]) => window.__sp.frames.length - i0 >= n, [i0, nWant], { timeout: 0, polling: 500 }); }
+    else await sleep((isDescent ? DESCENT.seconds + 1 : SECONDS) * 1000);
     let prof = null;
     if (cdp) { prof = (await cdp.send('Profiler.stop')).profile; fs.mkdirSync(PROFILE, { recursive: true }); fs.writeFileSync(path.join(PROFILE, `${name}.cpuprofile`), JSON.stringify(prof)); await cdp.detach(); }
     await sleep(400);

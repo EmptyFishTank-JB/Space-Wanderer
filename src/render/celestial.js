@@ -478,6 +478,7 @@ function texture(b, sysSeed) {
     if (++m.hits >= 512) { m.hits = 0; texCache.delete(m.key); texCache.set(m.key, m.t); } // (the last used kept longest: now and then, which is enough to keep a texture in use from being let go)
     return m.t;
   }
+  texStats.slow++;
   const L = lookOf(b);
   const key = cacheKey(b, sysSeed, L);
   let t = texCache.get(key);
@@ -490,8 +491,9 @@ function texture(b, sysSeed) {
   texMemo.set(b, { sysSeed, look: b.look, ver, key, t, hits: 0 });
   return t;
 }
-/** The key and texture each body record last had (texture()'s fast way). */
+/** The key and texture each body record last had (texture()'s fast way), and how often the long way was taken (tests/surface-perf.test.mjs). */
 const texMemo = new WeakMap();
+export const texStats = { slow: 0 };
 /**
  * A world's texture made in slices (a generator), for the worlds with a look of their own and the plain ones (not the plate worlds': textureJob), stored where texture() keeps it, so the first frame that draws the world
  * (the Moon in a descent's sky) finds it made instead of building it whole (50 ms). Returns null where it is kept already or is a plate world's.

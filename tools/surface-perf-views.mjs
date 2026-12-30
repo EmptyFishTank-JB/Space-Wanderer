@@ -96,7 +96,9 @@ function coastSpot(body) {
 /** The state a view's motion reads each frame (set by setup). */
 const live = { name: null, t0: 0, step: null, frames: 0, f0: 0, virtual: false };
 /** Seconds along the view's path: the clock's, or (virtual, on a software card whose frames are a second long) the frames since its start at 60 a second, so a frame moves the eye as far as a player's frame does. */
-const elapsed = () => (live.virtual && !live.descent ? (live.frames - live.f0) / 60 : (performance.now() - live.t0) / 1000);
+const elapsed = () => (live.virtual ? (live.frames - live.f0) / (live.descent ? DESCENT_VFPS : 60) : (performance.now() - live.t0) / 1000);
+/** The descent's virtual frames a second (its 20 s would be 1,200 frames of a software card at 60). */
+export const DESCENT_VFPS = 20;
 /** Virtual time on or off (tools/surface-perf.mjs: on unless --realgpu or --realtime). */
 export function virtualTime(on) { live.virtual = !!on; }
 const keys = () => window.__pilot.keys;
@@ -215,4 +217,4 @@ export async function settle(maxMs = 90000) {
   } while (r.pending && still < 60 && performance.now() - t0 < maxMs);
   return { ms: Math.round(performance.now() - t0), pending: r.pending };
 }
-export const state = () => ({ name: live.name, err: live.err || null, flying: window.__pilot.flying, el: elapsed(), virtual: live.virtual && !live.descent });
+export const state = () => ({ name: live.name, err: live.err || null, flying: window.__pilot.flying, el: elapsed(), virtual: live.virtual });
