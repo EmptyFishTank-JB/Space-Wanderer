@@ -24,7 +24,8 @@
     "body": "Mavis 1102",
     "alt": 14,
     "along": 0.2457,
-    "run": 1.047,
+    "vs": 0.0085,
+    "run": 0.707,
     "sets": [
      {
       "km": 0.1,
@@ -32,9 +33,7 @@
      }
     ],
     "mode": "both",
-    "decks": [
-     "AMMONIA TOP"
-    ]
+    "decks": []
    }
   },
   "mavis-level": {
@@ -53,13 +52,14 @@
    "frameMs": null,
    "hudMs": null,
    "bar": 0.611,
-   "alt": 14.02,
+   "alt": 14.01,
    "windMS": 140,
    "ticks": {
     "body": "Mavis 1102",
-    "alt": 14.02,
-    "along": 2.4486,
-    "run": 16.958,
+    "alt": 14.01,
+    "along": 2.4737,
+    "vs": 0.085,
+    "run": 16.878,
     "sets": [
      {
       "km": 1,
@@ -67,9 +67,7 @@
      }
     ],
     "mode": "both",
-    "decks": [
-     "AMMONIA TOP"
-    ]
+    "decks": []
    }
   },
   "mavis-fast": {
@@ -93,8 +91,9 @@
    "ticks": {
     "body": "Mavis 1102",
     "alt": 14.17,
-    "along": 21.3463,
-    "run": 171.865,
+    "along": 21.348,
+    "vs": 0.7691,
+    "run": 170.153,
     "sets": [
      {
       "km": 10,
@@ -122,14 +121,15 @@
    "readbacks": 0,
    "frameMs": null,
    "hudMs": null,
-   "bar": 1.555,
-   "alt": -13.35,
+   "bar": 1.551,
+   "alt": -13.28,
    "windMS": 120,
    "ticks": {
     "body": "Mavis 1102",
-    "alt": -13.35,
-    "along": 1.1696,
-    "run": 183.829,
+    "alt": -13.28,
+    "along": 1.1842,
+    "vs": -0.7255,
+    "run": 192.604,
     "sets": [
      {
       "km": 1,
@@ -138,7 +138,8 @@
     ],
     "mode": "both",
     "decks": [
-     "AMMONIA BASE"
+     "AMMONIA BASE",
+     "NH4SH TOP"
     ]
    }
   },
@@ -163,8 +164,9 @@
    "ticks": {
     "body": "Mavis 1102",
     "alt": -26.03,
-    "along": 1.4734,
-    "run": 195.165,
+    "along": 1.4731,
+    "vs": -0.3092,
+    "run": 203.217,
     "sets": [
      {
       "km": 1,
@@ -173,7 +175,6 @@
     ],
     "mode": "both",
     "decks": [
-     "AMMONIA BASE",
      "NH4SH TOP"
     ]
    }
@@ -199,8 +200,9 @@
    "ticks": {
     "body": "Gauss 2724 f",
     "alt": 10.02,
-    "along": 2.3831,
-    "run": 24.023,
+    "along": 2.3711,
+    "vs": 0.084,
+    "run": 23.593,
     "sets": [
      {
       "km": 1,
@@ -208,9 +210,7 @@
      }
     ],
     "mode": "both",
-    "decks": [
-     "AMMONIA TOP"
-    ]
+    "decks": []
    }
   }
  }

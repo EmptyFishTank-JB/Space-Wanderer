@@ -1351,7 +1351,7 @@ export function drawHud(ctx, o) {
 
   // ── gravity drive: the distance ticks streaming past either side ──
   // (in a giant's air, the same posts in meters and kilometers, and the height ladder: airTicks; the gravity drive's give way to them there)
-  const airDrew = c.kind === 'ship' && airTicks(ctx, scene, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p, aim.y, !o.redline);
+  const airDrew = c.kind === 'ship' && airTicks(ctx, scene, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p, aim.y, !(o.redline && !o.redline.idle));
   if (c.mode === 'gravity' && c.kind === 'ship' && !airDrew) distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
 
   // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──

@@ -29,7 +29,7 @@ export function drawWorld(ctx, o, S, cfg = {}) {
     const l = fg.name.toUpperCase(), x = Math.round(fg.x * UK - textWidth(l) / 2), y = Math.round(fg.y * UK);
     if (x > 2 && y > 22 && x + textWidth(l) < W - 2 && y < H - (cfg.figBottom ?? 52)) text(ctx, l, x, y, [130, 160, 205], 0.38 * (fg.a ?? 1));
   }
-  const airDrew = airTicks(ctx, scene, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p, aim.y, !o.redline); // (in a giant's air: its posts in meters and kilometers, and the height ladder)
+  const airDrew = airTicks(ctx, scene, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p, aim.y, !(o.redline && !o.redline.idle)); // (in a giant's air: its posts in meters and kilometers, and the height ladder)
   if (c.mode === 'gravity' && !airDrew) distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
   // the target: its marker and tag, or an arrow on the rim
   if (tg) {
