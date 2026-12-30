@@ -94,7 +94,7 @@ import { planProps } from './trackside.js';
 import { planGround, canDrawGround, nearestLamps, MAX_LAMPS, staticsAhead } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
-import { planUnder, UNDER_FLOATS } from './gpu-under.js';
+import { planUnder, UNDER_FLOATS, underwaterView } from './gpu-under.js';
 import { gpuLakes } from './gpu-lakes-draw.js';
 import { gpuGrid } from './gpu-grid-draw.js';
 import { planGrid, GRID_FLOATS } from './gpu-grid.js';
@@ -106,7 +106,8 @@ import { groundGrids, groundGridsAhead, finestKey } from './ground.js';
 import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
 import { textureReady, airK, TEX_W, TEX_H, ringGeom, ringProfile } from '../render/celestial.js';
-import { planetshineFrame, psUniforms, colorGrid, flatGrid, PS } from './planetshine.js';
+import { planetshineFrame, psUniforms, colorGrid, flatGrid, PS, albedoOf } from './planetshine.js';
+import { setSeaLook, seaLookFrame, moonOf } from './sea-look.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
 import { gpuTerrain, lightFlags } from './gpu-terrain-draw.js';
@@ -140,6 +141,13 @@ function wxForced(search) {
   const m = /[?&]wx=([a-z]+)/.exec(search || '');
   return m && WX_FORCED[m[1]] ? WX_FORCED[m[1]] : null;
 }
+/** A frame's lamps under the water (o.underLamps: [{ p, d (km and unit ways in the world's frame, p from the eye), range (m), cone (rad), color, k }], docs/oceans/rework/README.md) into the body's frame in meters (gpu-under.js planUnder). */
+function underLampsB(L, body) {
+  if (!L || !L.length) return null;
+  return L.map((l) => ({ ...l, p: toBody(body, v3.mul(l.p, 1000)), d: toBody(body, l.d) }));
+}
+/** Whether the ships' shadows take the card's effects pass (which draws them over the card's sea too): in a race's effects (fxOn), and over the card's sea whenever the pass is there (unless the checks leave the shadows out). */
+export const shadowsByFx = (fxOn, cardSea, fxPass, skip = null) => !!(fxOn || (cardSea && fxPass && !(skip && skip.includes('shadows'))));
 /** The near rings made ahead of the eye: for where it will be this many seconds on, this many ms of a frame (groundAhead). */
 export const AHEAD_S = 0.5, AHEAD_MS = 1.2;
 export class GraphicsRenderer extends SpaceRenderer {
@@ -185,6 +193,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.airCard = null; // (a giant's air marched on the card this frame, stage 5d: airMarch)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     this.wxFrame(o); // (the weather at the eye, for the ground's passes and the rain: unified terrain stage 4)
+    this.seaLookOn(o); // (the card's sea look: the weather's murk on its haze, the moon's glitter: sea-look.js)
     let lost = false;
     try { super.render(ctx, o, scale); lost = F.poisoned; } catch (e) {
       if (e !== FRAME_LOST && !F.poisoned) throw e;
@@ -483,7 +492,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const eyeM = [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000], t = o.t ?? mt, L = lasts[view];
     const dt = L ? t - L.t : 0, camV = L && dt > 1e-4 && dt < 0.5 ? [(eyeM[0] - L.eyeM[0]) / dt, (eyeM[1] - L.eyeM[1]) / dt, (eyeM[2] - L.eyeM[2]) / dt] : (L && dt === 0 ? L.camV : [0, 0, 0]);
     lasts[view] = { t, eyeM, camV };
-    const under = r - body.R < 0 && body.seas;
+    const under = body.seas && underwaterView(body, eyeB, mt)?.under; // (under the waves where they are now, not the mean sea: the oceans rework)
     const P = k > 0 && !under ? precipFrame({ ...G, rain: G.rain * k, snow: G.snow * k }, { dir: wind.dir, ms: U[11] }, { eyeM, up: nB }, mt, sunUp, body.g || 9.81, skyOf(body.b)) : null;
     if (P) this.wxP = { P, f: rotate(o.cam.f, body.axis, -body.spin), r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin), camV };
     // the water on glass (the models' pass): the rain landing on it, the wet it keeps after (drying faster than the ground), the clock, the air's push up it at the craft's speed
@@ -494,6 +503,17 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.wxGlass = { g, up: nB, r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin) };
     }
     this.stats.wx = { kind: G.kind, rain: +G.rain.toFixed(3), snow: +G.snow.toFixed(3), wet: +G.wet.toFixed(3), puddle: +G.puddle.toFixed(3), snowCover: +G.snowCover.toFixed(3), temp: +G.temp.toFixed(1), overcast: +G.overcast.toFixed(2), agl: Math.round(agl), forced: !!forced, precip: null };
+  }
+  /** The card's sea look for the frame (sea-look.js, read by gpu-sea.js packSea): the murk of the weather at the eye (wxFrame's stats.wx) and the moon over the nearest world with seas. */
+  seaLookOn(o) {
+    setSeaLook(null);
+    if (!(o.post && o.post.gpu) || !o.scene || !o.cam) return;
+    let body = null, best = Infinity;
+    for (const b of o.scene.bodies) { if (!b.seas || !b.basis) continue; const a = v3.len(v3.sub(o.cam.p, b.c)) - b.R; if (a < best) { best = a; body = b; } }
+    if (!body || best > 400) return;
+    const M = moonOf(o.scene.bodies, o.cam.p, body, (b) => albedoOf(b.b)), up = v3.norm(v3.sub(o.cam.p, body.c)), sunUp = v3.dot(up, v3.norm(v3.mul(o.cam.p, -1)));
+    const moon = M ? { D: toBody(body, M.D), rgb: [M.ratio, M.ratio * 0.97, M.ratio * 0.9] } : null;
+    setSeaLook(seaLookFrame(this.stats.wx, moon, o.scene.mt ?? o.t ?? 0, sunUp));
   }
   /**
    * The rain and snow round the eye (this.wxP: wxFrame's) laid into the frame by the card (gpu-precip.js), then the water on a cockpit's glass where the glass is not a model's pane (a shipyard
@@ -1006,7 +1026,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const { body } = near, { cam } = o, spin = -body.spin;
     const eyeB = rotate(v3.sub(cam.p, body.c), body.axis, spin);
     const mt = this.o.scene.mt ?? o.t ?? 0;
-    const P = planUnder({ body, eyeB, fB: rotate(cam.f, body.axis, spin), rB: rotate(cam.r, body.axis, spin), uB: rotate(cam.u, body.axis, spin), Lb: rotate(v3.norm(v3.mul(body.c, -1)), body.axis, spin), skyC: skyOf(body.b), atmo: atmoOf(body), t: mt % 3600, mt, get pal() { return typePalette(body.b); },
+    const P = planUnder({ body, eyeB, fB: rotate(cam.f, body.axis, spin), rB: rotate(cam.r, body.axis, spin), uB: rotate(cam.u, body.axis, spin), Lb: rotate(v3.norm(v3.mul(body.c, -1)), body.axis, spin), skyC: skyOf(body.b), atmo: atmoOf(body), t: mt % 3600, mt, eyeM: [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000], lamps: underLampsB(o.underLamps, body), particles: o.post.underParticles ?? 1, get pal() { return typePalette(body.b); },
       get floorM() { return bedDepthM(body, v3.norm(eyeB)); } }, { W: this.R.w, H: this.R.h, focal: this.R.focal }, this.underBlock || (this.underBlock = new Float32Array(UNDER_FLOATS))); // (the waves at the mission's time: under them, not the mean level; the palette and the floor's depth read only once the eye is near the water)
     if (!P) return;
     const t0 = performance.now();
@@ -1674,7 +1694,9 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (this.fxOn(o) && !this.fxOn(o, 'shadows')) return;
     if (this.F && this.shadowsWould(o)) {
       // (the shadows darken the ground: on the card, a mask of each ship's cast triangles where the frame's depth is the ground's, then darkened there; over water, or more ships than the card's frame takes, the processor's, the frame brought back)
-      const X = this.G.X, fx = this.fxOn(o), water = !!this.seaSun, cardSea = water && this.seaSun === this.seaShareBuf;
+      const X = this.G.X, water = !!this.seaSun, cardSea = water && this.seaSun === this.seaShareBuf;
+      // (over the card's sea its effects' shadow pass takes them out of a race too: a floating ship's shadow brought the frame back every frame, the oceans rework)
+      const fx = shadowsByFx(this.fxOn(o), cardSea, !!(X && gpuFx()), o.post.fxSkip);
       // (the card's shadows: any number of racers, and over the water the card drew; the stage before took six, on the ground only)
       const casts = X && (fx ? !water || cardSea : !water) ? this.shadowCasts(o) : null;
       if (casts && (fx || casts.length <= 6)) {

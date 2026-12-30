@@ -26,7 +26,14 @@ export const NWAVE = 16;
  * The block's layout (vec4 indexes), the card's `uU`: the view, the eye (its height over the mean level and over the waves, the dome), the world's up and a horizontal pair in the camera's axes, the star in that frame,
  * the sky, the water's color (and the eight tallest waves' sum at the eye) and optics, the sea at the eye (its slope, the sixteen waves' sum there, their reach), the star's light bent into the water, and the waves.
  */
-export const UH = { VIEW: 0, EYE: 1, UP: 2, EA: 3, NO: 4, SUN: 5, SKY: 6, WAT: 7, KD: 8, KC: 9, SEA: 10, LW: 11, WV: 12, N: 12 + NWAVE };
+export const UH = { VIEW: 0, EYE: 1, UP: 2, EA: 3, NO: 4, SUN: 5, SKY: 6, WAT: 7, KD: 8, KC: 9, SEA: 10, LW: 11, WV: 12 };
+/** (the oceans rework) the particles' lattice: the eye's body-fixed meters wrapped by PART_WRAP and their amount, the camera's axes in the body's frame; the lamps (UNDER_LAMPS): each its place and range, its way
+ * and the cosine of its cone's edge, its color and strength, in the camera's axes (forward, right, up) and meters from the eye. */
+Object.assign(UH, { PEYE: UH.WV + NWAVE, PF: UH.WV + NWAVE + 1, PR: UH.WV + NWAVE + 2, PU: UH.WV + NWAVE + 3, LAMP: UH.WV + NWAVE + 4 });
+export const UNDER_LAMPS = 2;
+UH.N = UH.LAMP + 3 * UNDER_LAMPS;
+/** The particles' cell (m) and the wrap of the eye's place (a whole number of cells, so the lattice never jumps). */
+export const PART_CELL = 1.25, PART_WRAP = 1000;
 export const UNDER_FLOATS = UH.N * 4;
 /** The lens's dome (m): the frame splits where the surface crosses it. */
 export const DOME = 0.18;
@@ -134,7 +141,38 @@ export function planUnder(c, view, out = new Float32Array(UNDER_FLOATS)) {
   // the star's light once it is in the water: bent toward the vertical (Snell), as a direction toward where it came from
   const se = Math.sqrt(Math.max(0, 1 - sunUp * sunUp)) / N_W, ce = Math.sqrt(Math.max(0, 1 - se * se)), hl = Math.hypot(dot(L, e), dot(L, n)) || 1;
   put(UH.LW, (dot(L, e) / hl) * se, (dot(L, n) / hl) * se, ce, ripA);
-  return { hE, hW, depth: Math.max(0, -hW), straddle, day, sunUp, waves: waves.length };
+  // the particles (marine snow): their lattice is the world's (the eye's body-fixed meters, wrapped by a whole number of cells), so they stand still in the water and pass as the eye moves
+  if (c.eyeM) {
+    const wr = (x) => ((x % PART_WRAP) + PART_WRAP) % PART_WRAP;
+    put(UH.PEYE, wr(c.eyeM[0]), wr(c.eyeM[1]), wr(c.eyeM[2]), c.particles ?? 1);
+    put(UH.PF, ...c.fB); put(UH.PR, ...c.rB); put(UH.PU, ...c.uB);
+  }
+  // the lamps (a vehicle's own: what lights the deep), eye-relative meters and ways in the body's frame, into the camera's axes
+  const lamps = (c.lamps || []).slice(0, UNDER_LAMPS);
+  lamps.forEach((l, i) => {
+    const j = UH.LAMP + 3 * i, d = v3.norm(l.d), col = l.color || [1, 0.96, 0.88];
+    put(j, ...comp(l.p), l.range || 60); put(j + 1, ...comp(d), Math.cos(l.cone ?? 0.45)); put(j + 2, col[0], col[1], col[2], l.k ?? 1);
+  });
+  return { hE, hW, depth: Math.max(0, -hW), straddle, day, sunUp, waves: waves.length, lamps: lamps.length };
+}
+
+/**
+ * What a camera or a craft at a place in a world's sea sees and is in (the interface for the navigation and the HUD, docs/oceans/rework/README.md): body, eyeB (the body-fixed place, km), mt (the mission's
+ * time). Pure and cheap (one seaSample): no card. Returns null where the world has no sea; else { under (below the waves over it now), depthM (m under the waves, negative over them), surfaceM (the waves'
+ * height over the mean sea there, m), meanDepthM (under the mean sea), floorM (the water's depth under it to the seabed, m, or null), light ([r, g, b]: the share of the surface's daylight left at that
+ * depth, the star's elevation aside), dark (past the depth where no daylight is left: only lamps light it), blackDepthM, visibilityM (how far a dark object can be made out, by the beam's green
+ * attenuation: about 4 / c), color ([r, g, b] 0..255: the water's own color there) }.
+ */
+export function underwaterView(body, eyeB, mt, opts = {}) {
+  if (!body || !body.seas) return null;
+  const el = Math.hypot(eyeB[0], eyeB[1], eyeB[2]) || 1, hE = (el - body.R - SEA_H) * 1000, up = [eyeB[0] / el, eyeB[1] / el, eyeB[2] / el];
+  const near = hE < seaMaxM(body, up) + 1;
+  const s = near ? seaSample(body, up, mt, SS) : { h: 0 };
+  const depthM = s.h - hE, floorM = opts.floorM ?? null;
+  const W = waterOf(body, opts.pal || null, floorM), z = Math.max(0, depthM), black = blackDepthM(W.kd);
+  const fade = z <= black * 0.8 ? 1 : z >= black ? 0 : 1 - ((z - black * 0.8) / (black * 0.2)) ** 2 * (3 - 2 * ((z - black * 0.8) / (black * 0.2)));
+  const light = W.kd.map((k) => Math.exp(-k * z) * fade);
+  return { under: depthM > 0, depthM, surfaceM: s.h, meanDepthM: -hE, floorM, light, dark: z >= black, blackDepthM: black, visibilityM: 4 / W.kc[1], color: W.scatter.map((c, i) => c * light[i]) };
 }
 /** The wind over the sea at a direction (m/s: the anchor's sea state's), for the ripple's strength. */
 function windOf(body, nB) {

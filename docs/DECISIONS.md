@@ -12,6 +12,19 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-30: the oceans rework: the sea's look on the card, the storm's towers and rain, under the water (Claude)
+
+- **The look is the card's alone, over the shared physical light** (`src/flight/sea-look.js`, `gpu-sea-glsl.js` LOOK): the processor's sea draws as it did (the card leads; new visual work is card-only). The parity tool's sea pictures now differ by design.
+- **Codex's Fresnel curve, not Schlick's** (5% looking down to 67% at grazing by (1 - cos)^3): with Schlick's flat 2% to 60 degrees, the sea's slopes made no picture at the angles it is seen at. *Source: Codex's `proposals/damian-helm/coast.frag`.*
+- **The slopes' gain is on the light only** (3.2, to about 7 times where a pixel spans two meters), with the body brighter on faces turned to the star and on crests: what a pixel can show of a real calm sea is a small part of its slope, and it does not read at 320 x 180. The mesh, the flight, floating and the HUD keep the real sea. **Rejected:** taller waves (the felt sea would leave the drawn one).
+- **Glitter from facets**: cells about a pixel across, world-anchored at power-of-two sizes, each a normal draw from the slopes the pixel can't show; their mean is the rough lobe's (tested), so the column's spread stays the sea's. A moon (the brightest lit world not the sea's own: the Moon, Mavis 1102 over Damian) glitters by a night eye's log brightness, none by day. **Rejected:** planetshine's moon (its threshold drops the Moon, 2e-6 of the Sun).
+- **Haze by the weather**: a clear day's 60 km over the sea, the processor's 20 km in overcast, rain or snow, 2.5 times that in Blackwater. *Defaults chosen by Claude from the shots, for the owner to judge.*
+- **The storm's "light shaft" was sky between two towers** that were footprints stood straight up: their walls now move with height and their edges are soft. **The stair-stepped band over the horizon was the march's undersampling** of the rain curtains and the towers' base (steps of 7.5% of the distance): finer steps, the curtains' noise taken at its mean where a step spans its cells, a fixed jitter. Not the clouds' low-resolution pass (checked with it off).
+- **The rain's "blobs" were snow** (the sea day's weather is snow 0.49): flakes are held to 1.3 pixels across, fainter when near, their dash to 5 pixels; the rain's streak keeps its sizing by distance and speed (`gpu-precip.js spriteOf`).
+- **A floating ship's shadow over the card's sea is the card's out of a race too** (`render-post.js shadowsByFx`): it was the processor's, with a readback every frame.
+- **Under the water**: what stands in it is lit by the light at its depth (red first, none past the black depth), up to two lamps of the frame (`o.underLamps`) light it and show as beams, particles on the world's own lattice; `underwaterView()` is the interface for the navigation and the HUD (`docs/oceans/rework/README.md`); the rain's "under" is by the waves. The underwater navigation itself is another agent's (`claude/wip-underwater-nav`).
+- **Not done:** a suit stepping off a floating ship (left to the navigation work, which owns the craft's code), the race water's processor cost, Damian's blocky clouds (the clouds' passes; a TODO entry).
+
 ## 2026-12-29: big Blender exports come in as .glb, read by our own loader, drawn by the models pass (Claude)
 
 - **What:** the engine side of `assets/stations/SPIRE_HANDOVER.md`, built before the export arrives (`docs/engine/glb-loader.md`): our own glTF 2.0 binary

@@ -1,6 +1,6 @@
 // The underwater pass's shader (gpu-under.js says what it is): one full-screen triangle, the frame's color and depth read. Each pixel's ray starts on the lens's dome: where that start is over the waves the
 // frame is left as it is (the split at the waterline, with its meniscus), where it is under them the ray goes through the water to what the frame holds, or to the waves' underside first.
-import { UH, NWAVE } from './gpu-under.js';
+import { UH, NWAVE, UNDER_LAMPS, PART_CELL, PART_WRAP } from './gpu-under.js';
 
 const DEFS = Object.entries(UH).filter(([k]) => k !== 'N').map(([k, v]) => `#define UH_${k} ${v}`).join('\n');
 
@@ -11,6 +11,8 @@ precision highp sampler2D;
 /*Z_GLSL*/
 ${DEFS}
 #define NW ${NWAVE}
+#define NLAMP ${UNDER_LAMPS}
+const float P_CELL = ${PART_CELL.toFixed(4)}, P_WRAPN = ${(PART_WRAP / PART_CELL).toFixed(1)};
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
 uniform vec4 uU[${UH.N}];
@@ -69,6 +71,20 @@ vec3 inscat(float z0, float u, float t) {
   vec3 a = max(KC - KD * u, vec3(1e-3));
   return WS * amb(z0) * (KC / a) * (vec3(1.0) - exp(-a * min(t, 4000.0)));
 }
+// (the oceans rework) a lamp's light at a point q (the camera's axes, m from the eye) on a face turned n (0: none, as in the water itself), through the water from the lamp: its cone, its fall with distance,
+// the beam's loss on the way (per channel: a white lamp goes blue-green with range)
+vec3 lampAt(int i, vec3 q, vec3 n, out float dl) {
+  vec4 A = uU[UH_LAMP + 3 * i], B = uU[UH_LAMP + 3 * i + 1], C = uU[UH_LAMP + 3 * i + 2];
+  dl = 1e9;
+  if (C.w <= 0.0) return vec3(0.0);
+  vec3 a = q - A.xyz;
+  dl = length(a);
+  if (dl > A.w || dl < 1e-3) return vec3(0.0);
+  float cone = smoothstep(B.w, B.w + (1.0 - B.w) * 0.35, dot(a / dl, B.xyz)), face = dot(n, n) > 0.5 ? max(0.0, -dot(n, a / dl)) : 1.0;
+  return C.rgb * (C.w * cone * face / (1.0 + dl * dl * 0.04)) * exp(-KC * dl) * (1.0 - smoothstep(A.w * 0.7, A.w, dl));
+}
+// the particles' hash: a cell's point in it (0..1 each way) and its brightness
+vec4 pHash(vec3 c) { c = mod(c, P_WRAPN); return vec4(h31(c), h31(c + 17.3), h31(c + 41.9), h31(c + 73.1)); }
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   vec4 base = texelFetch(uBase, P, 0);
@@ -188,6 +204,19 @@ void main() {
       }
       bc *= max(0.2, 1.0 + kc);
     }
+    // (the oceans rework) what stands in the water is lit by the light that reaches its depth, not the air's (the frame drew it as if in air): red goes first, nothing past the black depth; and by the lamps
+    vec3 alb = bc / 255.0;
+    if (dG > 0.0) bc *= exp(-KD * dG) * smoothstep(dBlack, dBlack * 0.8, dG);
+    vec3 Pc = v / zb, Nl = vec3(0.0);
+    {
+      ivec2 Px = P + ivec2(P.x + 1 < int(W) ? 1 : -1, 0), Py = P + ivec2(0, P.y + 1 < int(Hh) ? 1 : -1);
+      float zx = zDecode(texelFetch(uBaseZ, Px, 0)), zy = zDecode(texelFetch(uBaseZ, Py, 0));
+      if (zx > 0.0 && zy > 0.0) {
+        vec3 vx = vec3(1.0, (float(Px.x) + 0.5 - W * 0.5) / FOC, -(gl_FragCoord.y - Hh * 0.5) / FOC), vy = vec3(1.0, dx, -(float(Py.y) + 0.5 - Hh * 0.5) / FOC);
+        Nl = normalize(cross(vx / zx - Pc, vy / zy - Pc)); if (dot(Nl, Pc) > 0.0) Nl = -Nl;
+      }
+    }
+    for (int i = 0; i < NLAMP; i++) { float dl; vec3 lc = lampAt(i, Pc, Nl, dl); if (dl < 1e8) bc += alb * lc * 255.0 * 1.4; }
     col = bc * exp(-KC * tG) + inscat(depS, u, tG);
   } else {
     col = inscat(depS, u, 1e4);
@@ -207,6 +236,37 @@ void main() {
     }
     shaft *= tmax / 12.0 * 0.014 * phase * day;
     col += vec3(0.55, 0.9, 1.0) * 255.0 * shaft * sunOn;
+  }
+  // (the oceans rework) the lamps' beams: their light scattered toward the eye along the ray (8 steps over the lamp's reach), in the water's own color
+  for (int i = 0; i < NLAMP; i++) {
+    vec4 A = uU[UH_LAMP + 3 * i];
+    if (uU[UH_LAMP + 3 * i + 2].w <= 0.0) continue;
+    float tm2 = min(tEnd, A.w), bm = 0.0; vec3 bl = vec3(0.0);
+    for (int k = 0; k < 8; k++) { float s = tm2 * (float(k) + 0.5) / 8.0, dl; vec3 lc = lampAt(i, rd * s, vec3(0.0), dl); bl += lc * exp(-KC * s); }
+    col += bl * (tm2 / 8.0) * (WS / 255.0) * 255.0 * 0.045;
+  }
+  // (the oceans rework) particles in the water (marine snow): points of the world's own lattice (a cell of P_CELL m each, one point in most), single pixels lit by the light at their depth and by
+  // the lamps, fading with the distance; past the black depth only the lamps show them
+  if (uU[UH_PEYE].w > 0.0 && cov > 0.0) {
+    vec3 E = uU[UH_PEYE].xyz, F = uU[UH_PF].xyz, R = uU[UH_PR].xyz, U = uU[UH_PU].xyz, rb = F * rd.x + R * rd.y + U * rd.z;
+    float pk = 0.0; vec3 pc = vec3(0.0);
+    for (int i = 0; i < 10; i++) {
+      float t = (float(i) + 0.5) * P_CELL;
+      if (t > tEnd) break;
+      vec3 c = floor((E + rb * t) / P_CELL);
+      vec4 h = pHash(c);
+      if (h.w < 0.35) continue;
+      vec3 rel = (c + h.xyz) * P_CELL - E, q = vec3(dot(rel, F), dot(rel, R), dot(rel, U));
+      if (q.x < 0.3) continue;
+      vec2 sp = vec2(W * 0.5 + FOC * q.y / q.x, Hh * 0.5 - FOC * q.z / q.x) - gl_FragCoord.xy;
+      float a = clamp(0.9 - length(sp), 0.0, 1.0) * (0.35 + 0.65 * h.w) * exp(-KC.y * q.x * 1.5);
+      if (a <= 0.0) continue;
+      float zq = max(0.0, depS - q.x * u), dl;
+      vec3 lit = WS * amb(zq) * 1.3;
+      for (int j = 0; j < NLAMP; j++) lit += lampAt(j, q, vec3(0.0), dl) * 255.0 * 0.9;
+      pc += lit * a; pk += a;
+    }
+    if (pk > 0.0) col = mix(col, pc / pk, min(pk, 1.0) * 0.75 * uU[UH_PEYE].w);
   }
   // the waterline: under the line the water's view, over it the frame as drawn, the meniscus between (a bright film over the line, its dark underside below)
   vec3 c2 = mix(above, col, cov);

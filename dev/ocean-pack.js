@@ -16,6 +16,7 @@ import { floatStep, newFloat } from '../src/flight/float.js';
 import { emitSplash, stepSplash } from '../src/flight/splash.js';
 import { SHIP_TYPES } from '../src/flight/shiptypes.js';
 import { bedAt, seaSample } from '../src/flight/sea.js';
+import { reworkViews } from './ocean-rework-views.js';
 
 const POST = { fog: false, shafts: false, dof: 0, shadows: true, detail: true, gpu: true, sea: true, ground: true, frame: true };
 
@@ -35,7 +36,7 @@ export async function install() {
     const big = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
     drawPicture(big.getContext('2d'), c, big.width, big.height, 0, 0, 'pixel');
     const F = gp.stats.gpuFrame || {};
-    return { url: big.toDataURL('image/png'), ms, syncs: F.syncs || [], readbacks: F.readbacks ?? null, sea: gp.stats.gpuSea, ground: gp.stats.gpuGround };
+    return { url: big.toDataURL('image/png'), ms, syncs: F.syncs || [], readbacks: F.readbacks ?? null, sea: gp.stats.gpuSea, ground: gp.stats.gpuGround, wx: gp.stats.wx, under: gp.stats.gpuUnder };
   }
   /** Frame times of a shot at scale s: the median of reps frames after two warm ones, the mission clock moving a step each (so the sea's foam and transforms run as in flight). */
   function time(name, { s = 1, reps = 5, post = {} } = {}) {
@@ -158,6 +159,29 @@ export async function install() {
     const s = seaSample(earth, n, sc.mt);
     return { ...r, depth: +d.toFixed(2), offshore: m, surface: +s.h.toFixed(2), bed: +s.bed.toFixed(2), pos: +((v3.len(c.p) - earth.R) * 1000).toFixed(2) };
   }
-  window.oceanPack = { floating, splash, shoreShot, beetle, render, time, waves, names: list.map((s) => s.name), seaTakesFrame };
+  // ── the rework's views (dev/ocean-rework-views.js): each with its weather forced (window.__wx) ──
+  const views = reworkViews(list, data);
+  const viewOf = (n) => views.find((v) => v.name === n);
+  const withView = (V, fn) => { clock(mt0); const was = window.__wx; window.__wx = V.wx || undefined; try { return fn(); } finally { window.__wx = was; } };
+  /** A rework view's picture: { url, syncs, readbacks, wx, under, ... }. */
+  function look(name, { n = 3, post = {} } = {}) { const V = viewOf(name); if (!V) return null; return withView(V, () => render(null, { n, post: { seabed: true, ...post }, shot: { opts: V.opts } })); }
+  /** The views' list with their strips (the surface crossed). */
+  /** A rework view's frame time (the median of reps frames, the clock moving): as time() for the pack's shots. */
+  function lookTime(name, { reps = 5, post = {} } = {}) {
+    const V = viewOf(name); if (!V) return null;
+    return withView(V, () => {
+      const c = canvas(1), ms = [];
+      for (let i = -2; i < reps; i++) {
+        const o = V.opts();
+        const t0 = performance.now();
+        gp.render(c.getContext('2d'), { ...o, t: (o.t ?? 0) + 0.05 * i, post: { ...POST, ...post } }, 1);
+        gpuDevice().gl.finish();
+        if (i >= 0) ms.push(performance.now() - t0);
+      }
+      ms.sort((a, b) => a - b);
+      return { ms: +ms[ms.length >> 1].toFixed(2), sea: gp.stats.gpuSea && gp.stats.gpuSea.ms, syncs: (gp.stats.gpuFrame || {}).syncs, readbacks: (gp.stats.gpuFrame || {}).readbacks };
+    });
+  }
+  window.oceanPack = { look, lookTime, views: views.map((v) => ({ name: v.name, why: v.why, strip: v.strip || null })), floating, splash, shoreShot, beetle, render, time, waves, names: list.map((s) => s.name), seaTakesFrame };
   window.oceanPackReady = true;
 }

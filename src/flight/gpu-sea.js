@@ -34,6 +34,7 @@ import { liquidOf } from './liquid.js';
 import { BLACKWATER, hasCoast, stormWeight } from './coast.js';
 import { stormBlock } from './gpu-storm.js';
 import { cloud3dSlots } from './gpu-cloud3d.js';
+import { getSeaLook, seaLookFrame } from './sea-look.js';
 import { FOAM_RATE, foamClock, washPhase, driftOffset, STREAK_SCALE, SPUME_SCALE, rainOffsets, flashClock } from './card-time.js';
 
 const TAU = Math.PI * 2;
@@ -45,7 +46,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'CLV5', 'CLV6', 'CLV7', 'CLW0', 'CLW1', 'CLW2', 'CLW3', 'CLW4', 'CFOG', 'CFA0', 'CFB0', 'CFT0', 'CFA1', 'CFB1', 'CFT1', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2', 'LIQ'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'CLV5', 'CLV6', 'CLV7', 'CLW0', 'CLW1', 'CLW2', 'CLW3', 'CLW4', 'CFOG', 'CFA0', 'CFB0', 'CFT0', 'CFA1', 'CFB1', 'CFT1', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2', 'LIQ', 'LOOK', 'LOOK2', 'LOOK3'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -366,7 +367,11 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.RAIN, ...rainOffsets(F.mt));
   put(SH.WIND2, F.spume, F.U, F.wc, F.sig2CM);
   put(SH.SKY, F.skyC[0], F.skyC[1], F.skyC[2], F.skyA);
-  put(SH.SKY2, F.skyK, F.atmo, F.beta, F.sheetK);
+  // (the card's look, sea-look.js: the haze thinned to a clear day's 60 km and back to the processor's in murk; the murk, the moon's glitter, the twinkle's clock)
+  const LK = getSeaLook() || seaLookFrame(null, null, 0);
+  put(SH.SKY2, F.skyK, F.atmo, F.beta * LK.hazeK, F.sheetK);
+  put(SH.LOOK, 1, LK.murk, LK.moon ? LK.moon.k : 0, LK.clock);
+  if (LK.moon) { const D = LK.moon.D, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; put(SH.LOOK2, dot(D, F.E), dot(D, F.Nn), dot(D, F.nE), 0); put(SH.LOOK3, ...LK.moon.rgb, LK.hazeK); } else put(SH.LOOK3, 0, 0, 0, LK.hazeK);
   put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null), 0);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], flashClock(F.mt));
