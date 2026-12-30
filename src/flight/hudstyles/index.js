@@ -2,6 +2,7 @@
 // approach to a port, combat); the docked menu, the skiff, the rover and the suit have no design in the new styles yet and keep the classic HUD.
 import { drawHud } from '../hud.js';
 import { drawSpeederHud } from '../speederhud.js';
+import { drawDiveHud } from '../divehud.js';
 import { hudStyle } from '../../render/ui.js';
 import { hudState } from '../hudstate.js';
 import { drawRedline } from '../redline-hud.js';
@@ -22,6 +23,7 @@ export function styleOf(o, wanted = hudStyle()) {
 /** Draw the HUD in the style set (CLASSIC: drawHud as it was). Returns the style that drew. */
 export function drawHudAny(ctx, o) {
   const st = styleOf(o);
+  if (st === 'speeder' && o.race && o.race.dive) { drawDiveHud(ctx, o.race.dive); return 'dive'; } // (the submersible racer's dive HUD: src/flight/divehud.js)
   if (st === 'speeder') { drawSpeederHud(ctx, o.race); return st; } // (its racing map's fills are rows: left at a unit)
   // (on the UI layer finer than 1 texel a unit: the flight HUD's lines, strokes and ellipses a texel thick, docs/hud/pixel-grid/)
   const hair = ctx.hair;

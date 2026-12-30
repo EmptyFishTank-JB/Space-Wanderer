@@ -20,7 +20,7 @@ export const RHO_W = 1025, RHO_A = 1.2, P_ATM = 1.01325, G0 = 9.81;
 export const SUB = {
   craft: 'hover-pill', name: 'THE PILL (SUBMERSIBLE)',
   L: 8.6, B: 2.9, H: 2.4, // (m: the hull's length, beam and the height the columns stand)
-  vol: 9.5, dry: 8200, tank: 1.9, // (m3 of buoyant volume, kg dry, m3 of ballast tanks: blown it floats with 19% of its lift to spare; flooded it is 410 kg heavy)
+  vol: 9.5, dry: 7600, tank: 2.5, // (m3 of buoyant volume, kg dry, m3 of ballast tanks: blown it floats with 28% of its lift to spare, 0.65 m of it out of the water; flooded it is 425 kg heavy)
   compress: 0.002, // (the share of its volume the hull loses each 100 m: at 200 m about 40 kg of lift)
   cdA: [0.64, 9, 20], added: [0.1, 0.8, 1.0], // (Cd x area, m2, and the added mass's share: along, across, up and down)
   thrust: 47000, boostK: 1.7, boostSecs: 3, boostRecharge: 7, rev: 0.35, // (N; the burst's factor, how long a full meter lasts and refills)
@@ -34,10 +34,12 @@ export const BALLAST = ['surface', 'neutral', 'dive'];
 const SUBSTEP = 1 / 40;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/** The height (m) its middle floats at in still water with its tanks blown: its weight's worth of the columns under the surface. */
+export const floatZ = (S) => S.H / 2 - (S.dry / (RHO_W * S.vol)) * S.H;
 /** A new submersible at (x, y), heading psi (rad from east, counter-clockwise), afloat at rest with its tanks blown. */
 export function newSub(x = 0, y = 0, psi = 0, o = {}) {
   const S = o.spec || SUB;
-  return { spec: S, x, y, z: o.z ?? -0.4, vx: 0, vy: 0, vz: 0, psi, pitch: 0, bank: 0, yawRate: 0, pitchRate: 0, ballast: o.ballast ?? 0, mode: o.mode || 'surface', emergency: false, hull: 1, boost: 1, boosting: false, thr: 0, brake: 0,
+  return { spec: S, x, y, z: o.z ?? floatZ(S), vx: 0, vy: 0, vz: 0, psi, pitch: 0, bank: 0, yawRate: 0, pitchRate: 0, ballast: o.ballast ?? 0, mode: o.mode || 'surface', emergency: false, hull: 1, boost: 1, boosting: false, thr: 0, brake: 0,
     speed: 0, u: 0, depth: 0, wet: 0, eta: 0, floor: null, alt: null, ahead: null, warn: 0, t: 0, under: false, air: false, underAt: -99, lastUnder: -99, out: false, wetMin: 1, peak: 0, crushed: false, steer: 0, crash: 0, rideDepth: 0 };
 }
 
@@ -168,7 +170,7 @@ function substep(s, dt, inp, env, ev) {
   if (depth > S.RATED) s.hull = Math.max(0, s.hull - 0.06 * ((depth - S.RATED) / (S.CRUSH - S.RATED)) ** 2 * dt);
   if ((depth >= S.CRUSH || s.hull <= 0) && !s.crushed) { s.crushed = true; s.hull = 0; ev.push({ type: 'crushed', depth }); }
   // in and out of the water: wholly under (dive), up again (surfaced), out of it going up (breach), back into it (splash)
-  const under = s.under ? wet > 0.97 : wet >= 0.999, air = s.air ? wet < 0.03 : wet <= 0.001; // (a little hysteresis: a crest washing over the top is not a dive and a surfacing)
+  const under = s.under ? wet > 0.95 : wet >= 0.999 && depth > S.H / 2 + 0.8, air = s.air ? wet < 0.03 : wet <= 0.001; // (under: its top 0.8 m down, and out again only once a twentieth of it is in the air: a crest washing over the deck is not a dive and a surfacing)
   if (under && !s.under) ev.push({ type: 'dive', depth });
   if (!under && s.under && !air) ev.push({ type: 'surfaced', vz: s.vz });
   // (a breach: most of the hull out of the water, still rising, a moment after it was wholly under; then the splash as it comes back down into it. A long hull climbing steeply clears

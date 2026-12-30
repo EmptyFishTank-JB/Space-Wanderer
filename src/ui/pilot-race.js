@@ -5,6 +5,7 @@
 // the one place the world is drawn, the sound).
 import { RaceSession, airOf } from '../flight/racesession.js';
 import { TubeSession } from '../flight/tubesession.js';
+import { DiveSession } from '../flight/divesession.js';
 import { craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { trackFromSpec } from '../flight/racetrack.js';
 import { enterRace, finishRace, abandonRace, refundStale } from '../flight/racemission.js';
@@ -32,8 +33,20 @@ export function raceOps(env) {
     let throttle = Math.max(0, A('speeder.throttle'), K('speeder.kThrottle') ? 1 : 0, env.touch.thr > 0.1 ? env.touch.thr : 0), brake = Math.max(0, A('speeder.brake'), K('speeder.kBrake') ? 1 : 0, env.touch.thr < -0.1 ? -env.touch.thr : 0);
     if (drift && Math.abs(steer) < 0.2) brake = Math.max(brake, 0.7); // (B held straight: the air brake)
     if (brake > 0.05) throttle = Math.min(throttle, 1 - brake * 0.5);
-    return { steer: Math.abs(steer) < 0.06 ? 0 : steer, throttle: clamp(throttle, 0, 1), brake: clamp(brake, 0, 1), boost: H('speeder.boost') || K('speeder.boost'), drift };
+    const out = { steer: Math.abs(steer) < 0.06 ? 0 : steer, throttle: clamp(throttle, 0, 1), brake: clamp(brake, 0, 1), boost: H('speeder.boost') || K('speeder.boost'), drift };
+    if (rs && rs.isDive) {
+      // (the submersible: the left stick's Y (or Q and E) the dive planes; the bumpers (F, G) the ballast a setting heavier or lighter, the lighter one held the emergency blow)
+      const pitch = clamp(A('speeder.pitch') + (K('speeder.kPitchUp') ? 1 : 0) - (K('speeder.kPitchDown') ? 1 : 0), -1, 1);
+      const downHeld = H('speeder.ballastDown') || K('speeder.ballastDown');
+      blowHeld = downHeld ? blowHeld + curDt : 0;
+      Object.assign(out, { pitch: Math.abs(pitch) < 0.08 ? 0 : pitch, ballastUp: !env.panelUp() && (env.ctap('speeder.ballastUp') || keyTap('speeder.ballastUp')), ballastDown: !env.panelUp() && (env.ctap('speeder.ballastDown') || keyTap('speeder.ballastDown')), emergency: blowHeld > 0.8 });
+    }
+    return out;
   }
+  /** A key's press this frame (held now, not last frame): for the dive's ballast steps. */
+  let blowHeld = 0, curDt = 1 / 60;
+  const keyWas = {};
+  function keyTap(id) { const now = env.keysOf(id).some((n) => n && env.keys.has(n)), was = !!keyWas[id]; keyWas[id] = now; return now && !was; }
 
   /**
    * The look-around this frame: { x, y, behind } for RaceSession.step. The right stick (through the chase camera's inverts and a dead zone), or the
@@ -57,6 +70,7 @@ export function raceOps(env) {
     if (!session) return 'No flight to race in';
     if (rs) return 'You are racing already';
     const sc = session.scene;
+    if (m.track && m.track.kind === 'dive') return startDive(m, opts, session); // (the submersible racer at a dive site: src/flight/divesession.js)
     const track = trackFromSpec(sc, m.track);
     if (!track) return 'No course could be laid here';
     const body = sc.byId[track.bodyId];
@@ -82,6 +96,22 @@ export function raceOps(env) {
     session.look = null;
     comm(m.issuer ? m.issuer.name : 'Garage', track.tube ? (rs.race.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) on the line at the mouth of the tube: the walls and the ceiling are the floor. Lights in four seconds.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) on the grid at the mouth of the tube, ${rs.race.racers.length - 1} others beside and behind you: the walls and the ceiling are the floor, and the pack uses all of them. Lights in four seconds.`) : m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
     say(`${track.name}: ${track.kind === 'circuit' ? `${rs.race.laps} laps, ${(track.length / 1000).toFixed(1)} km` : `${(track.length / 1000).toFixed(1)} km`}`, 4);
+    return null;
+  }
+  /** A dive: the submersible racer afloat at the site, the speeder's buttons and view, the dive HUD (src/flight/divesession.js, src/flight/divehud.js). */
+  function startDive(m, opts, session) {
+    const sc = session.scene, body = sc.byId[m.track.bodyId];
+    if (!body) return 'No such world here';
+    mission = null; spec = m;
+    rs = new DiveSession({ scene: sc, body, site: m.track.site, craft: opts.craft || undefined, view: opts.view, level: env.gfx('speedFx') ?? 1, camLag: env.gfx('camLag'), seed: opts.seed ?? 'dive' });
+    session.speeder = rs.view().craft;
+    session.views.speeder = 'chase';
+    prev = env.flying();
+    paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false; rh.stop();
+    env.setFlying('speeder'); env.closePanel();
+    session.look = null;
+    comm(m.issuer ? m.issuer.name : 'Dive Control', `The submersible racer is afloat at ${m.track.name || 'the dive site'}, tanks blown. Nose down and drive under, or flood the ballast. Marks on the floor ahead: ${rs.marks.map((k) => k.name.toLowerCase()).join(', ')}.`);
+    say(`${m.track.name || 'Dive site'}: seabed ${Math.round(-rs.sub.floor)} m`, 4);
     return null;
   }
   const active = () => !!rs;
@@ -125,12 +155,13 @@ export function raceOps(env) {
     const race = rs.race;
     if (paused) return;
     // buttons: the camera, back to the last gate, pause
-    if (env.ctap('speeder.map')) { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
+    if (env.ctap('speeder.map')) { if (rs.isDive) say(`Next mark: ${rs.nextMark()}`, 1.2); else { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); } }
     if (env.ctap('speeder.camera')) say(`Camera: ${keepView(rs.cycleView())}`, 1.2);
     if (env.ctap('speeder.respawn') && race.phase === 'run') { if (rs.respawnPlayer) rs.respawnPlayer(); else env.respawn(race, race.player); }
     if (env.ctap('speeder.pause') || env.ctap('speeder.leave')) { paused = true; rh.stop(); return; }
     if (race.phase === 'done' && (env.ctap('speeder.boost') || env.ctap('menu.choose'))) return abandon();
     rs.level = env.gfx('speedFx') ?? 1; rs.mapSetting = env.raceMap(); rs.camLag = env.gfx('camLag'); rs.motionBlur = env.gfx('motionBlur');
+    curDt = dt;
     let inp = input();
     if (rs.auto && !rs.isTube) { const ai = rivalInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || inp.boost }; } // (the developer's driver: the keys still boost, to show it)
     const ev = rs.step(dt, inp, lookInput());
@@ -146,6 +177,9 @@ export function raceOps(env) {
       else if (e.type === 'power') sound.play(rs.isTube ? 'chime' : 'kick');
       else if (e.type === 'pass' && now() - lastPass > 0.05) { lastPass = now(); sound.play('whoosh', { k: clamp(e.speed / 160, 0.25, 1) * clamp(1 - e.dist / 60, 0.3, 1), pan: e.side * 0.8 }); }
       else if (e.type === 'finish' || (e.type === 'done' && !settled)) finished();
+      else if (e.type === 'splash' || e.type === 'breach') sound.play('whoosh', { k: clamp(Math.abs(e.vz) / 8, 0.3, 1) }); // (the dive's: src/flight/subdive.js)
+      else if (e.type === 'warn' || e.type === 'crushed') sound.play(e.type === 'crushed' ? 'crash' : 'count');
+      else if (e.type === 'ballast') sound.play('ui');
     }
     // the boost's kick, once as it lights
     const boosting = rs.speeder.boosting;
@@ -169,7 +203,7 @@ export function raceOps(env) {
     }
     if (race.phase === 'done') { if (k === 'Enter' || k === ' ' || k === 'Escape') abandon(); return; }
     if (k === 'v') say(`Camera: ${keepView(rs.cycleView())}`, 1.2);
-    else if (k === 'n') { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
+    else if (k === 'n') { if (rs.isDive) say(`Next mark: ${rs.nextMark()}`, 1.2); else { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); } }
     else if (k === 'r' && race.phase === 'run') { if (rs.respawnPlayer) rs.respawnPlayer(); else env.respawn(race, race.player); }
     else if (k === 'p' || k === 'Escape' || k === 'Backspace') { paused = true; rh.stop(); sound.play('ui'); }
   }
