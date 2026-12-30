@@ -87,7 +87,7 @@ export function drawDiveHud(ctx, d, W = UW, H = UH, keys = null) {
   const up = d.vs >= 0, vs = `${up ? '+' : '-'}${Math.abs(d.vs).toFixed(1)}`;
   polyFill(ctx, up ? C.green : C.deep, up ? [[L.vs.x + 3, L.vs.y], [L.vs.x + 6, L.vs.y + 4], [L.vs.x, L.vs.y + 4]] : [[L.vs.x, L.vs.y], [L.vs.x + 6, L.vs.y], [L.vs.x + 3, L.vs.y + 4]]);
   text(ctx, `${vs} M/S`, L.vs.x + 9, L.vs.y, C.white);
-  const trim = d.trim > 600 ? ['RISING', C.green] : d.trim < -600 ? ['SINKING', C.deep] : ['NEUTRAL TRIM', C.dim];
+  const trim = d.trim > 600 ? ['TRIM: LIGHT', C.green] : d.trim < -600 ? ['TRIM: HEAVY', C.deep] : ['NEUTRAL TRIM', C.dim]; // (the ballast's net buoyancy, not the climb: 'RISING' read wrong under a vertical speed that was falling)
   text(ctx, d.under ? trim[0] : `PITCH ${Math.round(d.pitch * 180 / Math.PI)}`, L.vs.x, L.vs.y + 8, d.under ? trim[1] : C.dim);
   // ── bottom left: the ballast and the hull
   sh(L.ballast);
