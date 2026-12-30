@@ -471,7 +471,8 @@ void main() {
       // every call it sees: docs/engine/d3d-shaders.md. The same points (+-cell is cell * +-1.0) and the same sums in the same order)
       float ha = 0.0, hb = 0.0, occ = 0.0, s1l = sqrt(max(0.0, 1.0 - lam * lam)), tanE = lam / max(0.05, s1l);
       bool oa = false, ob = false;
-      for (int q = -2; q < 6; q++) {
+      for (int qi = 0; qi < 8; qi++) {
+        int q = qi - 2;
         if (q >= 0 && !(lam > 0.01)) break;
         float st = q == -2 ? 1.0 : q == -1 ? -1.0 : TAPS[max(q, 0)], hh;
         bool ok = heightAtPx(pc + vec2(0.5) + sdir * (cell * st), hh);

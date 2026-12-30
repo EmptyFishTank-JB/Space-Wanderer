@@ -164,11 +164,10 @@ vec3 wxShade(vec3 pos, vec3 up, float h, vec4 d, in Wx w, vec3 v, float foot, in
       if (taps < 3) { dist = k == 0 ? 220.0 : 1100.0; seg = k == 0 ? 400.0 : 1500.0; }
       if (taps == 1) { dist = 450.0; seg = 1300.0; }
       p2 = pos + L * dist;
-    } else {
-      if (!(lv < 4)) continue;
+    } else if (lv < 4) {
       seg = 520.0;
       p2 = pos + up * 520.0;
-    }
+    } else continue;
     float r2 = length(p2);
     vec3 up2 = p2 / r2, tm2 = toMap(up2);
     vec2 f2 = texUVG(tm2);
