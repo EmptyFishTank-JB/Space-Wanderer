@@ -22,6 +22,7 @@ static void (__stdcall *glGetProgramInfoLog)(GLuint, GLsizei, GLsizei*, GLchar*)
 static void (__stdcall *glGetTranslatedShaderSourceANGLE)(GLuint, GLsizei, GLsizei*, GLchar*);
 static void (__stdcall *glDeleteProgram)(GLuint); static void (__stdcall *glDeleteShader)(GLuint);
 static const unsigned char *(__stdcall *glGetString)(GLenum);
+static void (__stdcall *glMaxShaderCompilerThreadsKHR)(GLuint);
 static char *slurp(const char *p) { FILE *f = fopen(p, "rb"); if (!f) return 0; fseek(f, 0, 2); long n = ftell(f); fseek(f, 0, 0); char *b = malloc(n + 1); fread(b, 1, n, f); b[n] = 0; fclose(f); return b; }
 static double now(void) { LARGE_INTEGER c, q; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&q); return (double)c.QuadPart * 1000.0 / q.QuadPart; }
 #define L(h, n) *(void**)&n = (void*)GetProcAddress(h, #n); if (!n) { fprintf(stderr, "no %s\n", #n); return 2; }
@@ -49,6 +50,21 @@ int main(int argc, char **argv) {
   EGLint xa[] = { 0x3098, 3, 0x3038 }; EGLContext c = eglCreateContext(d, cfg, 0, xa);
   if (!c || !eglMakeCurrent(d, s, s, c)) { fprintf(stderr, "context failed 0x%x\n", eglGetError()); return 3; }
   fprintf(stderr, "renderer: %s | %s\n", glGetString(0x1F01), glGetString(0x1F02));
+  *(void**)&glMaxShaderCompilerThreadsKHR = (void*)GetProcAddress(g, "glMaxShaderCompilerThreadsKHR");
+  if (getenv("ANGLE_PARALLEL") && *getenv("ANGLE_PARALLEL")) {
+    // every program kicked, then polled with COMPLETION_STATUS_KHR (0x91B1) until all are done: the loading screen's way
+    if (glMaxShaderCompilerThreadsKHR) glMaxShaderCompilerThreadsKHR(0xFFFFFFFF); else fprintf(stderr, "no glMaxShaderCompilerThreadsKHR\n");
+    char *lst = slurp(argv[1]); GLuint P[512]; char *lab[512]; double done[512]; int np = 0; double t0 = now();
+    for (char *line = strtok(lst, "\r\n"); line && np < 512; line = strtok(0, "\r\n")) {
+      char *t1 = strchr(line, '\t'); if (!t1) continue; *t1 = 0; char *t2 = strchr(t1 + 1, '\t'); if (!t2) continue; *t2 = 0;
+      char *vs = slurp(t1 + 1), *fs = slurp(t2 + 1); const char *pv = vs, *pf = fs;
+      GLuint v = glCreateShader(0x8B31), f = glCreateShader(0x8B30); glShaderSource(v, 1, &pv, 0); glShaderSource(f, 1, &pf, 0); glCompileShader(v); glCompileShader(f);
+      GLuint p = glCreateProgram(); glAttachShader(p, v); glAttachShader(p, f); glLinkProgram(p); lab[np] = line; done[np] = 0; P[np++] = p;
+    }
+    double tk = now(); fprintf(stderr, "kicked %d in %.0f ms\n", np, tk - t0); int left = np;
+    while (left) { for (int i = 0; i < np; i++) if (!done[i]) { GLint c = 0; glGetProgramiv(P[i], 0x91B1, &c); if (c) { done[i] = now() - t0; left--; GLint ok = 0; glGetProgramiv(P[i], 0x8B82, &ok); printf("%s\t0\t%.0f\t%s\n", lab[i], done[i], ok ? "ok" : "FAIL"); fflush(stdout); } } Sleep(5); }
+    printf("WALL\t0\t%.0f\tok\n", now() - t0); return 0;
+  }
   char *list = slurp(argv[1]); const char *dir = argc > 2 ? argv[2] : 0; if (!list) return 4;
   for (char *line = strtok(list, "\r\n"); line; line = strtok(0, "\r\n")) {
     char *t1 = strchr(line, '\t'); if (!t1) continue; *t1 = 0; char *t2 = strchr(t1 + 1, '\t'); if (!t2) continue; *t2 = 0;

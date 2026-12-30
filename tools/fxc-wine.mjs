@@ -5,6 +5,7 @@
 //   node tools/fxc-wine.mjs [--sea name,name] [--sources file.json [--only text]] [--dump dir] [--dir <harness dir>] [--jobs n] [--out file.json]
 //     --sea far,nodes,...   the near sea's programs as this checkout builds them (gpu-sea-draw.js seaSources); default: the five slow ones
 //     --sources f.json      a list saved by tools/shader-build-times.mjs (sources-<angle>.json: { progs: [{ vs, fs, label }] })
+//     --parallel            every program kicked at once in one context (KHR_parallel_shader_compile, ANGLE's worker threads), each row the time it was done from the first kick
 //     --jobs n              harness processes side by side (each its own Wine): the wall time of n FXC threads, as the browser's pool has them
 // The harness dir (default $FXC_WINE_DIR or tools/fxc-wine/build) holds angle-time.exe, run.sh, libEGL.dll, libGLESv2.dll, d3dcompiler_47.dll and a Wine prefix: `node tools/fxc-wine.mjs --setup` says how.
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ if (flag('--setup') || !fs.existsSync(path.join(DIR, 'angle-time.exe'))) {
   cp ${path.join(ROOT, 'tools/fxc-wine/run.sh')} . && chmod +x run.sh`);
   process.exit(flag('--setup') ? 0 : 1);
 }
-const JOBS = Math.max(1, Number(opt('--jobs', 1)) || 1), DUMP = opt('--dump'), ONLY = opt('--only');
+const PAR = flag('--parallel'), JOBS = PAR ? 1 : Math.max(1, Number(opt('--jobs', 1)) || 1), DUMP = opt('--dump'), ONLY = opt('--only');
 let progs = [];
 if (opt('--sources')) {
   progs = JSON.parse(fs.readFileSync(path.resolve(opt('--sources')), 'utf8')).progs.map((p, i) => ({ label: `${String(i + 1).padStart(3, '0')} ${p.label || ''}`.trim(), vs: p.vs, fs: p.fs }));
@@ -54,7 +55,7 @@ await Promise.all(lists.map((L, j) => new Promise((ok) => {
   const lf = path.join(tmp, `list${j}.txt`);
   fs.writeFileSync(lf, L.map((l) => l.replace(/\t(\/[^\t]+)/g, (m, p) => '\t' + winPath(p))).join('\n') + '\n');
   const a = [winPath(lf)]; if (DUMP) a.push(winPath(path.resolve(DUMP)));
-  const ch = spawn(path.join(DIR, 'run.sh'), a, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const ch = spawn(path.join(DIR, 'run.sh'), a, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ANGLE_PARALLEL: PAR ? '1' : '' } });
   let buf = '';
   ch.stdout.on('data', (d) => {
     buf += d; let k;

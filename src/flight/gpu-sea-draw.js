@@ -33,6 +33,7 @@ import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { sizedPair } from '../render/gpu/size-pair.js';
+import { makeWxNoiseTexture } from './wx-noise.js';
 
 export const WIND_FAR_KM = 1.5, WIND_FAR_EVERY = 4, WIND_STILL_KM = 8; // (water nearer than 1.5 km: every frame; farther: one grid in four a frame; farther than 8 km, or none: kept as it is)
 /** (The processor-FFT days' cadence for far water; the card works every grid every frame now. Kept: tests/rover-drive-perf.test.mjs holds it.)
@@ -55,6 +56,8 @@ const FOAM_WARM = 5, FOAM_STEP = 0.6;
 const SHORE_SLICE_MS = 2;
 /** The one texture unit the layered clouds' upsample reads the half-size march from (the last of the 16 a card has: no sea table keeps it). */
 const HALF_UNIT = 15;
+/** The genera's noise table's unit (wx-noise.js: a TEXTURE_3D; no other 3D texture is put on it). */
+const WXN_UNIT = 20;
 
 function shader(gl, type, src, mode, what) {
   const s = gl.createShader(type);
@@ -116,6 +119,7 @@ export class GpuSea {
     if (dev.zMode !== 'float') throw new Error('the near sea wants float render targets (its nodes\' textures)');
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= SEA_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15)) throw new Error('the card\'s limits are too small for the near sea');
     this.hiKs = []; // (each program's uHiK: the fine map's constants, set a draw)
+    this.wxn = makeWxNoiseTexture(gl, WXN_UNIT); // (the clouds' noise lattice: wx-noise.js)
     this.mesh = this.makeProg(SEA_VS, SEA_FS_MESH, 'mesh', kicked);
     this.far = this.makeProg(TRI_VS, SEA_FS_FAR, 'far', kicked);
     this.nodes = this.makeProg(TRI_VS, SEA_FS_NODES, 'nodes', kicked);
@@ -153,7 +157,7 @@ export class GpuSea {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
     }
     gl.useProgram(p);
-    for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+    for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
     const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
     if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
     if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
@@ -590,6 +594,7 @@ export class GpuSea {
     bytes += (SEA_FLOATS + OCEAN_FLOATS) * 4;
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.uboLib);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 4, this.uboSea);
+    this.wxBind();
     // the nodes first, into their own framebuffer (the frame's pass has not begun: it binds its own)
     const none = (u) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); };
     none(SEA_SAMPLERS.uNodeS); none(SEA_SAMPLERS.uNodeF);
@@ -691,9 +696,12 @@ export class GpuSea {
    * reads it (the ground and the sea darken by the same function). f: render.js's numbers (the sea pass's `sf`), groundH (m): the ground under the eye over the sea. Returns the texture, or null where the layered
    * weather is not on or there is nothing to shade (the ground then keeps the old coarse field from gpu-clouds.js). Zero readbacks.
    */
+  /** The clouds' noise table on its unit (every pass of the weather's programs: wx-noise.js). */
+  wxBind() { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + WXN_UNIT); gl.bindTexture(gl.TEXTURE_3D, this.wxn); }
   shadowField(R, f, view, o, groundH) {
     if (!(this.cloudL && layerState.ok && gpuCloudLayers() && this.lazy('shade')) || this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return null;
     const gl = this.gl;
+    this.wxBind(); // (the clouds' noise table: wx-noise.js)
     try {
       const OO = gpuOcean();
       if (!OO) return null;
@@ -757,6 +765,7 @@ export class GpuSea {
     if (!this.veil || !this.hfFresh || !this.hf || this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     this.hfFresh = false;
     const gl = this.gl, Fr = frameOf(this.dev), W = Fr.w, H = Fr.h;
+    this.wxBind(); // (the clouds' noise table: wx-noise.js)
     try {
       const box = [0, 0, W - 1, H - 1];
       Fr.begin(box, { c: OCEAN_SAMPLERS.uBase, z: OCEAN_SAMPLERS.uBaseZ }, R);
@@ -784,6 +793,7 @@ export class GpuSea {
    */
   debugWeather(lat0, lat1, lon0, lon1, nx, ny, sun = 0.7) {
     const gl = this.gl;
+    this.wxBind(); // (the clouds' noise table: wx-noise.js)
     if (!this.dbg) {
       const p = gl.createProgram();
       gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, TRI_VS, this.dev.zMode, 'wx debug vertex'));
@@ -791,7 +801,7 @@ export class GpuSea {
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the weather debug program: ${gl.getProgramInfoLog(p)}`);
       gl.useProgram(p);
-      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
       if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
       if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
@@ -851,6 +861,7 @@ export class GpuSea {
    */
   drawCloudL() {
     const gl = this.gl, Fr = frameOf(this.dev), W = Fr.w, H = Fr.h, w2 = (W + 1) >> 1, h2 = (H + 1) >> 1, frame = Fr.write().fb;
+    this.wxBind(); // (the clouds' noise table: wx-noise.js)
     const hf = this.halfTargets(w2, h2);
     gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
@@ -919,6 +930,7 @@ export class GpuSea {
   /** drawClouds' work: null where there is nothing to draw, false where the card was lost, true once drawn; throws on an error. */
   cloudsOnly(R, run, o) {
     const gl = this.gl, Fr = frameOf(this.dev), { f, view } = run, W = R.w, H = R.h;
+    this.wxBind(); // (the clouds' noise table: wx-noise.js)
     const OO = gpuOcean();
     if (!OO) throw new Error('the cloud pass wants the far ocean\'s drawer for its maps');
     const Fc = cloudFrame(R, f, run.F || {});
@@ -956,6 +968,7 @@ export class GpuSea {
   /** The sheet's two draws (the color blended on the frame by depth, then the depth alone where the sheet is past half opaque): 2 draw calls. */
   drawTop() {
     const gl = this.gl;
+    this.wxBind(); // (the clouds' noise table: wx-noise.js)
     gl.useProgram(this.top);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(false);
@@ -975,6 +988,7 @@ export class GpuSea {
   /** The storm's two draws (the color blended on the frame, the towers' depth): 2 draw calls. */
   drawStorm() {
     const gl = this.gl;
+    this.wxBind(); // (the clouds' noise table: wx-noise.js)
     const storm = this.lazy('storm');
     if (!storm) return 0; // (its program is still being built, a frame at a time: no storm until it is there)
     setHand(gl, [storm], this.handK ?? 1); // (built this frame, perhaps: the band's share on it too)

@@ -10,6 +10,7 @@ import { FLASH_WRAP } from './card-time.js';
 import { WX, tropopauseOf, KNOB_ORDER } from './weather.js';
 import { WXG } from './wx-ground.js';
 import { TAB } from './gpu-ocean.js';
+import { WXN_SIDE } from './wx-noise.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /** A genus's share from the world's knobs (weather.js weatherKnobsOf): 1 + its slot. */
@@ -264,12 +265,12 @@ float wxGap(in Wx w, float h) {
 
 // the genera's own noise (a hash on the lattice: the library's table noise correlated its slices into rays on thin high layers), cells and billows
 float wxH(ivec3 c) { uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + uint(c.z) * 2147483647u; h = (h ^ (h >> 13u)) * 1274126177u; return float((h ^ (h >> 16u)) & 65535u) * 1.52587890625e-5; }
+// the value noise: the lattice (wxH's values, 128 cells a side, repeating: wx-noise.js) read in one filtered fetch, the smoothstep carried in the coordinate (wrapped to the table first, so the
+// coordinate stays small and exact however far out p is). textureLod: no derivatives (inside branches and loops). docs/engine/d3d-shaders.md: FXC built 39 inlined hashed copies of this for minutes.
+uniform highp sampler3D uWxN;
 float wxN(vec3 p) {
-  vec3 i = floor(p), t = p - i; t = t * t * (3.0 - 2.0 * t);
-  ivec3 c = ivec3(i);
-  float a = mix(mix(wxH(c), wxH(c + ivec3(1, 0, 0)), t.x), mix(wxH(c + ivec3(0, 1, 0)), wxH(c + ivec3(1, 1, 0)), t.x), t.y);
-  float b = mix(mix(wxH(c + ivec3(0, 0, 1)), wxH(c + ivec3(1, 0, 1)), t.x), mix(wxH(c + ivec3(0, 1, 1)), wxH(c + ivec3(1, 1, 1)), t.x), t.y);
-  return mix(a, b, t.z);
+  vec3 i = floor(p), t = p - i;
+  return textureLod(uWxN, (mod(i, ${f(WXN_SIDE)}) + t * t * (3.0 - 2.0 * t) + 0.5) * ${f(1 / WXN_SIDE)}, 0.0).r;
 }
 // a billow: rounded lobes (1 at a lattice point) with creases between them (0)
 float wxBil(vec3 p) { return abs(2.0 * wxN(p) - 1.0); }
@@ -277,8 +278,8 @@ float wxBil(vec3 p) { return abs(2.0 * wxN(p) - 1.0); }
 vec4 wxWor(vec3 p, int s) {
   ivec3 b = ivec3(floor(p - 0.5));
   float d1 = 9.0, d2 = 9.0, id = 0.0, id2 = 0.0;
-  for (int k = 0; k < 2; k++) for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-    ivec3 g = b + ivec3(i, j, k);
+  for (int n = 0; n < 8; n++) { // (the 2 x 2 x 2 cells in one loop, x fastest as the three nested loops had them: FXC builds three nested loops round this many times slower)
+    ivec3 g = b + ivec3(n & 1, (n >> 1) & 1, n >> 2);
     vec3 fp = vec3(g) + 0.15 + 0.7 * vec3(wxH(g + ivec3(s, 0, 0)), wxH(g + ivec3(0, s + 1, 0)), wxH(g + ivec3(0, 0, s + 2))), r = fp - p;
     float d = dot(r, r);
     if (d < d1) { d2 = d1; d1 = d; id = wxH(g + ivec3(s + 5, s + 3, s + 1)); id2 = wxH(g + ivec3(s + 9, s + 7, s + 5)); } else if (d < d2) d2 = d;
