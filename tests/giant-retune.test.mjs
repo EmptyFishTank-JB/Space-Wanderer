@@ -197,7 +197,7 @@ test('lightning in the cloud: a bolt\'s own lights are marked for the lampshade 
   assert.ok(n >= 2 && n <= MAX_FLASH);
   // (the flash you see first, flagged; the rest not)
   assert.equal(data[5], 1); assert.equal(data[13], 1);
-  for (let i = 2; i < n; i++) assert.equal(data[i * 8 + 5], 0, 'a cell or a flicker');
+  for (let i = 2; i < n; i++) assert.equal(data[i * 8 + 5], 1, 'a cell or a flicker'); // (2026-12-30: the owner made the cells and flickers real hidden flashes, lit through the bolt glow (lightning3d.js cloudGlows), so they carry the flag too)
   assert.ok(MARCH_FS.includes('if (b.y > 0.5)') && MARCH_FS.includes('min(g2.x, 0.5) * (1.0 - 0.65 * clamp01(rSunK))'), 'the cap and the day\'s dimming for the cells and flickers only');
   assert.ok(MARCH_FS.includes(`gb / (1.0 + gb / ${BOLT_GLOW.cap}.0)`) && MARCH_FS.includes(`${BOLT_GLOW.lengthKm}.0 * U_HZT.z`), 'the bolts\' rolled off and diffused through the deck');
   assert.ok(!/min\(glowAt\(p\), 0\.5\)/.test(MARCH_FS));

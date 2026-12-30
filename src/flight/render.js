@@ -29,7 +29,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
-import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist } from './lightning3d.js';
+import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -53,7 +53,7 @@ import { rockOf, ROCK_NEAR } from './rocks.js';
 import { dryRock } from './gpu-terrain-dry-look.js';
 import { scatterWindow, scatterLayer, hasScatter } from './scatter.js';
 import { versionOf, TERRAIN_V2 } from './terrain-version.js';
-import { weatherOf, sampleAir, greatOf, cloudBands } from './atmosphere.js';
+import { weatherOf, sampleAir, greatOf, cloudBands, windShear } from './atmosphere.js';
 import { greatCenter, GREAT_ASPECT } from './greatstorm.js';
 import { auroraOf } from './aurora.js';
 import { GiantAir } from './haze.js';
@@ -1061,7 +1061,7 @@ export class SpaceRenderer {
     const atmo = atmoOf(b), limb = typePalette(b.b).limb || null;
     // (fade: how much of the painted sphere is left, high up: all of it at CLOUD_KM, none 180 km lower)
     const fx = clamp01((alt - (CLOUD_KM - 180)) / 180), fade = fx * fx * (3 - 2 * fx);
-    this.airMarch(A, { w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look, fade, storms: () => stormFlashes(b, mt, t), bolts: () => this.bolts, flow: { GF, FR, tex }, aurora: auroraOf(b), key: `${b.id}:${b.seed}` }, b);
+    this.airMarch(A, { w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look, fade, storms: () => stormFlashes(b, mt, t), stormsAt: (w) => stormFlashes(b, mt, w / 8), bolts: () => this.bolts, flow: { GF, FR, tex }, aurora: auroraOf(b), key: `${b.id}:${b.seed}` }, b);
     this.airFrame = { b, A, O, T0, T1, T2, alt, fade, cam };
     if (this.airDots) this.airDots.length = 0; else this.airDots = []; // (the specks drawn in it this frame: model, then airOver)
     if (this.airGlows) this.airGlows.length = 0; // (and the glows shed round the creatures with lights of their own)
@@ -1188,6 +1188,29 @@ export class SpaceRenderer {
     // elves high over the tops: lightning3d.js superChance, tle3d.js, docs/lightning/RESEARCH.md sections 5-6)
     const E = this.boltEye, lat = E ? Math.asin(Math.max(-1, Math.min(1, E.OB[2] / (Math.hypot(E.OB[0], E.OB[1], E.OB[2]) || 1)))) : 0;
     if (E && this.superTick !== tick && hash(tick, 31, b.seed % 1000) < superChance(here.storm, lat)) { this.superTick = tick; this.spawnDeep(tick, b.seed, alt, 'super'); }
+    // (each giant's own, lightning3d.js GIANT_LIGHTNING: the ice giants' deep flashes far below under any sky, now and then near enough to show a channel crossing the gap
+    // between the lower decks, rarely a superbolt; and walking flashes (spider lightning, rarely a megaflash) along the decks, in a storm and in the giant's background)
+    const LG = E ? lightningOf(weatherOf(b)) : null;
+    if (LG && this.bgTick !== tick && hash(tick, 41, b.seed % 1000) < bgChance(LG, lat, here.storm)) {
+      this.bgTick = tick;
+      const u = hash(tick, 43, b.seed % 977), d = bgDist(u), r = hash(tick, 47, b.seed % 977);
+      this.spawnDeep(tick, b.seed, alt, r < LG.superK ? 'super' : d < GAP_KM && r < LG.superK + LG.gapK ? 'gap' : 'deep', d);
+    }
+    if (LG && this.spiderTick !== tick && hash(tick, 53, b.seed % 1000) < spiderChance(LG, stormy, lat)) {
+      this.spiderTick = tick;
+      const kind = hash(tick, 59, b.seed % 977) < LG.megaK ? 'mega' : 'spider';
+      this.spawnDeep(tick, b.seed, alt, kind, spiderDist(kind, hash(tick, 61, b.seed % 977)));
+    }
+    // (the deck's hidden flashes near enough to hear: their thunder as each strikes, lightning3d.js cloudGlows; their light is the card's, gpu-air.js flashSources)
+    if (E) {
+      this.thunder = this.thunder || [];
+      if (this.thunder.length > 8) this.thunder.splice(0, this.thunder.length - 8); // (nobody listening: not kept)
+      const Wx = weatherOf(b), mt = o.scene ? o.scene.mt ?? t : t;
+      const gl = cloudGlows({ OB: E.OB, R: E.R, B: E.B, t, storm: here.storm, stormAt: (a, lo) => windShear(Wx, a, lo, mt).storm, within: HEAR_KM }, this.glowNear || (this.glowNear = []));
+      const t0 = this.glowT ?? t;
+      for (const G of gl) if (G.strikeAt > t0 && G.strikeAt <= t) { const th = glowThunder(G, E.OB); if (th) this.thunder.push(th); }
+      this.glowT = t;
+    }
     const fl = this.stepBolts(t);
     this.placeFlashes();
     return fl;
@@ -1196,12 +1219,13 @@ export class SpaceRenderer {
    * A deep flash in the water deck under you (lightning3d.js 'deep'), or a superbolt (kind 'super'): drawn and lit as the others, a deep flash's thunder lost on the way up (a
    * superbolt's heard if you're down near it). alt: km over the 1 bar level (high up, it's put out toward the horizon). A superbolt may make a fourth.
    */
-  spawnDeep(tick, seed, alt = 0, kind = 'deep') {
+  spawnDeep(tick, seed, alt = 0, kind = 'deep', dist = null) {
     const E = this.boltEye;
     this.bolts = (this.bolts || []).filter((q) => !q.over);
-    if (!E || this.bolts.length >= (kind === 'super' ? 4 : 3)) return;
-    const sk = kind === 'super' ? 1201 : 977, u = kind === 'super' ? hash(tick, 37, seed % 977) : hash(tick, 29, seed % 977);
-    this.bolts.push({ ...newFlash({ seed: (tick * sk + seed) >>> 0, kind, OB: E.OB, R: E.R, B: E.B, dist: deepDist(alt, u), Ld: E.Ld }), doneAt: null, deep: true });
+    if (!E || this.bolts.length >= (kind === 'super' || kind === 'mega' ? 4 : 3)) return;
+    const sk = { super: 1201, gap: 1301, spider: 1409, mega: 1511 }[kind] || 977, u = kind === 'super' ? hash(tick, 37, seed % 977) : hash(tick, 29, seed % 977);
+    // (dist: km, level, as the roll put it (a background flash, a walking one); else a deep flash's or a superbolt's own placing)
+    this.bolts.push({ ...newFlash({ seed: (tick * sk + seed) >>> 0, kind, OB: E.OB, R: E.R, B: E.B, dist: dist ?? deepDist(alt, u), Ld: E.Ld }), doneAt: null, deep: kind !== 'spider' && kind !== 'mega' });
   }
   /** The eye's place in a giant's air for its flashes (lightning3d.js): { OB (body-fixed km), R, B (its decks), f, r, u (the camera's axes, body-fixed), Ld (the way to the star) }. */
   eyeInGiant(b, cam) {
