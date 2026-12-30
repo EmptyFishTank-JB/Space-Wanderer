@@ -18,10 +18,10 @@ const faceOf = (n) => {
   return { F: i * 2 + s, u: n[(i + 1) % 3] / ai, v: n[(i + 2) % 3] / ai };
 };
 const dirOn = (F, u, v) => {
-  const i = F >> 1, d = [0, 0, 0];
-  d[i] = F & 1 ? 1 : -1; d[(i + 1) % 3] = u; d[(i + 2) % 3] = v;
-  const l = Math.hypot(d[0], d[1], d[2]);
-  return [d[0] / l, d[1] / l, d[2] / l];
+  // (the face's axis at +-1 and u, v on the next two, as numbers: one array made, not two; the same sums in the same order)
+  const i = F >> 1, s = F & 1 ? 1 : -1, x = i === 0 ? s : i === 1 ? v : u, y = i === 0 ? u : i === 1 ? s : v, z = i === 0 ? v : i === 1 ? u : s;
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l];
 };
 /** The lattice's points per face side (a cube face's middle is 2 R across). */
 export const latticeN = (body) => Math.max(8, Math.ceil((2 * body.R * 1000) / SHORE.cell));
@@ -116,17 +116,25 @@ function dt1(f, n, h, d, v, z) {
 }
 /** Squared distances (m^2) to the nearest dry point over a W x H grid of dry marks, cells cx by cy. */
 export function distanceTransform(dry, W, H, cx, cy) {
+  const job = distanceTransformGen(dry, W, H, cx, cy);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** distanceTransform as a job handing the frame back every TRANSFORM_STEP columns, then rows (the region's transform was 60 to 90 ms in one frame on a slow machine); the same numbers. */
+export const TRANSFORM_STEP = 16;
+export function* distanceTransformGen(dry, W, H, cx, cy) {
   const g = new Float64Array(W * H), n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
   for (let x = 0; x < W; x++) {
     for (let y = 0; y < H; y++) f[y] = dry[y * W + x] ? 0 : Infinity;
     dt1(f, H, cy, d, v, z);
     for (let y = 0; y < H; y++) g[y * W + x] = d[y];
+    if (x % TRANSFORM_STEP === TRANSFORM_STEP - 1) yield;
   }
   const out = new Float64Array(W * H);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) f[x] = g[y * W + x];
     dt1(f, W, cx, d, v, z);
     for (let x = 0; x < W; x++) out[y * W + x] = d[x];
+    if (y % TRANSFORM_STEP === TRANSFORM_STEP - 1) yield;
   }
   return out;
 }
@@ -143,11 +151,14 @@ export function* shoreRegionGen(body, nB) {
     for (let x = 0; x < M; x++) dry[y * M + x] = wetPoint(body, L.F, i0 - pad + x, j0 - pad + y, W) ? 0 : 1;
     yield;
   }
-  const d2 = distanceTransform(dry, M, M, cx, cy), dist = new Float32Array(n * n), half = 0.5 * Math.min(cx, cy);
+  const d2 = yield* distanceTransformGen(dry, M, M, cx, cy), dist = new Float32Array(n * n), half = 0.5 * Math.min(cx, cy);
   yield;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const v = d2[(y + pad) * M + x + pad], d = Math.sqrt(v);
-    dist[y * n + x] = v === 0 ? 0 : d > SHORE.reach ? SHORE.reach : Math.max(0, d - half);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const v = d2[(y + pad) * M + x + pad], d = Math.sqrt(v);
+      dist[y * n + x] = v === 0 ? 0 : d > SHORE.reach ? SHORE.reach : Math.max(0, d - half);
+    }
+    if (y % 64 === 63) yield;
   }
   return { F: L.F, i0, j0, n, N: L.N, dist };
 }
