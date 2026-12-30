@@ -166,6 +166,29 @@ export function auditGlsl(src) {
     memo.set(name, best);
     return best;
   };
+  /** The deepest loop nesting a function reaches with its calls put in (FXC builds nested loops many times slower than one loop of the same work): { depth, chain: the functions down to it }. */
+  const memoD = new Map();
+  const depthOf = (name, stack = new Set()) => {
+    if (memoD.has(name)) return memoD.get(name);
+    if (stack.has(name)) return { depth: 0, chain: [] };
+    stack.add(name);
+    let best = { depth: 0, chain: [name] };
+    for (const f of byName.get(name)) {
+      const ls = fnLoops.get(f), at = (i) => ls.filter((l) => i >= l.bodyStart && i < l.end).length;
+      for (const l of ls) if (l.depth > best.depth) best = { depth: l.depth, chain: [name] };
+      if (callRe) {
+        callRe.lastIndex = 0;
+        for (const m of f.body.matchAll(callRe)) {
+          if (!(m.index > 0 && byName.has(m[1]) && m[1] !== name)) continue;
+          const d = depthOf(m[1], stack), k = at(m.index) + d.depth;
+          if (d.depth > 0 && k > best.depth) best = { depth: k, chain: [name, ...d.chain] };
+        }
+      }
+    }
+    stack.delete(name);
+    memoD.set(name, best);
+    return best;
+  };
   const main = (byName.get('main') || [])[0];
   const countable = loops.filter((l) => l.count !== null);
   return {
@@ -177,6 +200,8 @@ export function auditGlsl(src) {
     nestedCountable: countable.filter((l) => l.depth > 1).length,
     inlined: main ? sizeOf('main', false) : code.length,
     unrolled: main ? sizeOf('main', true) : code.length,
+    loopDepth: main ? depthOf('main').depth : 0,
+    loopChain: main ? depthOf('main').chain : [],
     texInLoops,
     dynIndex,
     nestedBreak,

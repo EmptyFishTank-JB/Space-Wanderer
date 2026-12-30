@@ -123,7 +123,7 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   vec3 fc = texelFetch(uFace, ivec2(min(int(f.x - TEX_W * floor(f.x / TEX_W)), TEX_WI - 1), int(clamp(f.y, 0.0, TEX_H - 1.001))), 0).rgb;
   float dry = clamp((fc.r - fc.g) * 4.0 + (fc.r - fc.b) * 0.9 - 0.12, 0.0, 1.0) * (1.0 - sea);
   float iceG = smoothstep(0.78, 0.9, min(min(fc.r, fc.g), fc.b)) * (1.0 - sea);
-  float mpB = (FLAGS & CLOUDS) != 0 ? cloudCover(f.x + OFF, f.y, 1e9, 1) : 0.0;
+  float mpB = (FLAGS & CLOUDS) != 0 ? cloudBase(f.x + OFF, f.y) : 0.0;
   float thick = K3.w, ice = K3.z;
   float tw = uS[SH_CLV7].w;
   vec3 ps = wxDrift(tm * Rm, 1.25);
@@ -186,20 +186,13 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   return w;
 }
 
-float cbCellsId(float gx, float gy, int s, float pr, float bil, float soft, out float idOut) {
-  int i0 = int(floor(gx)), j0 = int(floor(gy));
-  float best = 0.0;
-  idOut = 0.0;
-  for (int n = 0; n < 9; n++) { // (the 3 x 3 cells in one loop, di fastest as the two nested loops had them: Direct3D's compiler builds nested loops many times slower)
-    int i = i0 + n % 3 - 1, j = j0 + n / 3 - 1;
-    if (hash3(i, j, s) > pr) continue;
-    float cx = float(i) + 0.15 + 0.7 * hash3(i, j, s + 2), cy = float(j) + 0.15 + 0.7 * hash3(i, j, s + 4), R = 0.2 + 0.25 * hash3(i, j, s + 6);
-    float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
-    if (v > 0.0) { float c = v >= 1.0 ? 1.0 : v * v * (3.0 - 2.0 * v); if (c > best) { best = c; idOut = hash3(i, j, s + 8); } }
-  }
-  return best;
+// one cell of a cumulus lattice (wxFine's, wxAnvil's, wx-here.js cbCells' twin): its cover at (gx, gy) cells where it beats best, and its id (no loop in here: the loops that walk the cells are flat)
+void cbCellStep(float gx, float gy, int i, int j, int s, float pr, float bil, float soft, inout float best, inout float id) {
+  if (hash3(i, j, s) > pr) return;
+  float cx = float(i) + 0.15 + 0.7 * hash3(i, j, s + 2), cy = float(j) + 0.15 + 0.7 * hash3(i, j, s + 4), R = 0.2 + 0.25 * hash3(i, j, s + 6);
+  float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
+  if (v > 0.0) { float c = v >= 1.0 ? 1.0 : v * v * (3.0 - 2.0 * v); if (c > best) { best = c; id = hash3(i, j, s + 8); } }
 }
-float cbCells(float gx, float gy, int s, float pr, float bil, float soft) { float id; return cbCellsId(gx, gy, s, pr, bil, soft, id); }
 // the covers of a column that wait on the pixel's footprint: the map's, the cumulus's, the storm's (the old deck's), the cumulonimbus cells (and the anvil's spread downwind, worked out where it is read)
 // (mpKnown: the map's cover where a neighbor within a kilometer or two has it already: a light tap reuses it instead of walking the map's octaves; negative: work it out)
 WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w, float mpKnown) {
@@ -212,37 +205,59 @@ WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w, float mpKnown) {
   if ((FLAGS & CUMULUS) != 0) q.cu = cumulusAt(q.cxy.x, q.cxy.y, foot / 1000.0);
   // the weather's own fair-weather cumulus (a world with no cumulus look has none of the old field): cells where the air is unstable and humid, their share by the column's cover, the mean beyond the footprint's resolve
   if ((FLAGS & STORM) != 0) q.st = stormCover(tm);
-  // the cells of three kinds in one loop with one call of cbCellsId (Direct3D's compiler builds each call as a copy; docs/engine/d3d-shaders.md), each with its arguments and its own billow as before:
+  // the cells of three kinds in one flat loop over their cells (cbCellStep: Direct3D's compiler builds each call as a copy; docs/engine/d3d-shaders.md), each with its arguments and its own billow as before:
   //   k 0, the weather's own fair-weather cumulus: cells where the air is unstable and humid, their share by the column's cover, the mean beyond the footprint's resolve
   //   k 1, the congestus: big cumulus on a coarse grid of cells, in the same clusters;  k 2, the cumulonimbus
   float fkU = foot / 1000.0 / CU_KM, fkG = foot / 1000.0 / WX_CGC, meanU = 0.1 * w.cCu;
   float clus = w.cCu > 0.02 || w.cCg > 0.02 ? detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1) : 0.0; // (in clusters and gaps)
   if (w.cCu > 0.02 && !(fkU < 0.4)) q.cu = max(q.cu, meanU);
-  for (int k = 0; k < 3; k++) {
-    bool on = k == 0 ? w.cCu > 0.02 && fkU < 0.4 : k == 1 ? w.cCg > 0.02 && fkG < 0.6 : w.cCb > 0.02;
+  // (the 27 cells in one flat loop, the three kinds' nine each in turn, di fastest: a kind's own numbers are set at its first cell, its result kept at its last, as the old calls returned it)
+  bool on = false;
+  float best = 0.0, id = 0.0, gx = 0.0, gy = 0.0, pr = 0.0, bil = 0.0, soft = 1.0;
+  int ci = 0, cj = 0, cs = 0;
+  for (int n = 0; n < 27; n++) {
+    int k = n / 9, m = n - 9 * k;
+    if (m == 0) {
+      on = k == 0 ? w.cCu > 0.02 && fkU < 0.4 : k == 1 ? w.cCg > 0.02 && fkG < 0.6 : w.cCb > 0.02;
+      best = 0.0; id = 0.0;
+      if (on) {
+        float kd = k == 0 ? 0.45 : k == 1 ? 1.3 : 0.9, cell = k == 0 ? CU_KM : k == 1 ? WX_CGC : CU_KM * WX_CELL;
+        bil = detailN(q.cxy.x / kd + (k == 0 ? 13.1 : k == 1 ? 8.3 : 3.3), q.cxy.y / kd + (k == 0 ? 7.7 : k == 1 ? 4.7 : 1.7)) - 0.5;
+        pr = k == 0 ? 0.6 * w.cCu * (0.4 + 1.2 * clus) : k == 1 ? w.cCg * smoothstep(0.3, 0.75, clus) * 2.0 : WX_CBP * w.cCb;
+        soft = k == 0 ? 0.5 + fkU * 0.8 : k == 1 ? 0.8 + fkG : 1.15;
+        cs = k == 0 ? 601 : k == 1 ? 933 : 811;
+        gx = q.cxy.x / cell; gy = q.cxy.y / cell; ci = int(floor(gx)); cj = int(floor(gy));
+      }
+    }
     if (!on) continue;
-    float kd = k == 0 ? 0.45 : k == 1 ? 1.3 : 0.9, cs = k == 0 ? CU_KM : k == 1 ? WX_CGC : CU_KM * WX_CELL;
-    float bil = detailN(q.cxy.x / kd + (k == 0 ? 13.1 : k == 1 ? 8.3 : 3.3), q.cxy.y / kd + (k == 0 ? 7.7 : k == 1 ? 4.7 : 1.7)) - 0.5;
-    float pr = k == 0 ? 0.6 * w.cCu * (0.4 + 1.2 * clus) : k == 1 ? w.cCg * smoothstep(0.3, 0.75, clus) * 2.0 : WX_CBP * w.cCb;
-    float id, c = cbCellsId(q.cxy.x / cs, q.cxy.y / cs, k == 0 ? 601 : k == 1 ? 933 : 811, pr, bil, k == 0 ? 0.5 + fkU * 0.8 : k == 1 ? 0.8 + fkG : 1.15, id);
-    if (k == 0) {
-      float own = c * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
-      if (fkU > 0.12) own += (meanU - own) * ((fkU - 0.12) / 0.28);
-      q.cu = max(q.cu, own);
-    } else if (k == 1) { q.cg = c; q.cgid = id; }
-    else { q.cb = c; q.cbid = id; }
+    cbCellStep(gx, gy, ci + m % 3 - 1, cj + m / 3 - 1, cs, pr, bil, soft, best, id);
+    if (m == 8) {
+      if (k == 0) {
+        float own = best * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
+        if (fkU > 0.12) own += (meanU - own) * ((fkU - 0.12) / 0.28);
+        q.cu = max(q.cu, own);
+      } else if (k == 1) { q.cg = best; q.cgid = id; }
+      else { q.cb = best; q.cbid = id; }
+    }
   }
   return q;
 }
 // the anvil's cover at a column: the cells upwind spread downwind (the high wind), thinning with the distance
 float wxAnvil(in WxF q, in Wx w) {
   float a = q.cb;
-  // (three steps upwind, then the overhang half a step downwind: one loop, one call of cbCells, in that order as before)
-  for (int m = 1; m < 5; m++) {
-    float d = float(m) * 5.5 / (CU_KM * WX_CELL);
-    float gx = m < 4 ? q.cxy.x / (CU_KM * WX_CELL) - w.wh.x * d : q.cxy.x / (CU_KM * WX_CELL) + w.wh.x * 0.5 * 5.5 / (CU_KM * WX_CELL);
-    float gy = m < 4 ? q.cxy.y / (CU_KM * WX_CELL) - w.wh.y * d : q.cxy.y / (CU_KM * WX_CELL) + w.wh.y * 0.5 * 5.5 / (CU_KM * WX_CELL);
-    a = max(a, cbCells(gx, gy, 811, WX_CBP * w.cCb, 0.0, 1.15) * (m < 4 ? 1.0 - 0.24 * float(m) : 0.55));
+  // (three steps upwind, then the overhang half a step downwind, nine cells each: one flat loop of 36, in that order; each step's most times its weight, the most of all kept as before)
+  float best = 0.0, id = 0.0, gx = 0.0, gy = 0.0;
+  int ci = 0, cj = 0;
+  for (int n = 0; n < 36; n++) {
+    int m = n / 9 + 1, c = n - 9 * (m - 1);
+    if (c == 0) {
+      float d = float(m) * 5.5 / (CU_KM * WX_CELL);
+      gx = m < 4 ? q.cxy.x / (CU_KM * WX_CELL) - w.wh.x * d : q.cxy.x / (CU_KM * WX_CELL) + w.wh.x * 0.5 * 5.5 / (CU_KM * WX_CELL);
+      gy = m < 4 ? q.cxy.y / (CU_KM * WX_CELL) - w.wh.y * d : q.cxy.y / (CU_KM * WX_CELL) + w.wh.y * 0.5 * 5.5 / (CU_KM * WX_CELL);
+      ci = int(floor(gx)); cj = int(floor(gy)); best = 0.0;
+    }
+    cbCellStep(gx, gy, ci + c % 3 - 1, cj + c / 3 - 1, 811, WX_CBP * w.cCb, 0.0, 1.15, best, id);
+    if (c == 8) a = max(a, best * (m < 4 ? 1.0 - 0.24 * float(m) : 0.55));
   }
   return a;
 }

@@ -567,7 +567,7 @@ void main() {
   vec3 tm = vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
   vec2 f = texUVG(tm);
   Wx w = wxBroad(tm, f, uGrid.z, vec3(0.0));
-  float mp = (FLAGS & CLOUDS) != 0 ? cloudCover(f.x + OFF, f.y, 1e9, 1) : 0.0;
+  float mp = (FLAGS & CLOUDS) != 0 ? cloudBase(f.x + OFF, f.y) : 0.0;
   if (uPack == 0) oColor = vec4(w.cCi, w.cCs, w.cAs, w.cNs);
   else if (uPack == 1) oColor = vec4(w.cAc, w.cCc, w.cCb, w.cCu);
   else if (uPack == 2) oColor = vec4(w.sys, w.hum, w.ins, w.zt);

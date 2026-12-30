@@ -398,7 +398,7 @@ vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv
   vec3 L = uS[SH_L].xyz;
   float H = uS[SH_EYE].x, sheetK = uS[SH_SKY2].w;
   int fl = int(uS[SH_FLG].x + 0.5);
-  float cl0 = (FLAGS & CLOUDS) != 0 ? cloudCover(fuv.x + OFF, fuv.y, 1e9, 5) : 0.0;
+  float cl0 = (FLAGS & CLOUDS) != 0 ? cloudBase(fuv.x + OFF, fuv.y) : 0.0;
   float Uf = beltWind(asin(sinLat(u)), SEAK) * (uO[14].w > 0.5 ? 1.0 + cl0 : 1.0);
   float mot = waterMottle(fuv.x, fuv.y, foot0);
   if ((fl & SF_CLOUDS) == 0) return vec4(1.0, 0.0, Uf, mot);
