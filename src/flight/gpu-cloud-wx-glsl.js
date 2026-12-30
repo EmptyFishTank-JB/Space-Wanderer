@@ -190,8 +190,8 @@ float cbCellsId(float gx, float gy, int s, float pr, float bil, float soft, out 
   int i0 = int(floor(gx)), j0 = int(floor(gy));
   float best = 0.0;
   idOut = 0.0;
-  for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
-    int i = i0 + di, j = j0 + dj;
+  for (int n = 0; n < 9; n++) { // (the 3 x 3 cells in one loop, di fastest as the two nested loops had them: Direct3D's compiler builds nested loops many times slower)
+    int i = i0 + n % 3 - 1, j = j0 + n / 3 - 1;
     if (hash3(i, j, s) > pr) continue;
     float cx = float(i) + 0.15 + 0.7 * hash3(i, j, s + 2), cy = float(j) + 0.15 + 0.7 * hash3(i, j, s + 4), R = 0.2 + 0.25 * hash3(i, j, s + 6);
     float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
@@ -211,37 +211,39 @@ WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w, float mpKnown) {
   else if ((FLAGS & CLOUDS) != 0) q.mp = cloudCover(f.x + OFF, f.y, foot, oct);
   if ((FLAGS & CUMULUS) != 0) q.cu = cumulusAt(q.cxy.x, q.cxy.y, foot / 1000.0);
   // the weather's own fair-weather cumulus (a world with no cumulus look has none of the old field): cells where the air is unstable and humid, their share by the column's cover, the mean beyond the footprint's resolve
-  if (w.cCu > 0.02) {
-    float fk = foot / 1000.0 / CU_KM, mean = 0.1 * w.cCu, own = mean;
-    if (fk < 0.4) {
-      float bil = detailN(q.cxy.x / 0.45 + 13.1, q.cxy.y / 0.45 + 7.7) - 0.5;
-      float clus = detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1); // (in clusters and gaps)
-      own = cbCells(q.cxy.x / CU_KM, q.cxy.y / CU_KM, 601, 0.6 * w.cCu * (0.4 + 1.2 * clus), bil, 0.5 + fk * 0.8) * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
-      if (fk > 0.12) own += (mean - own) * ((fk - 0.12) / 0.28);
-    }
-    q.cu = max(q.cu, own);
-  }
   if ((FLAGS & STORM) != 0) q.st = stormCover(tm);
-  // the congestus: big cumulus on a coarse grid of cells, in the same clusters
-  if (w.cCg > 0.02) {
-    float fk = foot / 1000.0 / WX_CGC, clus = detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1);
-    float bil = detailN(q.cxy.x / 1.3 + 8.3, q.cxy.y / 1.3 + 4.7) - 0.5;
-    if (fk < 0.6) q.cg = cbCellsId(q.cxy.x / WX_CGC, q.cxy.y / WX_CGC, 933, w.cCg * smoothstep(0.3, 0.75, clus) * 2.0, bil, 0.8 + fk, q.cgid);
-  }
-  if (w.cCb > 0.02) {
-    float bil = detailN(q.cxy.x / 0.9 + 3.3, q.cxy.y / 0.9 + 1.7) - 0.5;
-    q.cb = cbCellsId(q.cxy.x / (CU_KM * WX_CELL), q.cxy.y / (CU_KM * WX_CELL), 811, WX_CBP * w.cCb, bil, 1.15, q.cbid);
+  // the cells of three kinds in one loop with one call of cbCellsId (Direct3D's compiler builds each call as a copy; docs/engine/d3d-shaders.md), each with its arguments and its own billow as before:
+  //   k 0, the weather's own fair-weather cumulus: cells where the air is unstable and humid, their share by the column's cover, the mean beyond the footprint's resolve
+  //   k 1, the congestus: big cumulus on a coarse grid of cells, in the same clusters;  k 2, the cumulonimbus
+  float fkU = foot / 1000.0 / CU_KM, fkG = foot / 1000.0 / WX_CGC, meanU = 0.1 * w.cCu;
+  float clus = w.cCu > 0.02 || w.cCg > 0.02 ? detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1) : 0.0; // (in clusters and gaps)
+  if (w.cCu > 0.02 && !(fkU < 0.4)) q.cu = max(q.cu, meanU);
+  for (int k = 0; k < 3; k++) {
+    bool on = k == 0 ? w.cCu > 0.02 && fkU < 0.4 : k == 1 ? w.cCg > 0.02 && fkG < 0.6 : w.cCb > 0.02;
+    if (!on) continue;
+    float kd = k == 0 ? 0.45 : k == 1 ? 1.3 : 0.9, cs = k == 0 ? CU_KM : k == 1 ? WX_CGC : CU_KM * WX_CELL;
+    float bil = detailN(q.cxy.x / kd + (k == 0 ? 13.1 : k == 1 ? 8.3 : 3.3), q.cxy.y / kd + (k == 0 ? 7.7 : k == 1 ? 4.7 : 1.7)) - 0.5;
+    float pr = k == 0 ? 0.6 * w.cCu * (0.4 + 1.2 * clus) : k == 1 ? w.cCg * smoothstep(0.3, 0.75, clus) * 2.0 : WX_CBP * w.cCb;
+    float id, c = cbCellsId(q.cxy.x / cs, q.cxy.y / cs, k == 0 ? 601 : k == 1 ? 933 : 811, pr, bil, k == 0 ? 0.5 + fkU * 0.8 : k == 1 ? 0.8 + fkG : 1.15, id);
+    if (k == 0) {
+      float own = c * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
+      if (fkU > 0.12) own += (meanU - own) * ((fkU - 0.12) / 0.28);
+      q.cu = max(q.cu, own);
+    } else if (k == 1) { q.cg = c; q.cgid = id; }
+    else { q.cb = c; q.cbid = id; }
   }
   return q;
 }
 // the anvil's cover at a column: the cells upwind spread downwind (the high wind), thinning with the distance
 float wxAnvil(in WxF q, in Wx w) {
   float a = q.cb;
-  for (int m = 1; m < 4; m++) {
+  // (three steps upwind, then the overhang half a step downwind: one loop, one call of cbCells, in that order as before)
+  for (int m = 1; m < 5; m++) {
     float d = float(m) * 5.5 / (CU_KM * WX_CELL);
-    a = max(a, cbCells(q.cxy.x / (CU_KM * WX_CELL) - w.wh.x * d, q.cxy.y / (CU_KM * WX_CELL) - w.wh.y * d, 811, WX_CBP * w.cCb, 0.0, 1.15) * (1.0 - 0.24 * float(m)));
+    float gx = m < 4 ? q.cxy.x / (CU_KM * WX_CELL) - w.wh.x * d : q.cxy.x / (CU_KM * WX_CELL) + w.wh.x * 0.5 * 5.5 / (CU_KM * WX_CELL);
+    float gy = m < 4 ? q.cxy.y / (CU_KM * WX_CELL) - w.wh.y * d : q.cxy.y / (CU_KM * WX_CELL) + w.wh.y * 0.5 * 5.5 / (CU_KM * WX_CELL);
+    a = max(a, cbCells(gx, gy, 811, WX_CBP * w.cCb, 0.0, 1.15) * (m < 4 ? 1.0 - 0.24 * float(m) : 0.55));
   }
-  a = max(a, cbCells(q.cxy.x / (CU_KM * WX_CELL) + w.wh.x * 0.5 * 5.5 / (CU_KM * WX_CELL), q.cxy.y / (CU_KM * WX_CELL) + w.wh.y * 0.5 * 5.5 / (CU_KM * WX_CELL), 811, WX_CBP * w.cCb, 0.0, 1.15) * 0.55);
   return a;
 }
 

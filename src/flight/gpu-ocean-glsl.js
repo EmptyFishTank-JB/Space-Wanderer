@@ -181,8 +181,8 @@ float cloudCover(float fu, float fv, float footM, int octaves) {
 float cuCells(float gx, float gy, int s, float bil, float soft) {
   int i0 = int(floor(gx)), j0 = int(floor(gy));
   float best = 0.0;
-  for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
-    int i = i0 + di, j = j0 + dj;
+  for (int n = 0; n < 9; n++) { // (the 3 x 3 cells in one loop, di fastest as the two nested loops had them: Direct3D's compiler builds nested loops many times slower)
+    int i = i0 + n % 3 - 1, j = j0 + n / 3 - 1;
     if (hash3(i, j, s) > CUP) continue;
     float cx = float(i) + 0.12 + 0.76 * hash3(i, j, s + 2), cy = float(j) + 0.12 + 0.76 * hash3(i, j, s + 4), R = 0.16 + 0.26 * hash3(i, j, s + 6);
     float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
@@ -193,10 +193,13 @@ float cuCells(float gx, float gy, int s, float bil, float soft) {
 float cumulusAt(float x, float y, float footKm) {
   float fk = footKm / CU_KM;
   if (fk >= 0.4) return CUMEAN;
-  float bil = detailN(x / 0.45 + 13.1, y / 0.45 + 7.7) - 0.5, soft = 0.14 + fk * 0.8;
-  float best = cuCells(x / CU_KM, y / CU_KM, 601, bil, soft);
-  float x2 = (0.8 * x - 0.6 * y) / (CU_KM * 0.71) + 17.3, y2 = (0.6 * x + 0.8 * y) / (CU_KM * 0.71) + 5.9, b2 = cuCells(x2, y2, 701, bil, soft);
-  if (b2 > best) best = b2;
+  float bil = detailN(x / 0.45 + 13.1, y / 0.45 + 7.7) - 0.5, soft = 0.14 + fk * 0.8, best = 0.0;
+  // (the two lattices, the second turned, in one loop with one call: each call is a copy of cuCells in Direct3D's build; the first's cells, then the second's where higher, as before)
+  for (int k = 0; k < 2; k++) {
+    float gx = k == 0 ? x / CU_KM : (0.8 * x - 0.6 * y) / (CU_KM * 0.71) + 17.3, gy = k == 0 ? y / CU_KM : (0.6 * x + 0.8 * y) / (CU_KM * 0.71) + 5.9;
+    float b = cuCells(gx, gy, k == 0 ? 601 : 701, bil, soft);
+    if (k == 0 || b > best) best = b;
+  }
   best *= 0.92;
   return fk > 0.12 ? best + (CUMEAN - best) * ((fk - 0.12) / 0.28) : best;
 }
