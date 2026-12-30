@@ -136,8 +136,10 @@ Next wave:
 
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
-**Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):
+**The smoothness push (2026-12-30):**
 - [ ] **Single-frame hitches on the card** (2026-12-30, `docs/engine/hitches.md`): `node tools/hitch-run.mjs --realgpu --json hitch-after.json` on this branch, and `git worktree add ../sw-main <main before the merge>` then `node tools/hitch-run.mjs --realgpu --root ../sw-main --json hitch-before.json`: per event (cruise, audio, cam, sysmap, map, save, combat, dock, onfoot, undock, dock2, drop, jump) the worst frame, the frames over 16.7 ms and the p99, each slow frame with its cause (`--only` for some events, `--tree` for call trees). Then decide whether the scores' rooms are built ahead (about 50 to 75 MB held).
+
+**Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):
 - [ ] When the export arrives: `node tools/glb-pack.mjs` (if uncompressed) and `node tools/glb-manifest.mjs assets/stations/sagan-spire --name sagan-spire`, read its warnings, look at it in `dev/glb-viewer.html?dir=assets/stations/sagan-spire`, then set `AERO_KINDS.spire.glb` and wire the pads (`land_N`), contact (`pushSphere`), the walk from the hangars and the lifts, one at a time (the doc's last section).
 - [ ] The owner's real-card run of the loader: `node tools/glb-export.mjs`, then `node tools/glb-shots.mjs --realgpu`, `--realgpu --scene mavis --quick`, `--realgpu --budget 3 --zonemb 64` (no frame over budget while streaming, zero readbacks, no level popping in the fly-in).
 
