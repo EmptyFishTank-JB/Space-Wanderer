@@ -9,7 +9,7 @@
 //     (WALK_CARD.on = false: the processor's picture as before), both written and pixel-diffed.
 //
 //   node tools/walk-perf.mjs [--scene ship,shipwin,concourse,gallery,fight,promenade,keel,moonpool,hangar | all] [--realgpu] [--seconds 5] [--settle 2500]
-//                            [--warm 12000] [--profile] [--shots dir] [--ab] [--json out.json] [--query "a=1&b=2"] [--off]
+//                            [--warm 12000] [--profile] [--shots dir] [--ab] [--gfx "aa=off,bloom=0"] [--eval "expr"] [--json out.json] [--query "a=1&b=2"] [--off]
 //     scenes: ship (aboard the survey ship, a cabin wall ahead: no glass in view), shipwin (aboard, at the bridge's glass), concourse (the station's concourse
 //             hall, its crowd walking), gallery (the concourse's bay gallery glass, the hangar below), fight (an infiltration site, the alarm up, guards shooting),
 //             promenade (an aerostat's ring promenade), keel (the carrier's Keel Gallery), moonpool (the ocean station's moon pool concourse),
@@ -27,7 +27,7 @@ import { frameStatsOf, selfTop } from './cpu-frame-lib.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 5)), SETTLE = Number(opt('--settle', 2500)), JSON_OUT = opt('--json', ''), QUERY = opt('--query', '');
-const WARM = Number(opt('--warm', 12000)), PROFILE = flag('--profile'), SHOTS = opt('--shots', ''), AB = flag('--ab'), OFF = flag('--off'), PRESET = opt('--preset', 'HIGH');
+const GFX = opt('--gfx', ''), EVAL = opt('--eval', ''), WARM = Number(opt('--warm', 12000)), PROFILE = flag('--profile'), SHOTS = opt('--shots', ''), AB = flag('--ab'), OFF = flag('--off'), PRESET = opt('--preset', 'HIGH');
 const STATION = 'mw1:0.-1.-1.4', OCEAN = 'mw1:-1.-1.-1.0';
 const GROUPS = [
   { system: STATION, scenes: ['ship', 'shipwin', 'concourse', 'gallery', 'fight', 'hangar'] },
@@ -84,12 +84,13 @@ async function open(system, extra = '') {
   }
   await p.goto(`${base}/?${Q}&system=${encodeURIComponent(sys)}${extra ? '&' + extra : ''}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
-  await p.evaluate(async ([PRESET, OFF]) => {
+  await p.evaluate(async ([PRESET, OFF, GFX]) => {
     const G = await import('/src/render/graphics.js');
     for (const [id, v] of Object.entries(G.PRESETS[PRESET] || G.PRESETS.HIGH)) G.setGfx(id, v);
     G.setGfx('renderScale', 1); G.setGfx('renderer', 'gpu');
+    for (const kv of GFX.split(',').filter(Boolean)) { const [k, v] = kv.split('='); G.setGfx(k, /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v); }
     if (OFF) { const K = await import('/src/walk/walk-card.js').catch(() => null); if (K) K.WALK_CARD.on = false; }
-  }, [PRESET, OFF]);
+  }, [PRESET, OFF, GFX]);
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
   return p;
 }
@@ -108,7 +109,18 @@ const docked = (p) => p.evaluate(async () => {
 });
 
 const SETUPS = {
-  ship: async (p) => { await toShip(p); await p.evaluate(() => { const w = window.__pilot.walkUI.here.walker; w.x -= 0.9; w.yaw = Math.PI; w.pitch = -0.1; }); },
+  ship: async (p) => {
+    // (a room of the survey ship with no glass: no wall opening but doors, no well; at its middle, facing its back wall)
+    await toShip(p);
+    const r = await p.evaluate(() => {
+      const W = window.__pilot.walkUI.here.world, ok = (r) => !r.car && r.walls && Object.values(r.openings || {}).every((l) => Array.isArray(l) ? l.every((o) => o.kind === 'door' || o.kind === 'liftdoor' || o.kind === 'shaft') : true);
+      const rs = Object.values(W.rooms).filter(ok).sort((a, b) => (b.x[1] - b.x[0]) * (b.y[1] - b.y[0]) - (a.x[1] - a.x[0]) * (a.y[1] - a.y[0]));
+      const g = rs[0];
+      return g ? { id: g.id, x: (g.x[0] + g.x[1]) / 2, y: g.y[0] + 0.25 * (g.y[1] - g.y[0]), name: g.name } : null;
+    });
+    if (!r) throw new Error('no room without glass');
+    await put(p, r.id, r.x, r.y, Math.PI / 2, -0.05);
+  },
   shipwin: async (p) => { await toShip(p); await p.evaluate(() => { const w = window.__pilot.walkUI.here.walker; w.yaw = 0; w.pitch = -0.05; }); },
   concourse: async (p) => { const why = await docked(p); if (why) throw new Error(why); await put(p, 'cc_hall', 20, 0, 0, -0.04); },
   gallery: async (p) => {
@@ -189,12 +201,13 @@ const walkStats = (p) => p.evaluate(async () => {
   return { place: pl.walkUI.place, on: pl.walkUI.on, card: v && v.cardStats ? { ...v.cardStats } : null, tail: K ? { ...K.WALK_CARD.last, on: K.WALK_CARD.on, why: K.WALK_CARD.why, frames: K.WALK_CARD.frames } : null, filmFrom: (await import('/src/render/gpu/post-gl.js')).gpuPost()?.filmFrom };
 });
 
-/** A still of the page with the clock and Math.random pinned (after `frames` frames drawn so), as PNG bytes. */
+/** A still of the page with the clock and Math.random pinned and the grain off (after `frames` frames drawn so), as PNG bytes. */
 async function still(p, frames = 8) {
-  await p.evaluate(() => window.__pin(true));
+  // (the film's grain off for the still: its noise is drawn from Math.random, and the two ways call it a different number of times; the fringes and dark corners stay)
+  await p.evaluate(async () => { const F = await import('/src/render/film.js'); window.__grainWas = F.filmPart('grain'); F.setFilmPart('grain', 0); window.__pin(true); });
   await p.evaluate((n) => new Promise((ok) => { let k = 0; const f = () => (++k >= n ? ok() : requestAnimationFrame(f)); requestAnimationFrame(f); }), frames);
   const png = await p.screenshot({ type: 'png' });
-  await p.evaluate(() => window.__pin(false));
+  await p.evaluate(async () => { window.__pin(false); const F = await import('/src/render/film.js'); F.setFilmPart('grain', window.__grainWas); });
   return png;
 }
 /** Two PNGs compared in the page (decoded by the browser): bytes that differ, the largest difference, of how many. */
@@ -223,6 +236,7 @@ try {
         await p.waitForTimeout(SETTLE);
         const r = await stats(p, SECONDS);
         r.walk = await walkStats(p);
+        if (EVAL) { r.eval = await p.evaluate(`(async () => (${EVAL}))()`).catch((e) => `error: ${e.message}`); console.log(`  eval: ${JSON.stringify(r.eval)}`); }
         console.log(`\n${id}  (${r.walk.place}${r.walk.on ? '' : ', not walking'}; ${r.cb.fps.toFixed(1)} fps)`);
         console.log(`  cb   ${fmt(r.cb)}`);
         console.log(`  js   ${fmt(r.js)}`);

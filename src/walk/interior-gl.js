@@ -18,10 +18,13 @@ const MAX_FAILS = 3;
 /** Whether the pass times itself on the card (the check tool turns it on). */
 export const INTERIOR_TIMER = { on: false };
 /**
- * Floats a triangle (one instance each): x0, y0, x1, y1 | x2, y2, mode (0 flat, 1 clamped, 2 wrapping), shade (tri()'s 0..) | 1/z at the corners, e | u/z at the corners, atlas x |
- * v/z at the corners, atlas y | texture w, h | the flat color (four bytes, the last word).
+ * Floats a triangle (one instance each): x0, y0, x1, y1 | x2, y2, mode (0 flat, 1 clamped, 2 wrapping), shade (tri()'s 0..) | the reference point rx, ry, e, 0 |
+ * the weights' planes about it: w0, dw0/dx, dw0/dy, w1 | dw1/dx, dw1/dy, w2, dw2/dx | dw2/dy, 1/z, d(1/z)/dx, d(1/z)/dy | u/z, its two slopes, atlas x | v/z, its two slopes, atlas y |
+ * texture w, h | the flat color (four bytes, the last word). The planes are worked out here in doubles, about a point on the screen near the triangle (planes()): the shader then
+ * only adds small terms, so its single floats land on tri()'s texel where the corners themselves are far off the screen (a wall cut at the near plane, seen down its length:
+ * evaluated from the corners in single floats, about one pixel in a hundred took the next texel there, docs/engine/walk-perf.md).
  */
-const VF = 23;
+const VF = 35;
 /** Textures up to this many texels are known by their picture (a hash of the texels), bigger ones by their object. */
 const HASH_MAX = 1 << 14;
 /** The depth: 1/z is written as 1 - (1/z) / IZ_SPAN (1/z at most 1 / 0.05 m = 20). */
@@ -35,14 +38,19 @@ precision highp float;
 uniform vec2 uSize;
 layout(location = 0) in vec4 aP0; // x0, y0, x1, y1
 layout(location = 1) in vec4 aP1; // x2, y2, mode, shade
-layout(location = 2) in vec4 aZ;  // 1/z at the corners, e
-layout(location = 3) in vec4 aU;  // u/z at the corners, atlas x
-layout(location = 4) in vec4 aV;  // v/z at the corners, atlas y
-layout(location = 5) in vec2 aT;  // texture w, h
-layout(location = 6) in vec4 aCol; // the flat color, 0..1
-flat out vec4 vP0;
+layout(location = 2) in vec4 aR;  // the reference point, e
+layout(location = 3) in vec4 aW0; // w0, dw0/dx, dw0/dy, w1
+layout(location = 4) in vec4 aW1; // dw1/dx, dw1/dy, w2, dw2/dx
+layout(location = 5) in vec4 aW2; // dw2/dy, 1/z, its slopes
+layout(location = 6) in vec4 aU;  // u/z, its slopes, atlas x
+layout(location = 7) in vec4 aV;  // v/z, its slopes, atlas y
+layout(location = 8) in vec2 aT;  // texture w, h
+layout(location = 9) in vec4 aCol; // the flat color, 0..1
 flat out vec4 vP1;
-flat out vec4 vZ;
+flat out vec4 vR;
+flat out vec4 vW0;
+flat out vec4 vW1;
+flat out vec4 vW2;
 flat out vec4 vU;
 flat out vec4 vV;
 flat out vec2 vT;
@@ -56,16 +64,18 @@ void main() {
   vec3 w = k == 0 ? vec3(1.0 + e.y + e.z, -e.y, -e.z) : k == 1 ? vec3(-e.x, 1.0 + e.x + e.z, -e.z) : vec3(-e.x, -e.y, 1.0 + e.x + e.y);
   vec2 P = w.x * A + w.y * B + w.z * C;
   gl_Position = vec4(P / uSize * 2.0 - 1.0, 0.5, 1.0); // (texel row y is the picture's row y, as the frame's)
-  vP0 = aP0; vP1 = aP1; vZ = aZ; vU = aU; vV = aV; vT = aT; vCol = aCol;
+  vP1 = aP1; vR = aR; vW0 = aW0; vW1 = aW1; vW2 = aW2; vU = aU; vV = aV; vT = aT; vCol = aCol;
 }`;
 const DRAW_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp sampler2D uAtlas;
 uniform float uHull; // 1: the hull (no 1/z kept: the interior's effects leave it alone)
-flat in vec4 vP0;
 flat in vec4 vP1;
-flat in vec4 vZ;
+flat in vec4 vR;
+flat in vec4 vW0;
+flat in vec4 vW1;
+flat in vec4 vW2;
 flat in vec4 vU;
 flat in vec4 vV;
 flat in vec2 vT;
@@ -73,17 +83,16 @@ flat in vec4 vCol;
 layout(location = 0) out vec4 oC;
 layout(location = 1) out vec4 oZ;
 void main() {
-  vec2 a = vP0.xy, b = vP0.zw, c = vP1.xy, p = gl_FragCoord.xy;
-  float ia = 1.0 / ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-  float w0 = ((c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x)) * ia, w1 = ((a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x)) * ia, w2e = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) * ia;
-  float E = -vZ.w;
+  vec2 d = gl_FragCoord.xy - vR.xy; // (from the triangle's reference point: small numbers, the planes' own)
+  float w0 = vW0.x + vW0.y * d.x + vW0.z * d.y, w1 = vW0.w + vW1.x * d.x + vW1.y * d.y, w2e = vW1.z + vW1.w * d.x + vW2.x * d.y;
+  float E = -vR.z;
   if (w0 < E || w1 < E || w2e < E) discard;
-  float w2 = 1.0 - w0 - w1, iz = w0 * vZ.x + w1 * vZ.y + w2 * vZ.z;
+  float iz = vW2.y + vW2.z * d.x + vW2.w * d.y;
   vec3 col;
   if (vP1.z < 0.5) col = floor(vCol.rgb * 255.0 + 0.5);
   else {
     int tw = int(vT.x), th = int(vT.y);
-    int ix = int((w0 * vU.x + w1 * vU.y + w2 * vU.z) / iz), iy = int((w0 * vV.x + w1 * vV.y + w2 * vV.z) / iz); // (truncated toward zero, as tri()'s | 0)
+    int ix = int((vU.x + vU.y * d.x + vU.z * d.y) / iz), iy = int((vV.x + vV.y * d.x + vV.z * d.y) / iz); // (truncated toward zero, as tri()'s | 0)
     if (vP1.z > 1.5) { ix -= tw * int(floor(float(ix) / float(tw))); iy -= th * int(floor(float(iy) / float(th))); }
     ix = clamp(ix, 0, tw - 1); iy = clamp(iy, 0, th - 1);
     vec4 t = texelFetch(uAtlas, ivec2(int(vU.w) + ix, int(vV.w) + iy), 0);
@@ -206,6 +215,29 @@ void main() {
   o = r;
 }`;
 
+/**
+ * A triangle's weights and its 1/z, u/z and v/z as planes about a reference point (the middle of its box, kept on the w x h picture), written into V from o: rx, ry, (e, 0 left to the
+ * caller), w0, dw0/dx, dw0/dy, w1, dw1/dx, dw1/dy, w2, dw2/dx, dw2/dy, 1/z and its slopes, u/z and its slopes (one float skipped for the atlas x), v/z and its slopes. The weights
+ * are tri()'s edge functions over the area (w2 the third edge's own, the one its test uses); 1/z, u/z and v/z interpolate with 1 - w0 - w1 as tri() does. Corners: [x, y, 1/z, u/z, v/z]
+ * (the hull's [x, y, z]: 1/z from z, no texels). Exported for the tests.
+ */
+export function planes(V, o, A, B, C, hull, W, H) {
+  const ax = A[0], ay = A[1], bx = B[0], by = B[1], cx = C[0], cy = C[1];
+  const ia = 1 / ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+  const clampTo = (v, hi) => (v < 0 ? 0 : v > hi ? hi : v);
+  const rx = clampTo((Math.min(ax, bx, cx) + Math.max(ax, bx, cx)) / 2, W), ry = clampTo((Math.min(ay, by, cy) + Math.max(ay, by, cy)) / 2, H);
+  const w0 = ((cx - bx) * (ry - by) - (cy - by) * (rx - bx)) * ia, w0x = -(cy - by) * ia, w0y = (cx - bx) * ia;
+  const w1 = ((ax - cx) * (ry - cy) - (ay - cy) * (rx - cx)) * ia, w1x = -(ay - cy) * ia, w1y = (ax - cx) * ia;
+  const w2 = ((bx - ax) * (ry - ay) - (by - ay) * (rx - ax)) * ia, w2x = -(by - ay) * ia, w2y = (bx - ax) * ia;
+  const lin = (k, pa, pb, pc) => { V[k] = w0 * pa + w1 * pb + (1 - w0 - w1) * pc; V[k + 1] = w0x * (pa - pc) + w1x * (pb - pc); V[k + 2] = w0y * (pa - pc) + w1y * (pb - pc); };
+  V[o] = rx; V[o + 1] = ry;
+  V[o + 4] = w0; V[o + 5] = w0x; V[o + 6] = w0y; V[o + 7] = w1;
+  V[o + 8] = w1x; V[o + 9] = w1y; V[o + 10] = w2; V[o + 11] = w2x;
+  V[o + 12] = w2y;
+  if (hull) { lin(o + 13, 1 / A[2], 1 / B[2], 1 / C[2]); V[o + 16] = V[o + 17] = V[o + 18] = V[o + 20] = V[o + 21] = V[o + 22] = 0; }
+  else { lin(o + 13, A[2], B[2], C[2]); lin(o + 16, A[3], B[3], C[3]); lin(o + 20, A[4], B[4], C[4]); }
+}
+
 function program(gl, vs, fs, what) {
   const sh = (type, src) => {
     const s = gl.createShader(type);
@@ -293,9 +325,9 @@ export class InteriorCard {
     this.plan = new AtlasPlan(this.atlasW, this.atlasH);
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
-    for (let i = 0; i < 5; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, VF * 4, i * 16); gl.vertexAttribDivisor(i, 1); }
-    gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 2, gl.FLOAT, false, VF * 4, 80); gl.vertexAttribDivisor(5, 1);
-    gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, true, VF * 4, 88); gl.vertexAttribDivisor(6, 1); // (the flat color's four bytes, the triangle's last word)
+    for (let i = 0; i < 8; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, VF * 4, i * 16); gl.vertexAttribDivisor(i, 1); }
+    gl.enableVertexAttribArray(8); gl.vertexAttribPointer(8, 2, gl.FLOAT, false, VF * 4, 128); gl.vertexAttribDivisor(8, 1);
+    gl.enableVertexAttribArray(9); gl.vertexAttribPointer(9, 4, gl.UNSIGNED_BYTE, true, VF * 4, 136); gl.vertexAttribDivisor(9, 1); // (the flat color's four bytes, the triangle's last word)
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
     this.empty = gl.createVertexArray();
     this.verts = new Float32Array(VF * 4096); this.words = new Uint32Array(this.verts.buffer);
@@ -377,7 +409,7 @@ export class InteriorCard {
   fill(L, slots, hull) {
     const n = L.length >> 2;
     if (this.verts.length < n * VF) { let m = this.verts.length; while (m < n * VF) m *= 2; this.verts = new Float32Array(m); this.words = new Uint32Array(this.verts.buffer); }
-    const V = this.verts, U = this.words, e = hull ? 1e-6 : 1e-4; // (the processor's edge tests: renderShip's -1e-6, tri()'s -1e-4)
+    const V = this.verts, U = this.words, e = hull ? 1e-6 : 1e-4, W = this.vw || 0, H = this.vh || 0; // (the processor's edge tests: renderShip's -1e-6, tri()'s -1e-4)
     for (let i = 0, o = 0; i < L.length; i += 4, o += VF) {
       const A = L[i], B = L[i + 1], C = L[i + 2], m = L[i + 3];
       V[o] = A[0]; V[o + 1] = A[1]; V[o + 2] = B[0]; V[o + 3] = B[1]; V[o + 4] = C[0]; V[o + 5] = C[1];
@@ -386,9 +418,8 @@ export class InteriorCard {
       else if (m.tex) { const at = slots.get(m.tex); ax = at[0]; ay = at[1]; tw = m.tex.w; th = m.tex.h; mode = m.tex.wrap ? 2 : 1; sh = Math.round((m.shade ?? 1) * 256); }
       else col = m.color >>> 0;
       V[o + 6] = mode; V[o + 7] = sh;
-      if (hull) { V[o + 8] = 1 / A[2]; V[o + 9] = 1 / B[2]; V[o + 10] = 1 / C[2]; V[o + 12] = V[o + 13] = V[o + 14] = V[o + 16] = V[o + 17] = V[o + 18] = 0; }
-      else { V[o + 8] = A[2]; V[o + 9] = B[2]; V[o + 10] = C[2]; V[o + 12] = A[3]; V[o + 13] = B[3]; V[o + 14] = C[3]; V[o + 16] = A[4]; V[o + 17] = B[4]; V[o + 18] = C[4]; }
-      V[o + 11] = e; V[o + 15] = ax; V[o + 19] = ay; V[o + 20] = tw; V[o + 21] = th; U[o + 22] = col;
+      planes(V, o + 8, A, B, C, hull, W, H);
+      V[o + 10] = e; V[o + 11] = 0; V[o + 27] = ax; V[o + 31] = ay; V[o + 32] = tw; V[o + 33] = th; U[o + 34] = col;
     }
     return n;
   }
@@ -423,6 +454,7 @@ export class InteriorCard {
     gl.uniform2f(u.uSize, w, h); gl.uniform1i(u.uAtlas, 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    this.vw = w; this.vh = h; // (the reference points are kept on the picture: planes())
     const run = (L, hull) => {
       const n = this.fill(L, slots, hull);
       if (!n) return;
