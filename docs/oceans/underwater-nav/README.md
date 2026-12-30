@@ -80,7 +80,27 @@ The drive: afloat at the start; F F (DIVE), W and Q; pictures at 20, 80 and 200 
 
 Results: `run.txt` and `run.json` (SwiftShader here: **the frame times are the software card's**, 0.5 to 1 s a frame, not the owner's 3060 Ti). The coordinator's `--realgpu` run writes `run-realgpu.txt`.
 
-RUN_TABLE
+The final SwiftShader run (1,180 s wall time for 119 s of dive; readbacks 0 in every step):
+
+```
+underwater test drive (SwiftShader: frame times are the software card's), step 0.1 s a frame, 960x540
+step            sim s   depth m  speed m/s  vz m/s  seabed m  pitch  ballast  hull  frames  avg ms  p95 ms  readbacks
+01-afloat         2.2      0.6        0.4    -0.1     253.5     -2  surface  100%      19  2720.2  40475.2          0
+02-depth-20       8.8     21.9       11.2    -7.2     230.2    -45  dive     100%      70   817.3  1087.6          0
+03-depth-80      16.3     82.0       12.2    -8.7     167.7    -45  dive     100%      79   627.7   744.1          0
+04-depth-200     29.7    201.9       12.3    -9.1      42.0    -45  dive     100%     138   736.8  1193.1          0
+05-wreck         38.2    232.8       11.6    -0.4       7.1      3  neutral  100%      89   693.7   830.9          0
+06-wreck-nose    39.5    234.4       11.8     0.1       6.5      3  neutral  100%      18   922.4  1142.8          0
+07-vents         72.1    217.2       12.0     0.5       7.5     -1  neutral  100%     240   705.1   867.3          0
+08-turn          78.5    219.2       11.1    -0.4       4.9     -1  neutral  100%      68   734.6   835.1          0
+09-ascent-40     97.7     35.5       14.6    11.1     191.4     45  surface  100%     196  1022.0  1375.4          0
+10-near-surface  100.6      4.6       14.7    11.1     224.3     45  surface  100%      34  1128.0  1293.3          0
+11-breach       101.3      0.0       13.1     9.3     231.8     42  surface  100%      11  1113.7  1252.7          0
+12-splash       103.8      0.9       12.1    -8.1     229.6    -27  surface  100%      30   940.9  1289.3          0
+13-afloat-end   119.1      0.6        1.7     0.0     228.2      2  surface  100%     157   814.4   959.2          0
+```
+
+From it: on the way down it passes 20, 80 and 200 m at 11 to 12 m/s, 45 degrees nose down, sinking 7 to 9 m/s. Along the floor the tool's pilot holds the keel 5 to 7.5 m over it at 11.6 to 12 m/s, in NEUTRAL, with the tanks at 82%. The climb from 219 m to the surface takes 22 s (blown, nose up, the jet burst on and off its meter: 14.7 m/s, rising 11 m/s). It breaches at 9.3 m/s and splashes down at -8.1 m/s, and 15 s later it lies afloat (0.6 m, still).
 
 ## Shots (SwiftShader, 960x540 of the game's 320x180)
 
@@ -99,7 +119,7 @@ RUN_TABLE
 1. **The feel of the water.** Does the Pill feel heavy and slow in the water and light on the surface? Things to try: the float at rest, the drag when you let go of the throttle (from 12 m/s it slows to a crawl within about six lengths), the 45-degree limit, the 40 m turning circle. Tell me if it should be quicker (a racer) or more ponderous (a submersible).
 2. **Ballast on the bumpers.** Is RB/LB stepping SURFACE, NEUTRAL, DIVE, with LB held to blow, natural on the pad? Or should the triggers be ballast, as Grok Bot's spec 5.5 suggests (then thrust moves elsewhere)?
 3. **The dive itself.** Is a powered dive with the planes (left stick Y) plus DIVE ballast the right way down, or should flooding alone sink it faster (it sinks at 0.65 m/s flooded today)?
-4. **The breach and the splash.** With the jets and nose up from depth, the middle of the hull clears the water by about 3 m. Too much or too little?
+4. **The breach and the splash.** With the jets, nose up and the tanks blown from depth, it leaves the water rising 9 to 11 m/s, so its middle goes about 6.5 m over the water (its keel 5 m) before it falls back. It is dramatic for a 10-tonne craft. Too much (more drag at the exit, or no jet burst on the climb) or just right for a racer?
 5. **Navigation in the gloom.** At 200 m and more, on Damian's clear water, the under-water pass leaves the floor dim but visible. Is the HUD enough to find the marks by: the surface arrow, the mark caret, the sonar? The headlights don't visibly light the floor (see TODO).
 6. **The HUD's density** at 1X: it is the racing HUD's size. Is anything missing, or too much?
 
