@@ -219,6 +219,12 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
 
 ## Next up
 
+- **Effects queued by the owner (2026-12-30), after the smoothness round.** Card only; the processor path keeps what it draws. Each starts with shots and a frame-time budget on the RTX:
+  - **Sky lighting on ships and stations (image-based light from the drawn sky):** the procedural sky (stars, Milky Way band, atmosphere scattering, the nearby planet's disk and its lit side) rendered into a small cube map a few times a second, filtered for diffuse and a few blur levels for shine, and used to light hulls: ambient from the sky's color, a sheen from what's around. Planetshine becomes part of it. No photo skies.
+  - **Water reflections of ships, stations and the shore:** the sea, lakes and rock pools mirror what stands over them, not only the sky. Planar reflection for the sea near you (one reflected pass at low resolution), screen-space reflection where cheaper; ripples bend the reflection; Fresnel kept.
+  - **Color grading per place and mood:** one grading pass (a 3D lookup table or lift/gamma/gain), set per place: colder in ice giants, warmer at sunset, each station's own mood, underwater, the jump. Blends between places; works before the palette/dither options.
+  - **Painted material maps on models:** normal, roughness, metalness and occlusion maps from Blender exports (the Sagan Spire first) read by the .glb loader (`src/models/glb/`) and lit by the sky lighting above; still in the pixel style at 1X, sharper at higher render scales.
+
 - **Coast blur, part 2 (left open 2026-12-28, `docs/coast-blur/README.md` "Still open"):** the breakers on beach shelves are written but not yet seen in a shot; foam lines and wet-sand run-up on the land side are not done. Also seen there: a saguaro standing in shallow water off Tamsin's shore (plants seem to be placed by the land's height and not the sea mask).
 - **Cockpit HUD styles per ship (owner, 2026-12-22):** if the Beetle's hologram dash works, use it as one of several cockpit HUD designs. Some ships get physical panel readouts (screens in the dash), others hologram panels, others their own designs. Each ship type declares its style and its blocks' placement, from the same HUD data, so the content is shared and only the presentation differs.
 - **Visual target: Alien Isolation's fidelity, at our pixel resolution (owner, 2026-12-22).** Taking principles only:
