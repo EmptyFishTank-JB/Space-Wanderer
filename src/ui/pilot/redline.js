@@ -8,6 +8,7 @@ import { v3 } from '../../flight/world3d.js';
 import { dirToWorld } from '../../flight/craft.js';
 import { haptics } from '../haptics.js';
 import { promptOf } from '../controls.js';
+import { newHullVoice, hullVoiceStep } from '../../audio/hull-voice.js';
 
 /** The pressure (bar) under which the ship counts as down in a giant's clouds, for the optional prompt (the ammonia deck's tops are near 0.75 bar). */
 export const CLOUD_BAR = 0.75;
@@ -35,9 +36,24 @@ export function redlineOps(pl) {
     if (!c || c !== s.ship) { if (c && c.kind !== 'suit') pl.say('No redline burn: this craft\'s drive can\'t take it', 2); return; }
     c.rlAsk = cmd === 'redlineAbort' ? 'abort' : 'toggle';
   }
+  let hv = null;
+  /**
+   * The hull's own voice under pressure (src/audio/hull-voice.js): the flown craft in a giant's air creaking and groaning by its pressure against its rating, popping in a fast
+   * descent, ticking as it settles; held while the burn is lit and just after one of its own hull sounds (rl). The groans rumble.
+   */
+  function hullVoice(rl) {
+    const s = pl.session, c = s && pl.flying && s[pl.flying];
+    if (!c || !c.air || !(c.air.rated > 0)) { if (hv) hv.t = null; return; }
+    hv = hv || newHullVoice(Math.floor((s.t || 0) * 1000) ^ 0x5a17);
+    for (const e of hullVoiceStep(hv, { t: s.t, bar: c.air.bar, rated: c.air.rated, burn: !!(c.redline && c.redline.on), redline: rl })) {
+      sound.play(e.name, { k: e.k * 0.8, pitch: e.pitch });
+      if (e.name === 'hullGroan') haptics.fire('hullGroan', e.rumble);
+    }
+  }
   /** Each step (after the flight's): the cues heard and felt, the drive's strain, the rumble's push; a ship mended or replaced (the insurer, a tow) starts whole. */
   function redlineTick(dt) {
     const s = pl.session, sh = s && s.ship, r = sh && sh.redline;
+    hullVoice(!!(r && r.events && r.events.some((e) => e === 'creak' || e === 'groan' || e === 'breakup')));
     if (!r) { if (sound.redline) sound.redline(null, dt); return; }
     // (the hull put right in one go, as the insurer's new ship or a tow's patch-up does: the burn's damage goes with the old one)
     if ((sh.hull ?? 1) > (r.hullSeen ?? sh.hull ?? 1) + 0.5) redlineReset(sh);

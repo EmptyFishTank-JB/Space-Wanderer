@@ -20,6 +20,7 @@ import { hash } from '../render/gfx.js';
 import * as WM from './watermesh.js';
 import { wreckMesh, ventMesh, beaconMesh, lineMesh } from './divemesh.js';
 import { SUB, newSub, subStep, axesOf, pressureAt, warnOf, WARN_NAMES, massOf, volumeAt, RHO_W } from './subdive.js';
+import { newHullVoice, hullVoiceStep } from '../audio/hull-voice.js';
 
 const D2R = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** The camera's views round the craft (the button's round). */
@@ -116,6 +117,12 @@ export class DiveSession {
       if (this.t - this.crushT > 2.5) { this.respawnPlayer(); ev.push({ type: 'respawn' }); }
     } else if (dt > 0) ev = subStep(s, dt, inp, this.env());
     else { const e = this.env(); s.eta = e.sea(s.x, s.y).h; s.floor = e.floor(s.x, s.y); s.alt = s.z - SUB.H / 2 - s.floor; s.depth = Math.max(0, s.eta - s.z); }
+    // the hull's voice under the water's pressure (src/audio/hull-voice.js), the pressure over the surface's against the rating's: { type: 'hull', name, k, pitch, rumble }
+    if (this.crushT == null && dt > 0) {
+      const p0 = pressureAt(0, this.g), sp = s.spec || SUB;
+      this.hullV = this.hullV || newHullVoice(0x51b);
+      for (const h of hullVoiceStep(this.hullV, { t: this.t, bar: pressureAt(s.depth, this.g) - p0, rated: pressureAt(sp.RATED, this.g) - p0 })) ev.push({ type: 'hull', ...h });
+    } else if (this.hullV) this.hullV.t = null;
     for (const e of ev) {
       if (e.type === 'dive') this.msg('UNDER THE SURFACE');
       else if (e.type === 'surfaced') this.msg('SURFACED');

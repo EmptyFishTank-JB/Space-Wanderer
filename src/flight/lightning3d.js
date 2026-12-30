@@ -50,6 +50,14 @@ export const KINDS = {
   deep: { share: 0.08, grid: { w: 28, h: 30, mode: 'down', eta: [1.0, 1.8], maxSteps: 260 }, span: [8, 13], speed: 200, estSteps: 110, strokes: [2, 4], gap: [0.06, 0.45], light: 16, bright: 1.6 },
   // (never rolled by kindOf (share 0): a roll of its own, superChance)
   super: { share: 0, grid: { w: 30, h: 34, mode: 'down', eta: [1.0, 1.6], maxSteps: 300 }, span: [14, 22], speed: 200, estSteps: 120, strokes: [3, 6], gap: [0.08, 0.45], light: 30, bright: 3.2 },
+  // (the kinds below are never rolled by kindOf either: each its own roll, render.js storm)
+  // gap: a channel between the NH4SH deck and the water deck under it, seen when a deep flash is near enough (the ice giants' far-below lightning, RESEARCH.md section 7)
+  gap: { share: 0, grid: { w: 30, h: 44, mode: 'down', eta: [1.1, 2.0], maxSteps: 400 }, span: [20, 60], speed: 200, estSteps: 150, strokes: [2, 4], gap: [0.06, 0.45], light: 10, bright: 1.4 },
+  // spider: walking lightning, a long level channel creeping along a deck's base or from tower to tower, its positive end at ~1.8x10^4 m/s, so it walks across the sky over
+  // 0.5-3 s, branches lighting in turn, the path behind it re-lit by recoil leaders (K-changes) as it goes (RESEARCH.md section 8). grow: the breakdown model's steps a frame.
+  spider: { share: 0, grid: { w: 64, h: 26, mode: 'crawl', eta: [1.0, 1.6], maxSteps: 480 }, span: [10, 60], speed: 18, estSteps: 205, strokes: [1, 3], gap: [0.08, 0.5], light: 5, bright: 0.9, walk: true, grow: 14 },
+  // mega: a megaflash, the same walk 100-700 km long over 2.5-17 s (the 2020 records: 768 km, 17.1 s)
+  mega: { share: 0, grid: { w: 96, h: 30, mode: 'crawl', eta: [1.0, 1.5], maxSteps: 800 }, span: [100, 700], speed: 40, estSteps: 410, strokes: [2, 5], gap: [0.1, 0.5], light: 9, bright: 1.1, walk: true, grow: 6 },
 };
 export const KIND_NAMES = Object.keys(KINDS);
 /** s: how fast a stroke's light falls (the channel's own ~100 µs, smeared by the eye and the frame: a stroke is bright for a frame, gone in four). */
@@ -124,9 +132,19 @@ export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = nu
   const s = [n[1] * e[2] - n[2] * e[1], n[2] * e[0] - n[0] * e[2], n[0] * e[1] - n[1] * e[0]];
   // its heights from the decks (km over the 1 bar level)
   const deck = B.deck, base = deck.mid - 0.8 * deck.down, low = B.low, water = B.water;
-  const span = K.span[0] + (K.span[1] - K.span[0]) * Rn();
+  let span = K.span[0] + (K.span[1] - K.span[0]) * Rn();
+  if (kind === 'mega') span = K.span[0] + (K.span[1] - K.span[0]) * ((span - K.span[0]) / (K.span[1] - K.span[0])) ** 2.5; // (most megaflashes 100-200 km, a few far longer)
   let top, len = span, tilt = (Rn() - 0.5) * 0.5;
   if (kind === 'crawl') top = base - 0.9 + 1.5 * Rn(); // (the level it runs at: along the deck's base, now under it, now in it)
+  else if (kind === 'spider' || kind === 'mega') {
+    // (along the deck's base, or (a spider, two in five) through the deck's towers from one to the next, near its upper body)
+    const towers = kind === 'spider' && Rn() < 0.4;
+    top = (towers ? deck.mid + 0.3 * deck.up : base) - 0.6 + 1.2 * Rn();
+  } else if (kind === 'gap') {
+    // (from the NH4SH deck's underside down to the water deck's top: the clear gap between them crossed)
+    top = low.mid - 0.6 * low.down;
+    len = Math.max(6, top - (water ? water.mid + 0.6 * water.up : low.mid - 25 * (B.k || 1)));
+  }
   else if (kind === 'intra') { top = deck.mid + deck.up * 0.2 + deck.down * 0.2 * Rn(); tilt = (Rn() - 0.5) * 1.4; }
   else if (kind === 'down') {
     top = base + 2.5 + 1.5 * Rn();
@@ -143,7 +161,29 @@ export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = nu
   F.night = Ld ? Math.max(0, Math.min(1, (0.08 - (n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2])) / 0.16)) : 1;
   F.tle = tlePlan(F, tle);
   for (const ev of F.tle) plan.end = Math.max(plan.end, ev.at + ev.end);
+  if (K.walk) F.kc = recoilPlan(seed, lead);
   return F;
+}
+
+/**
+ * A walking flash's recoils (K-changes: recoil leaders running back along the channel already made, re-lighting it), over its walk of lead seconds: [{ at (s into the walk),
+ * peak, w (how much of the lit path behind the tip it re-lights, a share of the whole), tau (s) }]. Seeded; a gap of 60-450 ms between them (Earth's K-changes: tens of ms
+ * apart, in bursts).
+ */
+export function recoilPlan(seed, lead) {
+  const R = rng(seed ^ 0x7c3b11), out = [];
+  for (let at = 0.04 + 0.12 * R(); at < lead; at += 0.06 + 0.39 * R() ** 1.5) out.push({ at, peak: 0.35 + 0.65 * R(), w: 0.08 + 0.3 * R(), tau: 0.025 + 0.04 * R() });
+  return out;
+}
+/** The recoils' light at a time a (s into the walk): { k, w } (the brightest one now, and the share of the path it lights). */
+export function recoilAt(kc, a) {
+  let k = 0, w = 0;
+  for (const r of kc) {
+    if (r.at > a) break;
+    const v = r.peak * Math.exp(-(a - r.at) / r.tau);
+    if (v > k) { k = v; w = r.w; }
+  }
+  return { k, w };
 }
 
 /**
@@ -163,6 +203,115 @@ export function superChance(stormy, lat) {
  * toward the horizon you look over (so the sprites over it, 250-350 km up, show in the same view as it, not straight over your head), at most 900 km.
  */
 export const deepDist = (alt, u) => (alt < 30 ? 4 + 40 * u : Math.min(900, 40 + alt * (3 + 8 * u)));
+
+// ───────── each giant's own lightning (RESEARCH.md sections 7-8) ─────────
+/**
+ * A giant's lightning beyond its storms' own rolls: bg (deep flashes a second far below and far off, under any sky: the background of a giant whose lightning is deep), gapK
+ * (of those within GAP_KM, the share seen as a channel crossing the gap between the lower decks), superK (the share of them that is a superbolt), spider (walking flashes
+ * a second along the decks under any sky), and stormSpider / megaK (the walking flashes a roll in a storm, and the share of those a megaflash, at a storm's full strength).
+ * Mavis 1102 and the gas giants keep the storm's rolls alone (bg 0); the ice giants, whose air is calmer and whose lightning sits deep (Voyager 2's radio), get the far-below
+ * background, Uranus's (and the ice giant beside Mavis 1102's) about three times Neptune's (Uranus's sferics more common and stronger than Neptune's).
+ */
+export const GIANT_LIGHTNING = {
+  gas: { bg: 0, gapK: 0, superK: 0, spider: 0, stormSpider: 0.01, megaK: 0.04 },
+  uranus: { bg: 0.12, gapK: 0.6, superK: 0.02, spider: 0.004, stormSpider: 0.006, megaK: 0.05 },
+  neptune: { bg: 0.04, gapK: 0.6, superK: 0.01, spider: 0.0015, stormSpider: 0.004, megaK: 0.05 },
+  ice: { bg: 0.08, gapK: 0.6, superK: 0.015, spider: 0.003, stormSpider: 0.005, megaK: 0.05 },
+};
+/** km: a background deep flash nearer than this (level) may show its channel crossing the gap (kind 'gap'). */
+export const GAP_KM = 90;
+/** A giant's lightning (GIANT_LIGHTNING) from its weather: the ice giant beside Mavis 1102 as Uranus; a generated ice giant (its weather made cold, 70 K) its own. */
+export function lightningOf(W) {
+  const id = (W && W.id) || '';
+  if (id === 'mavis_ice' || id === 'uranus') return GIANT_LIGHTNING.uranus;
+  if (id === 'neptune') return GIANT_LIGHTNING.neptune;
+  if (W && (W.methane || (id.startsWith('gen:') && W.referenceTempK <= 80))) return GIANT_LIGHTNING.ice;
+  return GIANT_LIGHTNING.gas;
+}
+/** The latitude weighting every giant's deep lightning has (superChance's): 0.25 at the equator to 1 past 60 degrees (Juno: most north of 40 degrees). */
+export function polarK(lat) {
+  const sl = Math.abs(Math.sin(lat)), x = Math.max(0, Math.min(1, (sl - 0.42) / (0.87 - 0.42)));
+  return 0.25 + 0.75 * x * x * (3 - 2 * x);
+}
+/** The chance a roll (8 a second) of a background deep flash: the giant's rate, by latitude, up to three times in a storm over you. */
+export const bgChance = (L, lat, storm = 0) => (L.bg > 0 ? (L.bg / 8) * polarK(lat) * (1 + 2 * Math.max(0, Math.min(1, storm))) : 0);
+/** How far off (km, level) a background deep flash is put for a roll u: mostly far (30-400 km, the middle ~230 km): the far glows under you, now and then a nearer one. */
+export const bgDist = (u) => 30 + 370 * u ** 0.75;
+/** The chance a roll of a walking flash: under a storm (stormy 0..1, from 0.15 up), and the giant's background, by latitude. */
+export const spiderChance = (L, stormy, lat) => (stormy > 0.15 ? L.stormSpider * stormy : 0) + (L.spider / 8) * polarK(lat);
+/** How far off (km, level) a walking flash is put: a spider 5-40 km, a megaflash 20-200 km (so long that it runs over you either way). */
+export const spiderDist = (kind, u) => (kind === 'mega' ? 20 + 180 * u : 5 + 35 * u);
+
+// ───────── the deck's own hidden flashes (the old flickers, made real) ─────────
+/**
+ * Intra-cloud flashes buried in the main deck round you, too many to grow one by one: each a real flash's timing (flashPlan 'intra': the glow before the leader, the leader's
+ * crossing, the stroke and its re-strikes, the dim between) and place, its light spread through the deck by the march's bolt glow (the lampshade). Stateless, so the same at any
+ * frame rate and in any order: the ground under you cut in cells CELL_KM across, each a chance (rate) each second of a flash starting at a seeded moment in it. Most are far
+ * and only glow; those within HEAR_KM are heard (render.js storm, glowThunder).
+ */
+export const GLOW = { cellKm: 45, reach: 22, rate: [0.16, 0.4], stormK: 0.6, kmax: 2.5, body: 0.4, k: 2 };
+const glowPlans = new Map();
+const planOf = (seed) => {
+  let P = glowPlans.get(seed);
+  if (!P) { P = flashPlan('intra', seed); P.lead = (KINDS.intra.span[0] + (KINDS.intra.span[1] - KINDS.intra.span[0]) * h01(seed, 3, 9)) / KINDS.intra.speed; if (glowPlans.size > 512) glowPlans.delete(glowPlans.keys().next().value); glowPlans.set(seed, P); }
+  return P;
+};
+/** A flash's light at age a (s from its start), on its plan P (with P.lead): the glow before its leader, the leader's, the strokes'. -1 once it's over. */
+export function glowLight(P, a) {
+  if (a < 0) return 0;
+  if (a < P.pre) return 0.12 * (a / P.pre);
+  const b = a - P.pre;
+  if (b < P.lead) return 0.12 + 0.1 * (b / P.lead);
+  const dt = b - P.lead;
+  if (dt > P.end) return -1;
+  let k = 0, lastT = 0;
+  for (const s of P.strokes) { if (dt < s.t) break; const x = dt - s.t; k += s.peak * Math.exp(-x / STROKE_TAU) + (x < s.cc ? s.ccK * (1 - x / s.cc) : 0); lastT = s.t; }
+  // (and the in-cloud body of an intra-cloud flash: its channels' continuous glow through the cloud between the pulses, hundreds of ms long, fading out)
+  return k + 0.05 * Math.exp(-(dt - lastT) / 0.12) + GLOW.body * (1 - dt / P.end);
+}
+/**
+ * The hidden flashes round the eye now: [{ p (body-fixed km), range (km), k, d (km from the eye), strikeAt (s), seed }]. o: { OB, R, B, t, storm (0..1 over you), stormAt
+ * (lat, lon → 0..1: the storm there; optional), within (km: only cells this near, for the thunder), cells (the grid's half-width in cells, 6) }.
+ */
+export function cloudGlows({ OB, R, B, t, storm = 0, stormAt = null, within = Infinity, cells = 6 }, out = []) {
+  out.length = 0;
+  const len = Math.hypot(OB[0], OB[1], OB[2]) || 1, lat = Math.asin(Math.max(-1, Math.min(1, OB[2] / len))), lon = Math.atan2(OB[1], OB[0]);
+  const deck = R + B.deck.mid, cell = GLOW.cellKm / R, ci = Math.floor(lat / cell), base = GLOW.rate[0] + GLOW.rate[1] * Math.max(0, Math.min(1, storm)), top = base + GLOW.stormK;
+  const w0 = Math.floor(t), k = B.k || 1;
+  for (let di = -cells; di <= cells; di++) {
+    const i = ci + di, la = (i + 0.5) * cell, cl = Math.max(0.05, Math.cos(la)), step = cell / cl, cj = Math.floor(lon / step);
+    if (within < Infinity && Math.abs(la - lat) * R > within + GLOW.cellKm) continue;
+    for (let dj = -cells; dj <= cells; dj++) {
+      const j = cj + dj;
+      for (let w = w0 - 1; w <= w0; w++) {
+        const u = h01(i * 7919 + j, w, 61);
+        if (u > top) continue;
+        const a = (i + h01(i, j, w * 3 + 1)) * cell, o = (j + h01(i, j, w * 3 + 2)) * step;
+        if (u > base && !(stormAt && u < base + GLOW.stormK * stormAt(a, o))) continue; // (more where a storm is)
+        const seed = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(w, 83492791)) >>> 0, P = planOf(seed), start = w + 0.9 * h01(i, j, w * 3 + 3);
+        const L = glowLight(P, t - start);
+        if (!(L > 0.004)) continue;
+        const hgt = deck - (2 + 6 * h01(i, j, w * 3 + 4)) * k; // (buried in the deck: 2-8 km under its middle, times the layers' scale)
+        const p = [hgt * Math.cos(a) * Math.cos(o), hgt * Math.cos(a) * Math.sin(o), hgt * Math.sin(a)], d = Math.hypot(p[0] - OB[0], p[1] - OB[1], p[2] - OB[2]);
+        if (d > within) continue;
+        out.push({ p, range: GLOW.reach * (0.7 + 0.6 * h01(i, j, w * 3 + 5)) * Math.sqrt(k), k: Math.min(GLOW.kmax, L * KINDS.intra.bright * GLOW.k), d, strikeAt: start + P.pre + P.lead, seed });
+      }
+    }
+  }
+  return out;
+}
+/** A hidden flash's thunder (glows within HEAR_KM): from a short level channel at its place, as thunderFrom hears it, softer (the cloud round it), or null past hearing. */
+export function glowThunder(G, OB, c = SOUND_KMS) {
+  if (!(G.d <= HEAR_KM)) return null;
+  const R = rng(G.seed ^ 0x3e1), L = 4 + 5 * R(), n = 8, segs = [];
+  const ax = [R() - 0.5, R() - 0.5, R() - 0.5], al = Math.hypot(...ax) || 1;
+  for (let i = 0; i < n; i++) {
+    const s = (i + 0.5) / n - 0.5, m = [0, 1, 2].map((q) => G.p[q] + (ax[q] / al) * s * L - OB[q]);
+    segs.push({ d: Math.hypot(...m), L: L / n, w: 1 });
+  }
+  const th = thunderFrom(segs, c);
+  return { ...th, loud: th.loud * 0.55, crack: th.crack * 0.3, lp: Math.min(th.lp, 900), hidden: true };
+}
 
 /** A cell of the grid as a point in the flash's local km (along e, along s, up n), before the fine kinks. */
 function cellLocal(F, c) {
@@ -235,14 +384,16 @@ export function flashStep(F, t, budget = 4000) {
     // (the model grown a share a frame: during the glow before it up to half its steps, then on to the end at most GROW_STEPS a frame (more only to keep up with the leader's
     // pace), so its cost is spread over the frames and the leader can be drawn from early on)
     const want = Math.max(0, (age - P.pre) * F.rate), st = F.st;
-    const ahead = age < P.pre ? Math.max(30, (age / P.pre) * 0.5 * KINDS[F.kind].estSteps) : Infinity, cap = Math.max(GROW_STEPS, want - st.step + 30);
+    const ahead = age < P.pre ? Math.max(30, (age / P.pre) * 0.5 * KINDS[F.kind].estSteps) : Infinity, cap = Math.max(KINDS[F.kind].grow ?? GROW_STEPS, want - st.step + 30);
     let n = 0;
     while (!st.done && st.step < ahead && n < Math.min(cap, budget)) { boltGrow(st, 10); n += 10; }
     if (st.done && !F.segs) layOut(F);
     if (F.segs && want >= F.hitStep) { if (F.strikeAt == null) { F.strikeAt = F.born + P.pre + F.hitStep / F.rate; struck = true; } }
     else {
       const front = F.segs ? want / F.hitStep : Math.min(0.98, want / Math.max(1, st.step + 40));
-      F.ph = { phase: age < P.pre ? 'pre' : 'leader', front, k: 0, flash: age < P.pre ? 0.12 * (age / P.pre) : 0.12 + 0.1 * front, struck: false, ks: null, residual: 0, dt: null };
+      // (a walking flash: the recoils re-lighting the path behind its tip as it goes)
+      const kc = F.kc && age >= P.pre ? recoilAt(F.kc, age - P.pre) : null;
+      F.ph = { phase: age < P.pre ? 'pre' : 'leader', front, k: 0, flash: age < P.pre ? 0.12 * (age / P.pre) : 0.12 + 0.1 * front + (kc ? 0.8 * kc.k : 0), struck: false, ks: null, residual: 0, dt: null, kc: kc ? kc.k : 0, kw: kc ? kc.w : 0 };
       return F.ph;
     }
   }
@@ -282,6 +433,7 @@ export function eachLit(F, fn) {
       if (t > ph.front) continue;
       // (the leader: a faint channel, its tips bright for the step just taken)
       L = (0.07 + 0.5 * Math.exp(-((ph.front - t) * lead) / 0.03)) * (0.45 + 0.55 * Math.sqrt(cur));
+      if (ph.kc > 0.01 && t > ph.front - ph.kw) L += ph.kc * (0.35 + 0.65 * Math.sqrt(cur)); // (a recoil re-lighting the path just walked)
     } else if (onMain) L = ph.k + ph.residual;
     else {
       L = 0;
@@ -322,6 +474,11 @@ export function lightsOf(F) {
   if (ph.phase !== 'stroke') {
     const at = ph.phase === 'pre' || !F.st.cells.length ? cellLocal(F, F.st.cells[0]) : tipOf(F);
     out.push({ p: toBody(F, at), range: K.light * 0.8, k: ph.flash * K.bright });
+    // (a walking flash: the cloud lit in a band moving with it, brighter where a recoil runs back along the path)
+    if (K.walk && F.segs && ph.phase === 'leader') for (const back of [0.5, 1]) {
+      const u = Math.max(0, ph.front - back * Math.max(0.06, ph.kw));
+      out.push({ p: toBody(F, alongPath(F, u)), range: K.light * 1.4 + 0.03 * Math.min(F.len, 80), k: (0.1 + ph.kc) * K.bright * 0.9 });
+    }
     return out;
   }
   const k = (ph.k + ph.residual) * K.bright;
@@ -335,7 +492,7 @@ export function lightsOf(F) {
     if (depth > 0.5) out.push({ p: toBody(F, [mid[0], mid[1], h]), range: big ? Math.min(90, Math.max(20, 1.3 * depth)) : Math.min(60, Math.max(8, 0.75 * depth)), k: kk * Math.min(1, 8 / depth) ** 0.35 });
   };
   spot(F.tops, k * 0.55);
-  if (F.kind === 'deep' || big) spot(F.lowTop, k * 0.7);
+  if (F.kind === 'deep' || F.kind === 'gap' || big) spot(F.lowTop, k * 0.7);
   return out;
 }
 
@@ -366,6 +523,8 @@ export function thunderOf3d(F, OB, c = SOUND_KMS) {
     for (let i = 0; i < tail; i++) bins[n + i] = Math.max(0.12, bins[n - 1] || 0) * Math.exp(-i / (tail * 0.35)) * (0.8 + 0.2 * Math.sin(i * 0.37 + F.seed));
     return { ...th, bins, dur: bins.length * (th.dur / n), crack: th.crack * 0.15, loud: Math.min(1, th.loud * 2.5 + 0.15), lp: Math.min(th.lp, 110), super: true };
   }
+  // (a walking flash's: a long rolling rumble, its arrivals spread over the channel's length; the crack softened, the high notes lost along it)
+  if (KINDS[F.kind].walk) return { ...th, crack: th.crack * 0.35, lp: Math.min(th.lp, 700), walk: true };
   return th;
 }
 

@@ -13,7 +13,8 @@
 // Nothing here knows the picture's size or a fixed focal length: rays are laid out from the camera's axes and the focal length in pixels, so a second eye is another call.
 import { airPhase } from './card-time.js';
 import { airTables, AIR_NOISE, AIR_NP, airLitK, AIR_DH } from './haze.js';
-import { DARK_KM } from './atmosphere.js';
+import { DARK_KM, windShear } from './atmosphere.js';
+import { cloudGlows, glowLight, flashPlan } from './lightning3d.js';
 import { auroraVec4s, auroraSeen } from './aurora.js';
 import { apCoeffs, AP, ringShadowTable, UNDER, RING_FILL } from './giant-scale.js';
 
@@ -253,17 +254,16 @@ const fh = (a, b, c) => {
 };
 /**
  * The lights inside the clouds this frame, as the march reads them: MAX_FLASH pairs of vec4s, [center (body-fixed km from the middle), its reach (km)], [strength, 1 a bolt's own light
- * (BOLT_GLOW) or 0 a storm cell's or a flicker's, 0, 0].
- * From Fm: storms() (the face's own cells: [x, y, z (body-fixed direction), 1 - cos of the reach, strength]), OB (the eye), R, B (the layers), t (s, for the flickers), and
- * bolts (boltLights' segments in the camera's axes, with the view's axes). Intra-cloud flickers: cells 45 km across round you, a few lit in any tenth of a second, more in
- * the storm (storm, 0..1, the eye's place). Deterministic in t. Returns { data, n }.
+ * (BOLT_GLOW, the lampshade), 0, 0]. Every light is a real flash's now (2026-12-30: the old random flickers made real): the 3D flashes' own (lightning3d.js lightsOf, render.js
+ * placeFlashes) first; then the giant's storm cells (Fm.stormsAt(w): render.js stormFlashes for the second w, the same cells its face flickers with from orbit), each an
+ * intra-cloud flash's timing at its place; then the deck's hidden flashes round you (lightning3d.js cloudGlows: cells 45 km across, more in the storm, the eye's storm and
+ * each cell's own (Fm.W, Fm.mt)). All through the bolt glow; the nearest and brightest take the slots left. Deterministic in t. Returns { data, n }.
  */
 export function flashSources(Fm, bolts, view, storm = 0, out = new Float32Array(MAX_FLASH * 8)) {
   out.fill(0);
-  const B = Fm.B, R = Fm.R, OB = Fm.OB, list = [], deck = R + B.deck.mid;
-  const push = (p, range, k, bolt = 0) => { const d = Math.hypot(p[0] - OB[0], p[1] - OB[1], p[2] - OB[2]); list.push({ p, range, k, bolt, rank: k * range / (20 + d) }); };
-  for (const s of (Fm.storms ? Fm.storms() : [])) push([s[0] * deck, s[1] * deck, s[2] * deck], Math.min(260, Math.sqrt(2 * s[3]) * R), s[4] * 1.4);
-  // (a 3D flash's own lights, where it is in the cloud: lightning3d.js lightsOf, render.js placeFlashes)
+  const B = Fm.B, R = Fm.R, OB = Fm.OB, list = [], deck = R + B.deck.mid, t = Fm.t || 0;
+  const push = (p, range, k, bolt = 1) => { const d = Math.hypot(p[0] - OB[0], p[1] - OB[1], p[2] - OB[2]); list.push({ p, range, k, bolt, rank: k * range / (20 + d) }); };
+  // (a 3D flash's own lights, where it is in the cloud)
   for (const q of bolts || []) if (q.b3 && q.lightsB) for (const L of q.lightsB) { push(L.p, L.range, L.k, 1); list[list.length - 1].rank += 100; } // (first claim on the slots: the flash you see)
   if (bolts && view) {
     const { al, n } = boltLights(bolts.filter((q) => !q.b3), view), T0 = Fm.T0, T1 = Fm.T1, T2 = Fm.T2, { f, r, u } = view.cam;
@@ -273,22 +273,31 @@ export function flashSources(Fm, bolts, view, storm = 0, out = new Float32Array(
       push([OB[0] + dot(w, T0), OB[1] + dot(w, T1), OB[2] + dot(w, T2)], 5, al[o + 3] * 0.45, 1);
     }
   }
-  // the flickers: cells of the ground under you, a tenth of a second at a time
-  const len = Math.hypot(OB[0], OB[1], OB[2]) || 1, lat = Math.asin(Math.max(-1, Math.min(1, OB[2] / len))), lon = Math.atan2(OB[1], OB[0]);
-  const cell = 45 / R, tick = Math.floor((Fm.t || 0) * 10), rate = 0.03 + 0.12 * storm, ci = Math.floor(lat / cell);
-  for (let di = -6; di <= 6; di++) {
-    const i = ci + di, la = (i + 0.5) * cell, cl = Math.max(0.05, Math.cos(la)), step = cell / cl, cj = Math.floor(lon / step);
-    for (let dj = -6; dj <= 6; dj++) {
-      const j = cj + dj;
-      if (fh(i, j, tick) > rate) continue;
-      const a = (i + fh(i, j, 3)) * cell, o = (j + fh(i, j, 5)) * step, h = deck - (2 + 6 * fh(i, j, tick + 7)) * B.k;
-      push([h * Math.cos(a) * Math.cos(o), h * Math.cos(a) * Math.sin(o), h * Math.sin(a)], 18 + 30 * fh(i, j, 9), 0.45 + 0.75 * fh(i, j, tick + 11));
+  // the storm cells: each second's cells, each an intra-cloud flash starting at a seeded moment in its second, buried a few km in the deck
+  const cellsAt = Fm.stormsAt || (Fm.storms ? () => Fm.storms() : null);
+  if (cellsAt) for (let w = Math.floor(t) - 1; w <= Math.floor(t); w++) {
+    const S = cellsAt(w);
+    for (let i = 0; i < S.length; i++) {
+      const s = S[i], seed = (Math.imul(w, 2654435761) ^ Math.imul(i + 1, 40503)) >>> 0, L = glowLight(stormPlan(seed), t - (w + 0.9 * fh(w, i, 77)));
+      if (!(L > 0.004)) continue;
+      const h = deck - (2 + 5 * fh(w, i, 79)) * (B.k || 1);
+      push([s[0] * h, s[1] * h, s[2] * h], Math.min(60, Math.max(8, 0.35 * Math.sqrt(2 * s[3]) * R)), Math.min(2, L * s[4] * 1.6));
     }
   }
+  // the deck's hidden flashes round you
+  const Wx = Fm.W, mt = Fm.mt ?? t;
+  for (const G of cloudGlows({ OB, R, B, t, storm, stormAt: Wx ? (a, lo) => windShear(Wx, a, lo, mt).storm : null }, glowList)) push(G.p, G.range, G.k);
   list.sort((a, b) => b.rank - a.rank);
   const n = Math.min(MAX_FLASH, list.length);
-  for (let i = 0; i < n; i++) { const L = list[i], o = i * 8; out[o] = L.p[0]; out[o + 1] = L.p[1]; out[o + 2] = L.p[2]; out[o + 3] = L.range; out[o + 4] = L.k; out[o + 5] = L.bolt; } // (y: 1 a bolt's own light, BOLT_GLOW)
+  for (let i = 0; i < n; i++) { const L = list[i], o = i * 8; out[o] = L.p[0]; out[o + 1] = L.p[1]; out[o + 2] = L.p[2]; out[o + 3] = L.range; out[o + 4] = L.k; out[o + 5] = L.bolt; } // (y: 1 a bolt's light, BOLT_GLOW)
   return { data: out, n };
+}
+const glowList = [], stormPlans = new Map();
+/** A storm cell's flash plan (an intra-cloud flash's, lightning3d.js flashPlan), kept a while. */
+function stormPlan(seed) {
+  let P = stormPlans.get(seed);
+  if (!P) { P = flashPlan('intra', seed); P.lead = 0.04 + 0.05 * fh(seed, 1, 3); if (stormPlans.size > 256) stormPlans.delete(stormPlans.keys().next().value); stormPlans.set(seed, P); }
+  return P;
 }
 
 // ───────── the wisps round the eye (stage 5, card only) ─────────

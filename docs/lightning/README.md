@@ -114,3 +114,38 @@ The owner asked for the two realistic gas-giant kinds still missing. RESEARCH.md
 - **The elf ring** is held 60 ms (real ones last under 1 ms) and reads as a soft blue halo. Say if it's too strong.
 - **Rarity**: a superbolt every ~5 minutes at best under the strongest polar storm, and rarer elsewhere. Raise `SUPER.roll` if it's too rare to ever see.
 - **Rough**: TLEs are card-only (the processor path draws the superbolt as a deep flash, with no sprites). From a true orbit (outside the 600 km air) nothing is drawn. Sprites need night at their place; dusk is a 0.16 ramp.
+
+## The ice giants' deep lightning, walking lightning, the hidden flashes, and the hull's voice (added 2026-12-30)
+
+RESEARCH.md sections 7-9 have the physics and the numbers. In short:
+- **The ice giant beside Mavis 1102** (and Uranus, Neptune, a generated ice giant) rolls deep flashes far below under any sky (`lightning3d.js GIANT_LIGHTNING`): one every ~33 s at
+  the equator, ~8 s toward the poles, up to 3 times as often under a storm (Neptune a third as often). 30-400 km off, mostly ~230 km: a diffuse flicker through the haze of the decks
+  under you. Within 90 km six in ten show their channel crossing the gap from the NH4SH deck to the water deck (kind `gap`, ~50 km in the ice giant); 2 % are superbolts. Silent
+  past 27 km, as every flash.
+- **Walking lightning** (kinds `spider`, `mega`): long level channels creeping along the main deck's base or through its towers, the tip at 18 km/s (a 10-60 km spider walks
+  0.5-3 s), re-lit behind the tip by recoils every 60-450 ms, then 1-3 strokes; a megaflash 100-700 km over 2.5-17 s. In every giant under a storm (one every ~12 s in a full storm),
+  and in the ice giants' background. A long rolling thunder when near.
+- **The deck's old flickers and storm-cell glows are real hidden intra-cloud flashes** (`cloudGlows`): a real flash's timing, lit through the bolt glow, heard faintly within 27 km;
+  measured over 40 night frames they light the deck as the old ones did (mean 5.5 against 5.8 inside Mavis's deck).
+- **The hull's voice** (`src/audio/hull-voice.js`, any craft in a giant's air, and the submersible under the sea): creaks and groans by the pressure against the hull's rating, pops
+  in a fast descent, ticks as it settles. Held while the Redline Burn is lit (it has its own).
+
+### Shots (SwiftShader; `node tools/lightning-shots.mjs --only ice|walk|glow`, add `--realgpu` for the card)
+
+| Shot | What |
+|---|---|
+| `ice-below-deep-far.png`, `-near`, `-gap`, `-super` (each with `-off`) | the ice giant at night from between its decks (-40 km) looking down: a deep flash 220 and 70 km off, a gap channel 60 km off, a superbolt 160 km off |
+| `ice-gap-across.png` | down at the water deck (-94 km) looking across the gap: the channel crossing it |
+| `ice-tops-deep.png` | over the ice giant's decks: a deep flash 240 km off glowing up |
+| `walk-spider-strip.png`, `walk-spider-inside-strip.png`, `walk-mega-strip.png`, `walk-ice-spider-strip.png` | walking lightning over time (8 frames, left to right): overhead from between the decks, from inside the deck (the moving band of light), a megaflash, the ice giant's |
+| `glow-*-strip.png` | the hidden flashes alone (8 moments 137 ms apart) |
+
+The `-off` twins are drawn at their own moment, so their hidden flashes differ: compare the flash, not the whole frame. Zero readbacks in every shot.
+
+### For the owner to judge
+- **Listen for** the hull in the ice giant: near the cloud tops a thin creak every minute or so; at the NH4SH deck (2.7 bar) every half minute; at the water deck (5.7 bar, 0.7 of an
+  8 bar hull) a creak every ~7 s and a low groan every ~25 s with a rumble; below it, past the rating, both every few seconds and deep. Dive fast (300 m/s or more) at the lower decks
+  for the pops, then level off for the ticks. In the submersible (rated 250 m): pops every few seconds descending at 2 m/s, a creak every ~20 s at 100 m and every ~4 s at 250 m, groans from ~150 m (every ~7 s at 250 m).
+- **The far deep flashes** are faint by design (the ice giant's haze swallows them past ~150 km); say if you want them brighter or nearer (`bgDist`, `GIANT_LIGHTNING.uranus.bg`).
+- **The hidden flashes' thunder** adds a soft rumble bed in a storm (Mavis's play test: 169 thunders for 42 bolts in 128 s of full storm). Say if it's too busy (`glowThunder`'s loudness).
+- **Rough**: all of this is card-only (the processor path keeps its picture; its thunder and hull sounds play either way). The megaflash's breakdown model is coarse (cells ~7 km).

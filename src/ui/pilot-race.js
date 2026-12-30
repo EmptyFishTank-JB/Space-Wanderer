@@ -180,6 +180,7 @@ export function raceOps(env) {
       else if (e.type === 'splash' || e.type === 'breach') sound.play('whoosh', { k: clamp(Math.abs(e.vz) / 8, 0.3, 1) }); // (the dive's: src/flight/subdive.js)
       else if (e.type === 'warn' || e.type === 'crushed') sound.play(e.type === 'crushed' ? 'crash' : 'count');
       else if (e.type === 'ballast') sound.play('ui');
+      else if (e.type === 'hull') { sound.play(e.name, { k: e.k * 0.8, pitch: e.pitch }); if (e.name === 'hullGroan') haptics.fire('hullGroan', e.rumble); } // (the hull's voice under the water's pressure: src/audio/hull-voice.js)
     }
     // the boost's kick, once as it lights
     const boosting = rs.speeder.boosting;
