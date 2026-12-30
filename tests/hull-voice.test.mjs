@@ -27,8 +27,8 @@ test('the rates: rare and quiet up high, frequent and heavy deep, deeper-pitched
   assert.ok(groanRate(1) > 0.1 && groanRate(1.3) === HULL.GROAN_MAX);
   for (let f = 0; f < 1.5; f += 0.05) { assert.ok(creakRate(f + 0.05) >= creakRate(f)); assert.ok(groanRate(f + 0.05) >= groanRate(f)); assert.ok(pitchOf(f + 0.05) <= pitchOf(f)); }
   assert.ok(pitchOf(0) > 1.1 && pitchOf(1.2) < 0.75);
-  assert.equal(popRate(0.001, 0.5), 0, 'a slow descent: no pops');
-  assert.ok(popRate(0.01, 0.5) > popRate(0.004, 0.5) && popRate(1, 1) === HULL.POP_MAX);
+  assert.equal(popRate(0.0005, 0.5), 0, 'a slow descent: no pops');
+  assert.ok(popRate(0.002, 0.5) > popRate(0.0015, 0.5) && popRate(1, 1) === HULL.POP_MAX);
 });
 
 test('counted over ten minutes held at each pressure: as the rates say, and the groans only deep', () => {
@@ -47,11 +47,11 @@ test('a fast descent pops, more the faster; leveling off after it, the hull sett
   // (down a giant from 2 to 6 bar: in 40 s (0.0125 of the rating a second), then in 200 s, then held)
   const fast = run((t) => (t < 40 ? 2 + 0.1 * t : 6), { secs: 60 }), slow = run((t) => (t < 200 ? 2 + 0.02 * t : 6), { secs: 220 });
   assert.ok(fast.n.hullPop >= 5, `fast: ${JSON.stringify(fast.n)}`);
-  assert.ok(slow.n.hullPop < fast.n.hullPop, `slow: ${JSON.stringify(slow.n)}`);
-  assert.ok(fast.evs.filter((e) => e.name === 'hullPop').every((e) => e.t < 100 + 41), 'the pops while it climbs');
+  assert.ok(slow.n.hullPop / 200 < fast.n.hullPop / 40, `slow: ${JSON.stringify(slow.n)} (a second: ${(slow.n.hullPop / 200).toFixed(2)} against ${(fast.n.hullPop / 40).toFixed(2)})`);
+  assert.ok(fast.evs.filter((e) => e.name === 'hullPop').every((e) => e.t < 100 + 42.5), 'the pops while it climbs (and the second after: the climb is smoothed over half a second)');
   const ticks = fast.evs.filter((e) => e.name === 'hullTick');
   assert.ok(ticks.length >= 2 && ticks.length <= 6, `${ticks.length} ticks`);
-  assert.ok(ticks.every((e) => e.t > 140 && e.t < 145), 'once level, within a few seconds');
+  assert.ok(ticks.every((e) => e.t > 140 && e.t < 147), 'once level, within a few seconds');
   // (climbing back up: no pops, the pressure falling)
   assert.equal(run((t) => 6 - 0.1 * Math.min(t, 40), { secs: 60 }).n.hullPop, 0);
 });

@@ -211,7 +211,7 @@ if (!only || only === 'walk') {
   await walkStrip('walk-spider-strip', 'nbetweenup', { kind: 'spider', dist: 10, seed: 6 }, 'mavis');
   await walkStrip('walk-spider-inside-strip', 'ninside', { kind: 'spider', dist: 14, seed: 6 }, 'mavis');
   await walkStrip('walk-mega-strip', 'nbetweenup', { kind: 'mega', dist: 12, seed: 3 }, 'mavis');
-  await walkStrip('walk-ice-spider-strip', 'nbetweenup', { kind: 'spider', dist: 16, seed: 11 }, 'ice');
+  await walkStrip('walk-ice-spider-strip', 'nbetweenup', { kind: 'spider', dist: 35, seed: 11 }, 'ice');
 }
 // ── the deck's hidden flashes (lightning3d.js cloudGlows): frames with no 3D flash in them, from inside the deck and between the decks, at a few moments ──
 if (!only || only === 'glow') {

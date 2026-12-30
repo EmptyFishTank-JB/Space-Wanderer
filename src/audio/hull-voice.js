@@ -20,8 +20,8 @@ export const SLOT_S = 0.05;
 export const HULL = {
   F0: 0.02, CREAK_MIN: 1 / 90, CREAK_MAX: 0.4, FULL: 1.2, EXP: 2.2,
   G0: 0.4, GROAN_MAX: 0.25,
-  POP_X: 0.002, POP_K: 150, POP_MAX: 1.2,
-  STRAIN_K: 400, STRAIN_MAX: 6, LEVEL_X: 0.0008, LEVEL_S: 0.4,
+  POP_X: 0.0008, POP_K: 300, POP_MAX: 0.6,
+  STRAIN_K: 400, STRAIN_MAX: 6, LEVEL_X: 0.0004, LEVEL_S: 0.4,
   SMOOTH_S: 0.5, QUIET_S: 2.5,
 };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
