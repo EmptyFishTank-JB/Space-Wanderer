@@ -184,6 +184,62 @@ that sprites are possible in H2–He airs, higher than on Earth (the density set
   "lingering longer in H2"). The flash is kept alive until the last has faded.
 - **Cost**: 64 ribbons an elf, ~40 a sprite column, drawn by the flash pass as a second instanced draw of the same texture (no new program, no readback).
 
+## 7. Ice giants (added 2026-12-30: built)
+
+**What Voyager 2 found** (the only spacecraft to visit either; Aplin et al. 2020 review, from search summaries of it: **[checked, from a search summary]** unless marked):
+- **Uranus (January 1986)**: the planetary radio instrument recorded **~140 impulsive bursts** at 0.9-40 MHz, the "Uranus electrostatic discharges" (UED, named after
+  Saturn's SEDs; Zarka and Pedersen 1986), **mean duration 120 ms**, all within about 600 000 km of the planet. **No whistlers and no optical flashes** were seen on its night side.
+  Uranus's sferics were **more common and more energetic than Neptune's**.
+- **Neptune (August 1989)**: **16 whistler-like events** at 6-12 kHz near closest approach (Gurnett et al. 1990), whose dispersion fits lightning; their path suggests day-side
+  lightning bouncing between the hemispheres. **Four weak sferics** at 18-31 MHz (Kaiser et al. 1991). Neptune's detection is called tentative. A flash rate estimated from the
+  whistlers: **~2×10⁻⁴ flashes per km² per year, about 19 times lower than Jupiter's** as known then (search summary of Gurnett et al. 1990, its context truncated).
+- **Where**: the ice giants' water clouds are expected **far deeper** than Jupiter's, hundreds of km under the visible cloud, and lightning is expected to peak above the water
+  cloud's base; optical lightning would be hard to see, coming from the water or NH4SH clouds deep down **[checked, from a search summary]**. That their lightning is linked to storms
+  (convection) is the usual reading; that Neptune, with its internal heat, shows less than Uranus is a known puzzle.
+
+**What we built** (lightning3d.js `GIANT_LIGHTNING`, render.js `storm`): our decks sit at the same pressures on every giant (atmosphere.js `cloudBands`: the ice giant beside
+Mavis 1102's ~51 km scale height spreads them about twice as tall as Mavis's), so the "deep" lightning is put in the water and NH4SH-equivalent decks, as for Mavis 1102. The ice
+giants' air is calm (few storms over you), so a storm's own rolls give almost nothing there; they now also roll a **background** of deep flashes under any sky:
+- **Rates**: Uranus and the ice giant beside Mavis 1102 (its weather is Uranus-like) `bg` 0.12 a second, Neptune 0.04 (a third: Uranus's sferics more common), a generated ice giant
+  0.08; times the same latitude weighting as Mavis 1102's superbolts (0.25 at the equator to 1 past 60°), up to 3 times under a storm. So in the ice giant: **one every ~33 s at
+  the equator, one every ~8 s toward the poles**. Mavis 1102 and the gas giants: 0 (their storms' rolls as before). Real rates are tiny (Neptune's would be one flash every few
+  hundred years over a 50 km cell); like every rate here, these are the game's, keeping the ratio between the giants.
+- **Where**: 30-400 km off (level), mostly far (`bgDist`, the middle ~230 km): distant, diffuse glows flickering through the decks under you, each a real deep flash (its strokes,
+  its lampshade spot on the NH4SH deck's top). Within 90 km (`GAP_KM`) six in ten are the new kind **`gap`**, a channel from the NH4SH deck's underside down to the water deck's top
+  (~50 km in the ice giant, ~25 km on Mavis 1102), seen crossing the clear gap; 2 % of them are a superbolt (1 % at Neptune).
+- **Thunder**: only within the existing 27 km (`HEAR_KM`): almost all of these are silent; a near gap flash or superbolt can be heard from down between the lower decks.
+
+## 8. Walking lightning: spider lightning, anvil crawlers and megaflashes (added 2026-12-30: built)
+
+**Is it real?** Yes. Long, mostly horizontal flashes that creep along the underside of a storm's anvil or a stratiform cloud deck, branching as they go ("spider lightning",
+"anvil crawlers"), and flashes that run from one storm cell to the next, are well known (textbook; not checked here). They grow as **bidirectional leaders**: the positive end
+advancing at about **10⁴-10⁵ m/s** (textbook, not checked), the channel behind re-lit again and again by **recoil leaders and K-changes** (tens of ms apart), so the lit path
+flickers and re-brightens while the front walks on. The longest are **megaflashes**: the WMO certified **768 ± 8 km** across the southern United States on 29 April 2020 and
+**17.102 ± 0.002 s** over Uruguay and northern Argentina on 18 June 2020 **[checked]**; in July 2025 it certified a longer one, **829 km** over the United States from a 2017
+storm **[checked, from a search summary]**.
+
+**Built** (lightning3d.js kinds `spider` and `mega`, `recoilPlan`): the breakdown model's crawler grid made longer, the leader revealed at **18 km/s** for a spider (10-60 km: a
+**0.5-3 s walk**) and **40 km/s** for a megaflash (100-700 km, most under 250: **2.5-17 s**), branches lit in growth order; recoils every 60-450 ms re-light 8-38 % of the path behind
+the tip (each a 25-65 ms flash), the cloud lit in a band that moves with it (lights at the tip and behind it); then 1-3 (spider) or 2-5 (mega) strokes along the whole channel. Along
+the main deck's base, or (two spiders in five) through its towers' upper bodies from one to the next. **Rolled** in Mavis 1102 and every gas giant under a storm (0.01 × storm a
+roll: one every ~12 s under a full storm), and in the ice giants' background too (Uranus-like 0.004 a second); a megaflash is 4-5 % of them. **Thunder**: from the channel's true
+distances, so a long one is a long rolling rumble, its crack softened.
+
+## 9. The deck's hidden flashes (added 2026-12-30: built)
+
+The air's old random cloud flickers and storm-cell glows (lights with no channel and no thunder, older than the 3D lightning) are now **real hidden intra-cloud flashes**
+(lightning3d.js `cloudGlows`, gpu-air.js `flashSources`): each with an intra-cloud flash's timing (`flashPlan`: the glow before the leader, the leader's crossing, the stroke and
+its re-strikes, the dim between), buried 2-8 km in the main deck (times the layers' scale), its light spread through the deck by the bolt glow (`BOLT_GLOW`, the lampshade).
+Stateless (cells 45 km across round you, each a chance a second of a flash at a seeded moment in it, 0.16 + 0.4 × storm, more where the weather has a storm), so the same at any
+frame rate. A real flash is dim most of its life and puts its light in ~20 ms strokes, where an old flicker held its full strength a tenth of a second, so to keep the look the
+rate is higher than the old flickers' (about 14 lit a frame in calm air and ~49 in a full storm, against 5 and 25; intra-cloud flashes are several times more common than bolts on
+Earth anyway), each has the in-cloud body glow an intra-cloud flash has between its pulses (hundreds of ms, 0.4 fading out), and the lampshade's core is 15-29 km wide (times the
+square root of the layers' scale). Measured over 40 night frames on SwiftShader against the old flickers: inside Mavis 1102's main deck mean level 5.5 (old 5.8), 11 frames of 40
+lit (old 10); between its decks 8.7 (old 9.3), 17 lit (old 12); inside the ice giant's main deck 18.1 (old 15.9). The storm cells the face flickers with from orbit become such
+flashes too.
+Those within 27 km are **heard**, faintly (a short level channel at their place through `thunderFrom`, softer). The 12 slots: the 3D flashes' own lights first, then these by
+nearness and brightness. Cost: ~0.01 ms of processor time a frame; nothing new on the card.
+
 ## Sources found this session
 - Becker, H. N. et al. (2020), "Small lightning flashes from shallow electrical storms on Jupiter", *Nature* 584, 55–58: https://www.nature.com/articles/s41586-020-2532-1 and https://authors.library.caltech.edu/102143
 - JPL, PIA24302 "Jovian flashes close up": https://www.jpl.nasa.gov/images/pia24302-jovian-flashes-close-up/
@@ -196,6 +252,10 @@ that sprites are possible in H2–He airs, higher than on Earth (the density set
 - Yair, Y. et al. (2009), "A study of the possibility of sprites in the atmospheres of other planets", *JGR* 114, E09002: https://arxiv.org/abs/0812.0258
 - Dubrovin, D. et al. (2010), "Sprite discharges on Venus and Jupiter-like planets: a laboratory investigation", *JGR* 115, A00E34: https://ar5iv.arxiv.org/html/1003.0207 (search summary)
 - Stepped-leader and stroke numbers as summarized in https://arxiv.org/pdf/1107.4211 , https://arxiv.org/pdf/2006.16272 and https://arxiv.org/pdf/2112.03569 (search summaries; the papers were not opened)
+
+- Aplin, K. L. et al. (2020), "Atmospheric Electricity at the Ice Giants", *Space Science Reviews* 216: https://link.springer.com/article/10.1007/s11214-020-00647-0 and https://arxiv.org/abs/1907.07151 (search summaries; the paper was not opened)
+- Gurnett, D. A. et al. (1990), "Whistlers in Neptune's magnetosphere: evidence of atmospheric lightning": https://ntrs.nasa.gov/citations/19910002329 (search summary)
+- WMO, "WMO certifies two megaflash lightning records" (2022): https://wmo.int/media/news/wmo-certifies-two-megaflash-lightning-records ; UN News: https://news.un.org/en/story/2022/01/1110942 ; "WMO certifies megaflash lightning record in USA" (2025): https://wmo.int/media/press-release/wmo-certifies-megaflash-lightning-record-usa
 
 Not verified here (textbook knowledge): the superbolt energies (10^12–10^13 J) and Earth's TLE numbers (elf and sprite heights, sizes, lags); return stroke speed and decay, continuing current, dart leader speed, IC:CG ratio, K-changes, the 60 ms geometric-mean gap, the
 channel radius, the hydrogen spectrum of lightning, the lampshade timing papers, Cassini's Saturn results, Kim and Lin's methods, the WMO megaflash records.

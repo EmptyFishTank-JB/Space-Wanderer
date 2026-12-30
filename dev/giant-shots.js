@@ -151,6 +151,9 @@ const VIEWS = {
   ntops: { alt: 25, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.9 },
   nspire: { alt: 18, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.5 },
   nwater: { alt: -47, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.4 },
+  // (and looking down from between the decks at the lower decks far below: the ice giant's deep flashes; down at the water deck looking across the gap over it)
+  nbelow: { alt: -20, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.42 },
+  ngap: { alt: -47, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.12 },
   // sprites and elves over a big flash (docs/lightning/ RESEARCH.md section 6), at night: from high flight and from a low orbit over the storm
   nhigh60: { alt: 60, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: -0.05 },
   nhigh150: { alt: 150, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.05 },

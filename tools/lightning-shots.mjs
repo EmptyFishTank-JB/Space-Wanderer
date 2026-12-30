@@ -5,7 +5,10 @@
 //   And the superbolts and the sprites and elves they set off (tle3d.js): a superbolt from inside the main deck and from over the tops, a sprite and an elf from 60 and 150 km
 //   up and from a low orbit (500 km) over the storm, at night, each with its twin with nothing (-off), and a strip of a superbolt and its sprite and elf over time.
 //
-//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip] [--reps 3]
+//   And (2026-12-30) the ice giant's deep flashes far below (a far glow, a nearer one, the channel crossing the gap, a superbolt), walking lightning (a spider's walk over time,
+//   from between the decks and from inside the deck, a megaflash's, the ice giant's), and the deck's hidden flashes (frames with no 3D flash: what the old flickers became).
+//
+//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow] [--reps 3]
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -41,15 +44,15 @@ await p.waitForFunction(() => window.giantShotsReady, null, { timeout: 240000 })
 
 const save = (name, url) => { const f = path.join(outDir, `${name}.png`); fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64')); return f; };
 /** One picture: view (giant-shots VIEWS name), flash { kind, dist, seed, age }. Returns { file, ms, readbacks, syncs, segs, plan }. */
-async function shot(name, view, flash) {
-  const r = await p.evaluate(async ([view, flash, reps]) => {
-    const o = await window.giantShots.shot(`mavis:${view}`, { flash, reps, warm: 1 });
-    const R = window.giantShots.renderers.mavis, q = R.bolts && R.bolts[0];
-    return { ...o, segs: R.stats.flashSegs || 0, tleSegs: R.stats.tleSegs || 0, plan: q && q.plan ? q.plan.strokes.map((s) => s.t) : null, cc: q && q.plan ? q.plan.strokes.map((s) => s.cc) : null, end: q && q.plan ? q.plan.end : null, tle: q && q.tle ? q.tle.map((e) => ({ type: e.type, at: e.at, end: e.end, hold: e.hold || 0 })) : null, night: q && q.night, kind: q && q.kind, lead: q && q.hitStep ? q.hitStep / q.rate : null, len: q && q.len };
-  }, [view, flash, reps]);
+async function shot(name, view, flash, giant = 'mavis') {
+  const r = await p.evaluate(async ([view, flash, reps, giant]) => {
+    const o = await window.giantShots.shot(`${giant}:${view}`, { flash, reps, warm: 1 });
+    const R = window.giantShots.renderers[giant], q = R.bolts && R.bolts[0];
+    return { ...o, segs: R.stats.flashSegs || 0, tleSegs: R.stats.tleSegs || 0, plan: q && q.plan ? q.plan.strokes.map((s) => s.t) : null, cc: q && q.plan ? q.plan.strokes.map((s) => s.cc) : null, end: q && q.plan ? q.plan.end : null, tle: q && q.tle ? q.tle.map((e) => ({ type: e.type, at: e.at, end: e.end, hold: e.hold || 0 })) : null, night: q && q.night, kind: q && q.kind, lead: q && q.hitStep ? q.hitStep / q.rate : null, len: q && q.len, kc: q && q.kc ? q.kc.map((k) => k.at) : null };
+  }, [view, flash, reps, giant]);
   if (r.error) throw new Error(`${name}: ${r.error}`);
   const file = save(name, r.url);
-  return { file, ms: r.ms, readbacks: r.readbacks, syncs: r.syncs, segs: r.segs, tleSegs: r.tleSegs, plan: r.plan, cc: r.cc, end: r.end, tle: r.tle, night: r.night, lead: r.lead, len: r.len };
+  return { file, ms: r.ms, readbacks: r.readbacks, syncs: r.syncs, segs: r.segs, tleSegs: r.tleSegs, plan: r.plan, cc: r.cc, end: r.end, tle: r.tle, night: r.night, lead: r.lead, len: r.len, kc: r.kc };
 }
 /** Pictures (files) as one strip, `cols` across, written to name.png; the frames removed. */
 function stripOf(name, files, cols = 4) {
@@ -169,6 +172,58 @@ if (!only || only === 'tlestrip') {
     files.push(r.file);
   }
   console.log(`tle strip: ${stripOf('tle-strip', files)} (${files.length} frames, left to right, top to bottom)`);
+}
+// ── the ice giant beside Mavis 1102: its deep flashes far below (lightning3d.js GIANT_LIGHTNING), looking down from between its decks and across the gap from the water deck ──
+if (!only || only === 'ice') {
+  const V = [
+    ['ice-below-deep-far', 'nbelow', { kind: 'deep', dist: 220, seed: 9, age: 0.004 }, 'the ice giant at night, between the decks (-40 km), looking down: a deep flash 220 km off in the water deck, a far glow'],
+    ['ice-below-deep-near', 'nbelow', { kind: 'deep', dist: 70, seed: 9, age: 0.004 }, 'the same, a deep flash 70 km off'],
+    ['ice-below-gap', 'nbelow', { kind: 'gap', dist: 60, seed: 5, age: 0.004 }, 'the same: a channel crossing the gap from the NH4SH deck to the water deck, 60 km off'],
+    ['ice-gap-across', 'ngap', { kind: 'gap', dist: 45, seed: 5, age: 0.004 }, 'down at the water deck (-94 km) looking across the gap: the same kind of channel 45 km off'],
+    ['ice-below-super', 'nbelow', { kind: 'super', dist: 160, seed: 4, age: 0.004, tle: 'none' }, 'between the decks looking down: a superbolt 160 km off in the water deck'],
+    ['ice-tops-deep', 'ntops', { kind: 'deep', dist: 240, seed: 9, age: 0.004 }, 'over the ice giant\'s decks (+50 km) at night: a deep flash 240 km off glowing up through everything'],
+  ];
+  for (const [nm, view, flash, what] of V) {
+    log(nm, await shot(nm, view, flash, 'ice'), what);
+    log(`${nm}-off`, await shot(`${nm}-off`, view, { ...flash, age: 3 }, 'ice'), 'the same, the flash over');
+  }
+}
+// ── walking lightning: a spider's walk over time (overhead from between the decks), the same from inside the deck, a megaflash's walk, and the ice giant's ──
+if (!only || only === 'walk') {
+  const walkStrip = async (nm, view, base, giant, n = 8) => {
+    const pr = await shot(`${nm}-probe`, view, { ...base, age: 0.004 }, giant);
+    fs.unlinkSync(pr.file);
+    const ages = [];
+    for (let i = 0; i < n - 3; i++) ages.push(-pr.lead * (1 - (i + 0.5) / (n - 3)));
+    // (a recoil caught as it flashes, then the first stroke and after)
+    const kc = (pr.kc || []).map((a) => a - pr.lead).filter((a) => a < -0.05);
+    if (kc.length) ages.splice(Math.min(ages.length - 1, 2), 1, kc[Math.floor(kc.length / 2)] + 0.006);
+    ages.push(0.004, 0.06, pr.end + 0.05);
+    const files = [];
+    let k = 0;
+    for (const a of ages.sort((x, y) => x - y)) {
+      const f = `${nm}-${String(++k).padStart(2, '0')}`, r = await shot(f, view, { ...base, age: a }, giant);
+      log(f, r, `age ${(a * 1000).toFixed(0)} ms from the first stroke (the walk ${(pr.lead * 1000).toFixed(0)} ms over ${pr.len.toFixed(0)} km)`);
+      files.push(r.file);
+    }
+    console.log(`${nm}: ${stripOf(nm, files)} (${files.length} frames, left to right, top to bottom)`);
+  };
+  await walkStrip('walk-spider-strip', 'nbetweenup', { kind: 'spider', dist: 10, seed: 6 }, 'mavis');
+  await walkStrip('walk-spider-inside-strip', 'ninside', { kind: 'spider', dist: 14, seed: 6 }, 'mavis');
+  await walkStrip('walk-mega-strip', 'nbetweenup', { kind: 'mega', dist: 12, seed: 3 }, 'mavis');
+  await walkStrip('walk-ice-spider-strip', 'nbetweenup', { kind: 'spider', dist: 16, seed: 11 }, 'ice');
+}
+// ── the deck's hidden flashes (lightning3d.js cloudGlows): frames with no 3D flash in them, from inside the deck and between the decks, at a few moments ──
+if (!only || only === 'glow') {
+  for (const [view, giant] of [['ninside', 'mavis'], ['nbetweenup', 'mavis'], ['ninside', 'ice']]) {
+    const files = [];
+    for (let i = 0; i < 8; i++) {
+      const nm = `glow-${giant}-${view}-${i + 1}`, r = await shot(nm, view, { kind: 'intra', dist: 3000, seed: 1, age: 3 + i * 0.137 }, giant);
+      log(nm, r, `the hidden flashes only (the one flash put 3000 km off and over), ${giant} ${view}, +${(i * 137)} ms`);
+      files.push(r.file);
+    }
+    console.log(`glow strip: ${stripOf(`glow-${giant}-${view}-strip`, files)}`);
+  }
 }
 // (with --only, the rows of the rest kept from the last full run, this run's put in their place)
 const jf = path.join(outDir, 'shots.json'), mine = rows.map(({ file, ...r }) => ({ ...r, file: path.relative(outDir, file) }));

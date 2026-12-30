@@ -249,7 +249,7 @@ export const spiderDist = (kind, u) => (kind === 'mega' ? 20 + 180 * u : 5 + 35 
  * frame rate and in any order: the ground under you cut in cells CELL_KM across, each a chance (rate) each second of a flash starting at a seeded moment in it. Most are far
  * and only glow; those within HEAR_KM are heard (render.js storm, glowThunder).
  */
-export const GLOW = { cellKm: 45, reach: 6, rate: [0.06, 0.24], stormK: 0.6, kmax: 1.6 };
+export const GLOW = { cellKm: 45, reach: 22, rate: [0.16, 0.4], stormK: 0.6, kmax: 2.5, body: 0.4, k: 2 };
 const glowPlans = new Map();
 const planOf = (seed) => {
   let P = glowPlans.get(seed);
@@ -266,7 +266,8 @@ export function glowLight(P, a) {
   if (dt > P.end) return -1;
   let k = 0, lastT = 0;
   for (const s of P.strokes) { if (dt < s.t) break; const x = dt - s.t; k += s.peak * Math.exp(-x / STROKE_TAU) + (x < s.cc ? s.ccK * (1 - x / s.cc) : 0); lastT = s.t; }
-  return k + 0.05 * Math.exp(-(dt - lastT) / 0.12);
+  // (and the in-cloud body of an intra-cloud flash: its channels' continuous glow through the cloud between the pulses, hundreds of ms long, fading out)
+  return k + 0.05 * Math.exp(-(dt - lastT) / 0.12) + GLOW.body * (1 - dt / P.end);
 }
 /**
  * The hidden flashes round the eye now: [{ p (body-fixed km), range (km), k, d (km from the eye), strikeAt (s), seed }]. o: { OB, R, B, t, storm (0..1 over you), stormAt
@@ -293,7 +294,7 @@ export function cloudGlows({ OB, R, B, t, storm = 0, stormAt = null, within = In
         const hgt = deck - (2 + 6 * h01(i, j, w * 3 + 4)) * k; // (buried in the deck: 2-8 km under its middle, times the layers' scale)
         const p = [hgt * Math.cos(a) * Math.cos(o), hgt * Math.cos(a) * Math.sin(o), hgt * Math.sin(a)], d = Math.hypot(p[0] - OB[0], p[1] - OB[1], p[2] - OB[2]);
         if (d > within) continue;
-        out.push({ p, range: GLOW.reach * (0.7 + 0.6 * h01(i, j, w * 3 + 5)) * Math.sqrt(k), k: Math.min(GLOW.kmax, L * KINDS.intra.bright * 1.6), d, strikeAt: start + P.pre + P.lead, seed });
+        out.push({ p, range: GLOW.reach * (0.7 + 0.6 * h01(i, j, w * 3 + 5)) * Math.sqrt(k), k: Math.min(GLOW.kmax, L * KINDS.intra.bright * GLOW.k), d, strikeAt: start + P.pre + P.lead, seed });
       }
     }
   }

@@ -90,8 +90,8 @@ test('the deck\'s hidden flashes: real flash timing, the same at any moment aske
   assert.equal(glowLight(P, P.pre + P.lead + P.end + 0.01), -1, 'over');
   const count = (storm) => { let n = 0; for (let i = 0; i < 300; i++) n += cloudGlows({ OB, R, B, t: 50 + i / 30, storm }).length; return n / 300; };
   const calm = count(0), stormy = count(1);
-  assert.ok(calm > 2 && calm < 10, `calm: ${calm.toFixed(1)} a frame (the old flickers: ~5)`);
-  assert.ok(stormy > 3 * calm && stormy < 40, `storm: ${stormy.toFixed(1)} a frame (the old: ~25)`);
+  assert.ok(calm > 6 && calm < 20, `calm: ${calm.toFixed(1)} a frame (~14: the old flickers' look near you kept, RESEARCH.md section 9)`);
+  assert.ok(stormy > 2.5 * calm && stormy < 60, `storm: ${stormy.toFixed(1)} a frame`);
   const a = cloudGlows({ OB, R, B, t: 77.3, storm: 0.5 }).map((g) => g.k), b = cloudGlows({ OB, R, B, t: 77.3, storm: 0.5 }).map((g) => g.k);
   assert.deepEqual(a, b);
   for (const G of cloudGlows({ OB, R, B, t: 77.3, storm: 1 })) {
