@@ -188,6 +188,9 @@ export function camAngles(cam) {
  * (in the picture's own pixels). scale: the render scale, so many of the canvas's
  * pixels to one of the picture's (walking: drawn as fine as the rest of the view).
  */
+/** A glass triangle's part as the shutters know it (hull:x -> glass:x), the string made once a part, not a frame (docs/engine/cpu-frame.md). */
+const glassParts = new Map();
+const glassPart = (part) => { let g = glassParts.get(part); if (g === undefined) { g = part.replace(/^hull:/, 'glass:'); glassParts.set(part, g); } return g; };
 export function renderShip(ctx, cam, o = {}) {
   const M = MODEL;
   if (!M) return [];
@@ -202,7 +205,7 @@ export function renderShip(ctx, cam, o = {}) {
   const rl = Math.hypot(...r) || 1; r = r.map((v) => v / rl);
   const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
   const at = cam.at;
-  const view = (p) => { const d = [p[0] - at[0], p[1] - at[1], p[2] - at[2]]; return [d[0] * r[0] + d[1] * r[1] + d[2] * r[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * f[0] + d[1] * f[1] + d[2] * f[2]]; };
+  const view = (p) => { const d0 = p[0] - at[0], d1 = p[1] - at[1], d2 = p[2] - at[2]; return [d0 * r[0] + d1 * r[1] + d2 * r[2], d0 * u[0] + d1 * u[1] + d2 * u[2], d0 * f[0] + d1 * f[1] + d2 * f[2]]; }; // (no array for the offset: walking, this runs for every corner of the hull every frame)
   const partIdx = new Map();
   const partList = [];
   const idxOf = (id) => { let i = partIdx.get(id); if (i === undefined) { i = partList.length; partIdx.set(id, i); partList.push({ id, n: 0, x0: W, y0: H, x1: -1, y1: -1 }); } return i; };
@@ -213,14 +216,17 @@ export function renderShip(ctx, cam, o = {}) {
   const shade = (t) => {
     const lam = Math.abs(t.n[0] * LIGHT[0] + t.n[1] * LIGHT[1] + t.n[2] * LIGHT[2]);
     const k = 0.38 + 0.62 * lam;
-    if (t.kind === 'window' || t.kind === 'glass') return (o.shutFor ? o.shutFor(t.kind === 'glass' ? t.part.replace(/^hull:/, 'glass:') : t.part) : o.shut) ? mul(hullC, k * 0.9) : o.lit && t.kind === 'window' ? mix(LIT, mul(GLASS, k), 0.35) : mul(GLASS, 0.7 + 0.5 * k);
+    if (t.kind === 'window' || t.kind === 'glass') return (o.shutFor ? o.shutFor(t.kind === 'glass' ? glassPart(t.part) : t.part) : o.shut) ? mul(hullC, k * 0.9) : o.lit && t.kind === 'window' ? mix(LIT, mul(GLASS, k), 0.35) : mul(GLASS, 0.7 + 0.5 * k);
     if (t.kind === 'radiator') return glow > 0 ? mix(mul(t.color, k), [255, 150, 60], glow * 0.85) : mul(t.color, k);
     if (t.kind === 'nozzle') return o.drive > 0 ? mix(mul(t.color, k), [170, 200, 255], Math.min(1, o.drive)) : mul(t.color, k);
     if (t.kind === 'hull') return mul(t.color, k * (1 - 0.25 * wear));
     return mul(t.color, k);
   };
 
+  const proj = (P) => [W / 2 + (FOCAL * P[0]) / P[2], H / 2 - (FOCAL * P[1]) / P[2], P[2]];
   const draw = (A, B, C, color, pi) => {
+    // (the whole triangle in front of the near plane, nearly always: the clip below would give A, B, C as they are, so they are projected straight away, no arrays on the way)
+    if (A[2] >= NEAR && B[2] >= NEAR && C[2] >= NEAR) { const a = proj(A), b = proj(B), c = proj(C); if (rec) rec.push(a, b, c, color); else raster(a, b, c, color, pi); return; }
     // near-plane clip, then fan-triangulate
     let poly = [A, B, C];
     const clip = [];
