@@ -26,7 +26,7 @@ import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
 import { cloudFrame, packCloudBlock, layerState, cloudSmoothOn } from './gpu-cloud3d.js';
 import { cloudTurns, weatherClock, fogPoolOf, weatherKnobsOf, seaShareScale } from './weather.js';
 import { canyonFogSlots } from './canyon-fog.js';
-import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_CLOUDL_SOFT, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
+import { SEA_FS_CLOUDL, SEA_FS_CLOUDF, SEA_FS_CLOUDL_UP, SEA_FS_CLOUDL_SOFT, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
@@ -58,6 +58,8 @@ const SHORE_SLICE_MS = 2;
 const HALF_UNIT = 15;
 /** The genera's noise table's unit (wx-noise.js: a TEXTURE_3D; no other 3D texture is put on it). */
 const WXN_UNIT = 20;
+/** The fogs' pass's two targets as the march reads them (SEA_FS_CLOUDF: drawCloudL binds them for the march's draw alone). */
+const FOG_UNITS = { uFogC: 21, uFogT: 22 };
 
 function shader(gl, type, src, mode, what) {
   const s = gl.createShader(type);
@@ -71,14 +73,14 @@ function shader(gl, type, src, mode, what) {
 const PROGRAMS = {
   mesh: [SEA_VS, SEA_FS_MESH], far: [TRI_VS, SEA_FS_FAR], nodes: [TRI_VS, SEA_FS_NODES], 'shade px': [TRI_VS, SEA_FS_SHADEPX], sky: [TRI_VS, SEA_FS_SKY], top: [TRI_VS, SEA_FS_TOP], cloud3d: [TRI_VS, SEA_FS_CLOUD3D],
   'wave spectrum': [TRI_VS, FFT_FS_SPECTRUM], 'wave fft': [TRI_VS, FFT_FS_STEP], 'wave foam': [TRI_VS, FFT_FS_FOAM], 'wave assemble': [TRI_VS, FFT_FS_ASSEMBLE],
-  'cloud layers': [TRI_VS, SEA_FS_CLOUDL], 'cloud upsample': [TRI_VS, SEA_FS_CLOUDL_UP], 'cloud shadow': [TRI_VS, SEA_FS_SHADOW], 'cockpit veil': [TRI_VS, SEA_FS_VEIL], storm: [TRI_VS, SEA_FS_STORM],
+  'cloud layers': [TRI_VS, SEA_FS_CLOUDL], 'cloud fog': [TRI_VS, SEA_FS_CLOUDF], 'cloud upsample': [TRI_VS, SEA_FS_CLOUDL_UP], 'cloud shadow': [TRI_VS, SEA_FS_SHADOW], 'cockpit veil': [TRI_VS, SEA_FS_VEIL], storm: [TRI_VS, SEA_FS_STORM],
 };
 /**
  * The eleven programs in the order of their need. The warm-up builds the first group (the water and the sheet: 5 programs) as the pass "sea", the second (the clouds' volume and its layers: 4) as the pass
  * "sea clouds", each with its own time and its own place in the note; the last two are built when first wanted, a frame at a time (lazy: the cloud shadows' field, Blackwater's storm: rare), so a card whose
  * compiler is slow with them never waits for them at the start. Each program is cut down to what its main() reaches before it is built (withZLean).
  */
-export const SEA_GROUPS = { core: ['mesh', 'far', 'nodes', 'shade px', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble'], clouds: ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil'], lazy: ['cloud shadow', 'storm'] };
+export const SEA_GROUPS = { core: ['mesh', 'far', 'nodes', 'shade px', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble'], clouds: ['cloud3d', 'cloud layers', 'cloud fog', 'cloud upsample', 'cockpit veil'], lazy: ['cloud shadow', 'storm'] };
 /** The lazy programs: the pass each is (its own feature in the note and the record of skips), the property of the drawer that holds it, and what to set once it is there. */
 const LAZY = {
   shade: { what: 'cloud shadow', feature: 'sea shade', set(p) { this.shU = this.gl.getUniformLocation(p, 'uGs'); } },
@@ -130,7 +132,7 @@ export class GpuSea {
     this.levelU = gl.getUniformLocation(this.mesh, 'uLevel');
     this.makeFFT(dev, kicked);
     this.makeMeshIndices();
-    this.cloud3d = null; this.cloudL = null; this.cloudUp = null; this.cloudSoft = null; this.hfCol = null; this.shade = null; this.veil = null; this.storm = null;
+    this.cloud3d = null; this.cloudL = null; this.cloudF = null; this.cloudUp = null; this.cloudSoft = null; this.hfCol = null; this.shade = null; this.veil = null; this.storm = null;
     this.lz = { shade: { st: 'idle' }, storm: { st: 'idle' } };
     this.hf = null; this.dbg = null; this.shTex = null; this.shFb = null;
     // (no staged warm-up: everything now, as it always was)
@@ -157,7 +159,7 @@ export class GpuSea {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
     }
     gl.useProgram(p);
-    for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+    for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
     const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
     if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
     if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
@@ -172,7 +174,7 @@ export class GpuSea {
     const gl = this.gl;
     try { this.cloud3d = this.makeProg(TRI_VS, SEA_FS_CLOUD3D, 'cloud3d', kicked); this.c3Mode = gl.getUniformLocation(this.cloud3d, 'uMode'); } catch (e) { this.cloud3d = null; console.warn('The cloud volume shader would not build here: the sheet draws the clouds.', e); }
     try {
-      this.cloudL = this.makeProg(TRI_VS, SEA_FS_CLOUDL, 'cloud layers', kicked); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg'); this.clSm = gl.getUniformLocation(this.cloudL, 'uSmooth');
+      this.cloudL = this.makeProg(TRI_VS, SEA_FS_CLOUDL, 'cloud layers', kicked); this.cloudF = this.makeProg(TRI_VS, SEA_FS_CLOUDF, 'cloud fog', kicked); this.cfScl = gl.getUniformLocation(this.cloudF, 'uScl'); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg'); this.clSm = gl.getUniformLocation(this.cloudL, 'uSmooth');
       this.cloudUp = this.makeProg(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample', kicked); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
       gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
       // (the soft filter between the march and the upsample, the cloud-speck fix: a small program with none of the sea's library, built here outside the warm-up's groups; where it will not build the
@@ -182,7 +184,7 @@ export class GpuSea {
       this.veilView = gl.getUniformLocation(this.veil, 'uView');
       gl.useProgram(this.veil); gl.uniform1i(gl.getUniformLocation(this.veil, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.veil, 'uZ'), HALF_UNIT - 1);
       layerState.ok = true;
-    } catch (e) { this.cloudL = null; this.cloudUp = null; this.veil = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
+    } catch (e) { this.cloudL = null; this.cloudF = null; this.cloudUp = null; this.veil = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
   }
   /** A lazy program built here and now (no staged warm-up): the property is set, or stays null where it will not build (the pass is then not drawn). */
   buildNow(name) {
@@ -801,7 +803,7 @@ export class GpuSea {
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the weather debug program: ${gl.getProgramInfoLog(p)}`);
       gl.useProgram(p);
-      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
       if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
       if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
@@ -841,7 +843,7 @@ export class GpuSea {
     return sizedPair(this, 'hf', w, h, () => {
       gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
       const mk = (fmt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-      const c = mk(gl.RGBA16F), z = mk(gl.RGBA32F), s = mk(gl.RGBA16F), fb = gl.createFramebuffer(), fbS = gl.createFramebuffer();
+      const c = mk(gl.RGBA16F), z = mk(gl.RGBA32F), s = mk(gl.RGBA16F), fc = mk(gl.RGBA32F), ft = mk(gl.RGBA32F), fb = gl.createFramebuffer(), fbS = gl.createFramebuffer(), fbF = gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0);
@@ -852,12 +854,18 @@ export class GpuSea {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbS);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s, 0);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the clouds\' soft filter framebuffer is incomplete');
-      return { w, h, c, z, s, fb, fbS };
-    }, (d) => { gl.deleteTexture(d.c); gl.deleteTexture(d.z); gl.deleteTexture(d.s); gl.deleteFramebuffer(d.fb); gl.deleteFramebuffer(d.fbS); });
+      // (the fogs' pass's two, fc and ft: SEA_FS_CLOUDF, read by the march)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbF);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fc, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, ft, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the clouds\' fog framebuffer is incomplete');
+      return { w, h, c, z, s, fc, ft, fb, fbS, fbF };
+    }, (d) => { gl.deleteTexture(d.c); gl.deleteTexture(d.z); gl.deleteTexture(d.s); gl.deleteTexture(d.fc); gl.deleteTexture(d.ft); gl.deleteFramebuffer(d.fb); gl.deleteFramebuffer(d.fbS); gl.deleteFramebuffer(d.fbF); });
   }
   /**
    * The layers' draws: the march at half the picture's size into the half-size targets (the frame's textures are read, not written: no loop), the soft filter at the half size (the cloud-speck fix;
-   * not with ?cloudsmooth=0), then the depth-aware upsample into the frame, the color blended on and the depth alone by the depth test. 4 draw calls (3 without the filter), whatever the eye's height.
+   * not with ?cloudsmooth=0), then the depth-aware upsample into the frame, the color blended on and the depth alone by the depth test; the fogs' pass (SEA_FS_CLOUDF) just before the march. 5 draw calls (4 without the filter), whatever the eye's height.
    */
   drawCloudL() {
     const gl = this.gl, Fr = frameOf(this.dev), W = Fr.w, H = Fr.h, w2 = (W + 1) >> 1, h2 = (H + 1) >> 1, frame = Fr.write().fb;
@@ -865,13 +873,22 @@ export class GpuSea {
     const hf = this.halfTargets(w2, h2);
     gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hf.fb);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    const fogT = (a, b) => { gl.activeTexture(gl.TEXTURE0 + FOG_UNITS.uFogC); gl.bindTexture(gl.TEXTURE_2D, a); gl.activeTexture(gl.TEXTURE0 + FOG_UNITS.uFogT); gl.bindTexture(gl.TEXTURE_2D, b); };
+    fogT(null, null);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
     gl.viewport(0, 0, w2, h2);
+    // the pooled fog and the canyons' along each ray first (SEA_FS_CLOUDF), into their two targets, for the march to put in
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hf.fbF);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.useProgram(this.cloudF); gl.uniform1f(this.cfScl, 2);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hf.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    fogT(hf.fc, hf.ft);
     const sm = cloudSmoothOn() ? 1 : 0; // (the cloud-speck fix: the jitter's pattern and the soft filter; ?cloudsmooth=0 the old look)
     gl.useProgram(this.cloudL); gl.uniform1f(this.clScl, 2); gl.uniform1i(this.clDbg, (typeof window !== 'undefined' && window.__c3dbg) | 0); gl.uniform1i(this.clSm, sm);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    fogT(null, null);
     // the soft filter (the cloud-speck fix): the march's two targets into the third, at the half size; the upsample and the veil read it instead of the march's color
     let col = hf.c, n = 3;
     if (sm && this.cloudSoft) {
@@ -902,7 +919,7 @@ export class GpuSea {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindTexture(gl.TEXTURE_2D, null);
     this.hfFresh = true; // (the march's targets are this frame's: the cockpit's veil may read them)
-    return n;
+    return n + 1; // (and the fogs' pass before the march)
   }
   /**
    * A world with clouds and air and no sea: the volume (and the sheet over it from high up) alone, into the frame by the same pass. run: { f (render.js ground()'s numbers), view }. True once it is in; false,

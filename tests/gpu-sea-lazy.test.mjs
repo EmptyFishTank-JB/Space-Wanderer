@@ -33,9 +33,9 @@ const reset = () => { C.resetGpuForTest(); ls.clear(); C.setWarmLimitsForTest(15
 
 test('the sea has three groups: the water and the sheet, the clouds, and two programs built when wanted', () => {
   assert.deepEqual(SEA_GROUPS.core, ['mesh', 'far', 'nodes', 'shade px', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble']); // (the wind's FFT moved to the card: four programs more, gpu-sea-fft-glsl.js) (changed by the D3D work: the shade pass, docs/engine/d3d-shaders.md)
-  assert.deepEqual(SEA_GROUPS.clouds, ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil']);
+  assert.deepEqual(SEA_GROUPS.clouds, ['cloud3d', 'cloud layers', 'cloud fog', 'cloud upsample', 'cockpit veil']); // (the fogs' own pass, built with the march: docs/engine/d3d-shaders.md)
   assert.deepEqual(SEA_GROUPS.lazy, ['cloud shadow', 'storm']);
-  assert.equal(SEA_GROUPS.core.length + SEA_GROUPS.clouds.length + SEA_GROUPS.lazy.length, 16, 'all sixteen programs, once'); // (with the FFT's four) (changed by the D3D work: the shade pass)
+  assert.equal(SEA_GROUPS.core.length + SEA_GROUPS.clouds.length + SEA_GROUPS.lazy.length, 17, 'all seventeen programs, once'); // (with the FFT's four) (changed by the D3D work: the shade pass, the fogs' pass)
   const all = S.seaSources(SEA_GROUPS.core.concat(SEA_GROUPS.clouds, SEA_GROUPS.lazy));
   const boot = S.seaSources(SEA_GROUPS.core.concat(SEA_GROUPS.clouds)).join('').length;
   assert.ok(boot < all.join('').length * 0.9, 'what the start builds is less than the whole');

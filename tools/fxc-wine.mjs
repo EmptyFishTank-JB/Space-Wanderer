@@ -6,6 +6,7 @@
 //     --sea far,nodes,...   the near sea's programs as this checkout builds them (gpu-sea-draw.js seaSources); default: the five slow ones
 //     --sources f.json      a list saved by tools/shader-build-times.mjs (sources-<angle>.json: { progs: [{ vs, fs, label }] })
 //     --parallel            every program kicked at once in one context (KHR_parallel_shader_compile, ANGLE's worker threads), each row the time it was done from the first kick
+//     --repeat n            each program built n times (interleaved), the least processor time kept: this machine may be shared, and processor time is steadier than the wall's
 //     --jobs n              harness processes side by side (each its own Wine): the wall time of n FXC threads, as the browser's pool has them
 // The harness dir (default $FXC_WINE_DIR or tools/fxc-wine/build) holds angle-time.exe, run.sh, libEGL.dll, libGLESv2.dll, d3dcompiler_47.dll and a Wine prefix: `node tools/fxc-wine.mjs --setup` says how.
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ if (flag('--setup') || !fs.existsSync(path.join(DIR, 'angle-time.exe'))) {
   cp ${path.join(ROOT, 'tools/fxc-wine/run.sh')} . && chmod +x run.sh`);
   process.exit(flag('--setup') ? 0 : 1);
 }
-const PAR = flag('--parallel'), JOBS = PAR ? 1 : Math.max(1, Number(opt('--jobs', 1)) || 1), DUMP = opt('--dump'), ONLY = opt('--only');
+const REPEAT = Math.max(1, Number(opt('--repeat', 1)) || 1), PAR = flag('--parallel'), JOBS = PAR ? 1 : Math.max(1, Number(opt('--jobs', 1)) || 1), DUMP = opt('--dump'), ONLY = opt('--only');
 let progs = [];
 if (opt('--sources')) {
   progs = JSON.parse(fs.readFileSync(path.resolve(opt('--sources')), 'utf8')).progs.map((p, i) => ({ label: `${String(i + 1).padStart(3, '0')} ${p.label || ''}`.trim(), vs: p.vs, fs: p.fs }));
@@ -40,10 +41,12 @@ if (ONLY) progs = progs.filter((p) => p.label.includes(ONLY));
 const uniq = (s, k) => s.replace(/^(#version[^\n]*\n)/, `$1#define FXC_WINE_${k} 1\n`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fxcw-'));
 const lists = Array.from({ length: JOBS }, () => []);
-progs.forEach((p, i) => {
+const order = []; for (let r = 0; r < REPEAT; r++) progs.forEach((p, i) => order.push([p, i, r]));
+order.forEach(([p, i, r], n) => {
   const lab = p.label.replace(/[^\w.-]+/g, '_');
-  fs.writeFileSync(path.join(tmp, `${i}.vs`), uniq(p.vs, i)); fs.writeFileSync(path.join(tmp, `${i}.fs`), uniq(p.fs, i));
-  lists[i % JOBS].push(`${lab}\t${path.join(tmp, `${i}.vs`)}\t${path.join(tmp, `${i}.fs`)}`);
+  const k = `${i}_${r}`;
+  fs.writeFileSync(path.join(tmp, `${k}.vs`), uniq(p.vs, k)); fs.writeFileSync(path.join(tmp, `${k}.fs`), uniq(p.fs, k));
+  lists[n % JOBS].push(`${lab}\t${path.join(tmp, `${k}.vs`)}\t${path.join(tmp, `${k}.fs`)}`);
   p.key = lab;
 });
 const winPath = (p) => 'Z:' + p.replace(/\//g, '\\');
@@ -61,9 +64,10 @@ await Promise.all(lists.map((L, j) => new Promise((ok) => {
     buf += d; let k;
     while ((k = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
-      const [lab, c, l, st] = line.split('\t'); if (!st) continue;
-      rows.set(lab, { compile: +c, link: +l, ok: st === 'ok' });
-      console.log(`${lab.padEnd(40)} compile ${c.padStart(6)}  link ${l.padStart(8)} ms  ${st}`);
+      const [lab, c, l, st, cpu] = line.split('\t'); if (!st) continue;
+      const was = rows.get(lab), row = { compile: +c, link: +l, cpu: cpu === undefined ? null : +cpu, ok: st === 'ok' };
+      if (!was || (row.cpu ?? row.link) < (was.cpu ?? was.link)) rows.set(lab, row);
+      console.log(`${lab.padEnd(40)} compile ${c.padStart(6)}  link ${l.padStart(8)} ms  cpu ${String(cpu ?? '-').padStart(8)} ms  ${st}`);
     }
   });
   ch.stderr.on('data', (d) => { const s = String(d); if (/^\[|^fs:|^vs:|FAIL|error/i.test(s) && !/SwapChain11/.test(s)) process.stderr.write(s); });
@@ -71,7 +75,8 @@ await Promise.all(lists.map((L, j) => new Promise((ok) => {
 })));
 const wall = Date.now() - t0;
 const out = progs.map((p) => ({ label: p.label, ...(rows.get(p.key) || { missing: true }) }));
-const sum = out.reduce((s, r) => s + (r.link || 0) + (r.compile || 0), 0);
-console.log(`${out.length} programs, sum ${sum} ms, wall ${wall} ms with ${JOBS} job(s) (this machine's processor; Wine)`);
+const sum = out.reduce((s, r) => s + (r.link || 0) + (r.compile || 0), 0), cpuSum = out.reduce((s, r) => s + (r.cpu || 0), 0);
+if (REPEAT > 1) for (const r of out) console.log(`best: ${r.label.padEnd(40)} cpu ${String(r.cpu).padStart(8)} ms  link ${String(r.link).padStart(8)} ms`);
+console.log(`${out.length} programs, link processor time ${cpuSum} ms, sum ${sum} ms, wall ${wall} ms with ${JOBS} job(s) (this machine's processor; Wine)`);
 if (opt('--out')) fs.writeFileSync(path.resolve(opt('--out')), JSON.stringify({ when: new Date().toISOString(), jobs: JOBS, wall, rows: out }, null, 1));
 fs.rmSync(tmp, { recursive: true, force: true });

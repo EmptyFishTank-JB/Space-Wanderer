@@ -22,7 +22,30 @@ import { WX } from './weather.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 
-export const SEA_FS_CLOUDL = `${COMMON}${INIT}
+// the march's ray: the pixel's direction (at the march's scale uScl), the eye's center, the frame's surface along it (tS: where it hides the cloud, cut by the sea level's sphere; tGround: before the cut).
+// Both the march and the fogs' pass (SEA_FS_CLOUDF) take it from here, so they see the very same ray
+const CL_RAY = `  vec2 fcen = (floor(gl_FragCoord.xy) + 0.5) * uScl;
+  ivec2 P = ivec2(fcen);
+  float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z;
+  float dx = (fcen.x - W / 2.0) / FOC, dy = -(fcen.y - Hh / 2.0) / FOC;
+  vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
+  float vl = length(v0), H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
+  vec3 v = v0 / vl, L = uS[SH_L].xyz;
+  vec4 clv2 = uS[SH_CLV2];
+  float vk = clv2.y;
+  int steps = int(clv2.x * (clv2.z > 0.5 ? 1.0 : 0.55) + 0.5), taps = clv2.z > 0.5 ? 2 : 1; // (VOLUME HIGH two taps toward the sun, LOW one)
+  vec3 o = vec3(0.0, 0.0, Rm + H);
+  float bq = dot(o, v), co = dot(o, o);
+  float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
+  if (zb > 0.0) tS = vl / zb;
+  float zbSurf = max(zb, 0.0);
+  float tGround = tS; // (the surface the picture drew, before the sea level's cut below: the canyons' floors lie under it, and their fog with them)
+  { float dd = bq * bq - (co - Rm * Rm); if (dd >= 0.0) { float t0 = -bq - sqrt(dd); if (t0 > 0.0) tS = min(tS, t0); } }
+`;
+// what the march and the fogs' pass share: the sea's common part, the fogs' and the light's functions (each program is cut to what its main() reaches: glsl-strip.js)
+const CL_LIB = `${COMMON}${INIT}
+uniform sampler2D uFogC; // the fogs' pass's color (premultiplied, 0..255, and its opacity: RGBA32F)
+uniform sampler2D uFogT; // where the fog starts and where it is half opaque, m (RGBA32F)
 uniform float uScl;
 uniform int uDbg;   // 1: the march's own numbers as colors (red the steps used, green the opacity, blue the last level), a dev hook (window.__c3dbg)
 uniform int uSmooth; // 1 (the default, gpu-cloud3d.js cloudSmoothOn): the jitter spread evenly over every 3 x 3 of pixels, for the soft filter (SEA_FS_CLOUDL_SOFT); 0 (?cloudsmooth=0): the old white-noise hash
@@ -190,27 +213,12 @@ vec3 wxShadeLit(vec3 up, float h, vec4 d, vec3 v, float Rm, vec3 cc, float tauL,
   return max(col * (amb + sunU * Tsun * sunC + silver), cc * 0.05);
 }
 
-void main() {
+`;
+
+export const SEA_FS_CLOUDL = `${CL_LIB}void main() {
   seaInit();
   gl_FragDepth = 1e-12;
-  vec2 fcen = (floor(gl_FragCoord.xy) + 0.5) * uScl;
-  ivec2 P = ivec2(fcen);
-  float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z;
-  float dx = (fcen.x - W / 2.0) / FOC, dy = -(fcen.y - Hh / 2.0) / FOC;
-  vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
-  float vl = length(v0), H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
-  vec3 v = v0 / vl, L = uS[SH_L].xyz;
-  vec4 clv2 = uS[SH_CLV2];
-  float vk = clv2.y;
-  int steps = int(clv2.x * (clv2.z > 0.5 ? 1.0 : 0.55) + 0.5), taps = clv2.z > 0.5 ? 2 : 1; // (VOLUME HIGH two taps toward the sun, LOW one)
-  vec3 o = vec3(0.0, 0.0, Rm + H);
-  float bq = dot(o, v), co = dot(o, o);
-  float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
-  if (zb > 0.0) tS = vl / zb;
-  float zbSurf = max(zb, 0.0);
-  float tGround = tS; // (the surface the picture drew, before the sea level's cut below: the canyons' floors lie under it, and their fog with them)
-  { float dd = bq * bq - (co - Rm * Rm); if (dd >= 0.0) { float t0 = -bq - sqrt(dd); if (t0 > 0.0) tS = min(tS, t0); } }
-
+${CL_RAY}
   // ── the sheet from above (the ball's own, what the volume is faded from) ──
   vec3 sCol = vec3(0.0);
   float sA = 0.0, sIz = 0.0;
@@ -415,15 +423,11 @@ void main() {
         glowA = clamp(thin * 1.8 * exp(-wxSq(ang / 0.07)), 0.0, 0.9);
       }
     }
-    pool = wxPool(o, v, min(tS, 60000.0), max(1.0, vl * uScl), pT0, pHalf);
-    if (uS[SH_CFOG].x > 0.0) { // (the fog canyons' own sheets: the nearer of the two fogs in front)
-      float cT0, cHalf;
-      vec4 cf = wxCanyon(o, v, min(zb > 0.0 ? tGround : tS, 90000.0), cT0, cHalf);
-      if (cf.a > 0.0) {
-        pool = cT0 < pT0 ? vec4(cf.rgb + (1.0 - cf.a) * pool.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a)) : vec4(pool.rgb + (1.0 - pool.a) * cf.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a));
-        pT0 = min(pT0, cT0); pHalf = min(pHalf, cHalf);
-      }
-    }
+    // the pooled fog and the canyons' (SEA_FS_CLOUDF: a pass of its own just before the march, the same ray's at the same pixel, its numbers kept exact in two RGBA32F targets): Direct3D's compiler
+    // took minutes over the march with the two fogs' own loops in it (docs/engine/d3d-shaders.md)
+    pool = texelFetch(uFogC, ivec2(gl_FragCoord.xy), 0);
+    vec2 pT = texelFetch(uFogT, ivec2(gl_FragCoord.xy), 0).xy;
+    pT0 = pT.x; pHalf = pT.y;
   }
 
   if (uDbg == 5) { oColor = vec4(nanD, isnan(vCol.x) || isnan(vA) ? 1.0 : 0.0, vA, 1.0); oDepth = vec4(0.0, 0.0, 0.0, 1.0); return; }
@@ -455,6 +459,27 @@ void main() {
   vec4 fc = vec4(((1.0 - vk) * sCol * sA + vk * cC) / 255.0, A);
   if (any(isnan(fc)) || any(isinf(fc))) { if (uDbg == 7) { oColor = vec4(1.0, 0.0, 1.0, 1.0); return; } oColor = vec4(0.0); oDepth = vec4(0.0, zbSurf, 0.0, 0.0); return; } // (a stray NaN is no cloud, not black ink)
   oColor = fc;
+}`;
+
+/** The pooled fog and the fog canyons' sheets along the march's ray (wxPool, wxCanyon), at the march's size, just before it: (color, opacity) and (start, half opaque) for the march to put in. */
+export const SEA_FS_CLOUDF = `${CL_LIB}void main() {
+  seaInit();
+  gl_FragDepth = 1e-12;
+${CL_RAY}  vec4 pool = vec4(0.0);
+  float pT0 = 1e9, pHalf = 1e9;
+  if (vk > 0.0 && steps > 0) {
+    pool = wxPool(o, v, min(tS, 60000.0), max(1.0, vl * uScl), pT0, pHalf);
+    if (uS[SH_CFOG].x > 0.0) { // (the fog canyons' own sheets: the nearer of the two fogs in front)
+      float cT0, cHalf;
+      vec4 cf = wxCanyon(o, v, min(zb > 0.0 ? tGround : tS, 90000.0), cT0, cHalf);
+      if (cf.a > 0.0) {
+        pool = cT0 < pT0 ? vec4(cf.rgb + (1.0 - cf.a) * pool.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a)) : vec4(pool.rgb + (1.0 - pool.a) * cf.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a));
+        pT0 = min(pT0, cT0); pHalf = min(pHalf, cHalf);
+      }
+    }
+  }
+  oColor = pool;
+  oDepth = vec4(pT0, pHalf, 0.0, 0.0);
 }`;
 
 export const SEA_FS_CLOUDL_UP = `#version 300 es

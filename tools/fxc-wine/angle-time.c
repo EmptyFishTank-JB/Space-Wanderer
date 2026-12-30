@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
+static double cpuMs(void) { FILETIME a, b, k, u; GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u); ULARGE_INTEGER K, U; K.LowPart = k.dwLowDateTime; K.HighPart = k.dwHighDateTime; U.LowPart = u.dwLowDateTime; U.HighPart = u.dwHighDateTime; return (double)(K.QuadPart + U.QuadPart) / 10000.0; }
 #include <string.h>
 typedef void *EGLDisplay, *EGLConfig, *EGLSurface, *EGLContext; typedef int EGLint; typedef unsigned int EGLBoolean, EGLenum;
 typedef unsigned int GLuint, GLenum; typedef int GLint, GLsizei; typedef char GLchar;
@@ -71,8 +72,8 @@ int main(int argc, char **argv) {
     char *vs = slurp(t1 + 1), *fs = slurp(t2 + 1); if (!vs || !fs) { printf("%s\tMISSING\n", line); fflush(stdout); continue; }
     double t0 = now(); GLuint v = glCreateShader(0x8B31), f = glCreateShader(0x8B30); const char *pv = vs, *pf = fs;
     glShaderSource(v, 1, &pv, 0); glShaderSource(f, 1, &pf, 0); glCompileShader(v); glCompileShader(f);
-    GLuint p = glCreateProgram(); glAttachShader(p, v); glAttachShader(p, f); double t1c = now(); glLinkProgram(p); GLint ok = 0; glGetProgramiv(p, 0x8B82, &ok); double t2l = now();
-    printf("%s\t%.0f\t%.0f\t%s\n", line, t1c - t0, t2l - t1c, ok ? "ok" : "FAIL"); fflush(stdout);
+    GLuint p = glCreateProgram(); glAttachShader(p, v); glAttachShader(p, f); double t1c = now(), c1 = cpuMs(); glLinkProgram(p); GLint ok = 0; glGetProgramiv(p, 0x8B82, &ok); double t2l = now(), c2 = cpuMs();
+    printf("%s\t%.0f\t%.0f\t%s\t%.0f\n", line, t1c - t0, t2l - t1c, ok ? "ok" : "FAIL", c2 - c1); fflush(stdout);
     if (!ok) { char log[4096]; glGetProgramInfoLog(p, sizeof log, 0, log); fprintf(stderr, "[%s] %s\n", line, log); glGetShaderInfoLog(f, sizeof log, 0, log); fprintf(stderr, "fs: %s\n", log); glGetShaderInfoLog(v, sizeof log, 0, log); fprintf(stderr, "vs: %s\n", log); }
     dump(v, dir, line, "vs"); dump(f, dir, line, "fs");
     glDeleteProgram(p); glDeleteShader(v); glDeleteShader(f); free(vs); free(fs);
