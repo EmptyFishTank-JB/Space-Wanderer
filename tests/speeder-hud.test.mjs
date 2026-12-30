@@ -76,8 +76,8 @@ test('the controls: a SPEEDER place with the stick, the triggers, A boost, B dri
   const ax = (id) => AXES.find((a) => a.id === id);
   assert.equal(ax('speeder.steer').def, 'LX'); assert.equal(ax('speeder.throttle').def, 'RT'); assert.equal(ax('speeder.brake').def, 'LT');
   const keys = KEY_ACTIONS.filter((k) => k.place === 'speeder');
-  assert.equal(keys.length, 4);
-  assert.deepEqual(keys.map((k) => k.keys[0]), ['w', 's', 'a', 'd']);
+  assert.equal(keys.length, 6); // (was 4: the submersible racer's nose up and down keys, E and Q, joined the place: tests/underwater-nav.test.mjs)
+  assert.deepEqual(keys.map((k) => k.keys[0]), ['w', 's', 'a', 'd', 'e', 'q']); // (E and Q added for the submersible, as above)
   // within the place, no two functions share a button or a key
   const mine = ACTIONS.filter((a) => a.place === 'speeder'), seenB = new Set(), seenK = new Set();
   for (const a of mine) { const key = JSON.stringify(a.def); assert.ok(!seenB.has(key), `${a.id} shares a button`); seenB.add(key); for (const k of KEY_DEFAULTS[a.id] || []) { assert.ok(!seenK.has(k), `${a.id}: key ${k} twice`); seenK.add(k); } }
