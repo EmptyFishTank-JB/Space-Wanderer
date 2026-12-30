@@ -938,8 +938,6 @@ export class GpuSea {
     const gl = this.gl;
     const storm = this.lazy('storm');
     if (!storm) return 0; // (its program is still being built, a frame at a time: no storm until it is there)
-    if (typeof location !== 'undefined' && /DBGSTORM=0/.test(location.search)) return 0; // TEMP-DEBUG
-    const dbgMode1 = typeof location !== 'undefined' && /DBGSTORM=1/.test(location.search); // TEMP-DEBUG
     setHand(gl, [storm], this.handK ?? 1); // (built this frame, perhaps: the band's share on it too)
     gl.useProgram(storm);
     gl.bindVertexArray(this.vao);
@@ -954,7 +952,7 @@ export class GpuSea {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true);
     gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
     gl.uniform1i(this.stormMode, 1);
-    if (!dbgMode1) gl.drawArrays(gl.TRIANGLES, 0, 3); // TEMP-DEBUG
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     return 2;
   }

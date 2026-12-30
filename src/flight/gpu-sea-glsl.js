@@ -393,6 +393,7 @@ vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv
 
 // ───────── the card's look (sea-look.js says what and why; its JS twins are tested) ─────────
 const float LK_F0 = ${f(SEA_LOOK.F0)}, LK_F90 = ${f(SEA_LOOK.F90)}, LK_FPOW = ${f(SEA_LOOK.FPOW)}, LK_SLOPE = ${f(SEA_LOOK.slopeK)}, LK_FMIN = ${f(SEA_LOOK.faceMin)}, LK_FMAX = ${f(SEA_LOOK.faceMax)};
+const float LK_STLIT = ${f(SEA_LOOK.stormLit)}, LK_STSLOPE = ${f(SEA_LOOK.stormSlope)}, LK_STHAZE = ${f(SEA_LOOK.stormHaze)};
 const float LK_SLOPEG = ${f(SEA_LOOK.slopeG)}, LK_SFAR = ${f(SEA_LOOK.slopeFar)}, LK_HK = ${f(SEA_LOOK.heightK)}, LK_SSS = ${f(SEA_LOOK.sss)}, LK_GRAIN = ${f(SEA_LOOK.grain)}, LK_GLIT = ${f(SEA_LOOK.glitter)}, LK_FS2 = ${f(SEA_LOOK.facetS2)}, LK_CELL = ${f(SEA_LOOK.cellK)};
 vec2 gXY = vec2(0.0);   // the pixel's point on its anchor's plane (m): the facets' and the grain's cells
 float gFoot = 1.0;      // the pixel's footprint on the water (m)
@@ -634,6 +635,13 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
   vec3 CCc = cc.xyz;
   vec3 nearC = vec3(0.0), farC = vec3(0.0);
   float nearIz = 0.0;
+  // Blackwater's reach at the pixel (for the near sea's storm sea, and the card's look on both: its haze and its hidden star)
+  gStorm = 0.0;
+  {
+    vec4 PL0s = uS[SH_PL0], PL1s = uS[SH_PL1];
+    vec2 ds = vec2(PL0s.z * q.x + PL0s.w * q.y, PL1s.x * q.x + PL1s.y * q.y);
+    for (int ks = 0; ks < MAXA; ks++) { if (ks >= int(uS[SH_GRID2].z + 0.5)) break; if (anA(ks, AN_S).w > 0.5) gStorm = anStorm(ks, ds); }
+  }
   if (wFar < 1.0) {
     // ── the near sea: its waves, its sky, foam, the lamps ──
     vec4 PL0 = uS[SH_PL0], PL1 = uS[SH_PL1];
@@ -650,13 +658,12 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     float h = sw.x + wh, pe = sw.y + wsx, pn = sw.z + wsy;
     float sx = PL0.z * pe + PL1.x * pn, sy = PL0.w * pe + PL1.y * pn;
     float noSea = 1.0 - min(wsum, 1.0);
-    gStorm = 0.0;
-    for (int ks = 0; ks < MAXA; ks++) { if (ks >= int(uS[SH_GRID2].z + 0.5)) break; if (anA(ks, AN_S).w > 0.5) gStorm = anStorm(ks, d); }
     float cm0 = gStorm > 0.0 ? coxMunkG(STORM_U * gStorm + uS[SH_WIND2].y * (1.0 - gStorm)) : uS[SH_WIND2].w;
     float sig2 = wvv + noSea * cm0, Uw = uS[SH_WIND2].y + (STORM_U - uS[SH_WIND2].y) * gStorm, Upix = Uw;
     vec4 sl;
     if (nvOk) sl = nv; else sl = nearClouds(q, tf, v, u, mu, foot0, fuv);
     float lit = sl.x, mir = sl.y, Ublk = sl.z, mot = sl.w;
+    if (lookOn() && gStorm > 0.0) lit *= 1.0 - LK_STLIT * gStorm; // (the card's look: under Blackwater's towers the star is hidden, its glint with it)
     if (rho > S_FAR_M / 3.0) {
       float wF = smv((rho - S_FAR_M / 3.0) / ((S_FAR_M * 2.0) / 3.0));
       Upix += (Ublk - Upix) * wF;
@@ -664,7 +671,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     }
     sig2 = max(sig2, uS[SH_LIQ].y);
     float wcap = (Upix == Uw && gStorm <= 0.0 ? uS[SH_WIND2].z : whitecapCoverG(Upix)) * noSea;
-    float sg = lookOn() ? slopeGain(foot) : 1.0; // (the card's look: the drawn slopes' gain on the light, sea-look.js)
+    float sg = lookOn() ? slopeGain(foot) * (1.0 + LK_STSLOPE * gStorm) : 1.0; // (steeper in Blackwater's wind) // (the card's look: the drawn slopes' gain on the light, sea-look.js)
     vec3 n = normalize(vec3(u.x - sx * sg, u.y - sy * sg, u.z));
     // the water's own color: deep water's, the floor through it where it's shallow (sea-draw.js near(): the depth is the floor's with the wave's height on it), and the shore's wash and the reef's surf
     // (the shelf of the fine map under the pixel, where the world has one: the water's color reads the shallower of the two floors, as the ball's does; the waves' cut keeps the map's)
@@ -756,6 +763,15 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     // foam
     float direct = lit >= 1.0 ? 1.0 : lit > 0.28 ? (lit - 0.28) / 0.72 : 0.0;
     float foam = foamG(xy, foot, foot0, wfo, shoreF, surfV);
+    // spray: the gale tears the crests' tops off and blows them downwind, a white speckle over the highest water (the card's look: by the wind past 15 m/s, never in a calm)
+    if (lookOn()) {
+      float Usp = mix(uS[SH_WIND2].y, STORM_U, gStorm), spK = smv((Usp - 15.0) / 10.0) * smv((h / max(uS[SH_FLG].z, 0.3) - 0.35) / 0.4);
+      if (spK > 0.0) {
+        vec2 wd2 = normalize(mix(uS[SH_WIND].xy + vec2(1e-4, 0.0), STORM_DIR, gStorm)), q2 = vec2(dot(xy, wd2) - uS[SH_TIME2].x * 6.0, dot(xy, vec2(-wd2.y, wd2.x)));
+        float sp = smv((detailN(q2.x * 0.35 + 7.0, q2.y * 1.1 + 3.0) - 0.45) / 0.3) * (1.0 - smv((foot - 1.0) / 3.0)) + 0.35 * smv((foot - 1.0) / 3.0);
+        foam = max(foam, min(1.0, spK * sp * 0.85));
+      }
+    }
     if (foam > 0.0) {
       float sk0 = lamG * 2.5 + 0.3, skyK = uS[SH_SKY].w * cl01(sk0), amb = 0.45 + 0.55 * direct;
       float sunF = lsSunSoft(lamG) * lit, fl2 = uO[OH_LIQC].w * 255.0 * ((0.3 * amb + 0.03) + sunF) + 0.12 * skyK * uS[SH_SKY].z * amb;
@@ -794,11 +810,14 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
       if (a > 0.0) { float sh = 0.03 + lsSunSoft(lamG); fc += (CCc * sh - fc) * a; }
     }
     if (wFar >= 1.0 && a > 0.5 && above) izOver = 1.0 / max(1.0, tf - min(165000.0, CLOUD_H / mu) / length(vc));
+    if (lookOn() && gStorm > 0.0) fc *= 1.0 - 0.35 * LK_STLIT * gStorm; // (the card's look: the far water under the towers darker, its glare hidden)
     farC = fc;
   }
   vec3 c = wFar >= 1.0 ? farC : wFar <= 0.0 ? nearC : nearC + (farC - nearC) * wFar;
   if (wFar < 1.0 && nearIz > 0.0) izOver = max(izOver, nearIz);
-  return seaAir(c, dist, v, u, max(0.0, q.z), mu, lamG);
+  // (the card's look: the haze thinned for the eye's weather (packSea), thickened again over Blackwater's water by its reach, toward the processor's murk and past it in the rain)
+  float hzD = lookOn() && gStorm > 0.0 ? dist * (1.0 + (1.0 / max(uS[SH_LOOK3].w, 0.05) * LK_STHAZE - 1.0) * gStorm) : dist;
+  return seaAir(c, hzD, v, u, max(0.0, q.z), mu, lamG);
 }
 `;
 

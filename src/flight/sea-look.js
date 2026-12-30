@@ -26,6 +26,8 @@ export const SEA_LOOK = {
   glitter: 0.85,                       // the glint's share drawn from facets (the rest the smooth rough lobe's)
   facetS2: 0.0005,                     // a facet's own mean square slope (a capillary's)
   cellK: 0.75,                         // a facet cell's side, in the pixel's footprint on the water
+  stormLit: 0.8, stormSlope: 0.5, stormHaze: 2.5, // Blackwater's reach (0..1) at a pixel: the star's light hidden by this share, the slopes' gain up by this share, the haze's distance times this over
+                                       // the clear day's (so 2.5 times the processor's murk at its middle)
   clearVisM: 60000, murkVisM: 20000,   // the sea's visibility on a clear day and in murk (m: Koschmieder's 3.912 / beta)
   moonMin: -7, moonMax: -3,            // the moon's light against the star's (log10) that a night eye sees as none and as full
 };
