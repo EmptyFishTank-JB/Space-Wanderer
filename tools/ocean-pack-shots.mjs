@@ -2,6 +2,7 @@
 // the work costs to emulate, not what a real card takes), or with --realgpu on the machine's own card (tools/browser-launch.mjs). Every near-sea shot prints the frame's syncs and readbacks.
 //
 //   node tools/ocean-pack-shots.mjs [shots|waves|times|all] [--out docs/oceans/pack1] [--realgpu]
+//   node tools/ocean-pack-shots.mjs rework [--only calmDay,sunset] [--notimes] [--out docs/oceans/rework] [--realgpu]   the rework's views (dev/ocean-rework-views.js), their frame times and the floating check
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,8 @@ import { realGpu, loadChromium, launchOptions } from './browser-launch.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), what = args.find((a) => !a.startsWith('--')) || 'all';
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const OUT = path.resolve(ROOT, opt('--out', 'docs/oceans/pack1'));
+const OUT = path.resolve(ROOT, opt('--out', what === 'rework' ? 'docs/oceans/rework' : 'docs/oceans/pack1'));
+const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css', '.webp': 'image/webp', '.webmanifest': 'application/json' };
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
@@ -27,6 +29,23 @@ try {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 600)); });
   await page.goto(`http://127.0.0.1:${srv.address().port}/dev/ocean-pack.html?renderer=gpu&gpusea=1&gpuground=1&gpufx=1`);
   await page.waitForFunction(() => window.oceanPackReady, null, { timeout: 600000 });
+  if (what === 'rework') {
+    const views = await page.evaluate(() => window.oceanPack.views);
+    for (const { name } of views) {
+      if (ONLY && !ONLY.includes(name)) continue;
+      const r = await page.evaluate((n) => window.oceanPack.look(n), name);
+      save(name, r.url);
+      const wx = r.wx ? `wx ${r.wx.kind} rain ${r.wx.rain} snow ${r.wx.snow}` : 'wx none';
+      const under = r.under ? ` under ${r.under.depth} m` : '';
+      console.log(name.padEnd(13), `syncs ${JSON.stringify(r.syncs)} readbacks ${r.readbacks} sea ${r.sea && (r.sea.ok ? 'ok' : r.sea.reason)} ${wx}${under}`);
+      if (!args.includes('--notimes')) console.log(''.padEnd(13), 'frame time', JSON.stringify(await page.evaluate((n) => window.oceanPack.lookTime(n), name)));
+    }
+    if (!ONLY || ONLY.includes('float')) {
+      const F = await page.evaluate(() => window.oceanPack.floating());
+      save('float', F.urls[0]);
+      console.log('floating'.padEnd(13), JSON.stringify(F.rows.map((r) => ({ syncs: r.syncs, readbacks: r.readbacks }))));
+    }
+  }
   if (what === 'waves' || what === 'all') {
     for (const name of ['seaDay', 'stormSea']) console.log('card waves vs processor', name, JSON.stringify(await page.evaluate((n) => window.oceanPack.waves(n), name)));
   }

@@ -17,6 +17,7 @@ import { NEAR } from '../walk/raster.js';
 import { SHORE_BLEND_M, WHITECAP_U } from './sea.js';
 import { SHORE } from './shore.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
+import { SEA_LOOK } from './sea-look.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /** The depth (m) below which the water's color is deep water's alone (blue 0.03 a meter, a path of two to three depths: nothing of a floor shows from 100 m): the shelf's pixels are worked out above it, not blended from the nodes. */
@@ -390,6 +391,52 @@ vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv
   return vec4(lit, mir, Uf, mot);
 }
 
+// ───────── the card's look (sea-look.js says what and why; its JS twins are tested) ─────────
+const float LK_F0 = ${f(SEA_LOOK.F0)}, LK_F90 = ${f(SEA_LOOK.F90)}, LK_FPOW = ${f(SEA_LOOK.FPOW)}, LK_SLOPE = ${f(SEA_LOOK.slopeK)}, LK_FMIN = ${f(SEA_LOOK.faceMin)}, LK_FMAX = ${f(SEA_LOOK.faceMax)};
+const float LK_SSS = ${f(SEA_LOOK.sss)}, LK_GRAIN = ${f(SEA_LOOK.grain)}, LK_GLIT = ${f(SEA_LOOK.glitter)}, LK_FS2 = ${f(SEA_LOOK.facetS2)}, LK_CELL = ${f(SEA_LOOK.cellK)};
+vec2 gXY = vec2(0.0);   // the pixel's point on its anchor's plane (m): the facets' and the grain's cells
+float gFoot = 1.0;      // the pixel's footprint on the water (m)
+bool lookOn() { return uS[SH_LOOK].x > 0.5; }
+float lookFresnel(float c, float F) { return max(F, LK_F0 + (LK_F90 - LK_F0) * pow(1.0 - clamp(c, 0.0, 1.0), LK_FPOW)); }
+float faceLight(float lamN, float lam) { return clamp(1.0 + LK_SLOPE * (lamN - lam), LK_FMIN, LK_FMAX); }
+// sea-look.js h21: a 2D hash in [0, 1)
+float h21(float x, float y) {
+  vec3 p = fract(vec3(x * 0.1031, y * 0.1030, x * 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+// sea-look.js facetSlope: the slope of the facet in the cell (side s) holding plane point xy, a normal draw from the hidden mean square slope sig2
+vec2 facetSlope(vec2 xy, float s, float sig2) {
+  vec2 c = floor(xy / s);
+  float a = max(1e-6, h21(c.x + 0.5, c.y + 0.5)), b = h21(c.x + 17.3, c.y + 41.7);
+  float r = sqrt(-2.0 * log(a)) * sqrt(max(0.0, sig2) * 0.5);
+  return r * vec2(cos(6.283185307 * b), sin(6.283185307 * b));
+}
+// a light's glint off one facet (normal nf) toward direction Ld: Beckmann's sharp lobe times Fresnel and the masking (seaLightN's own steps)
+float facetGlint(vec3 nf, vec3 v, vec3 Ld, float mu, float s2) {
+  float lamN = dot(Ld, nf);
+  if (lamN <= 0.0) return 0.0;
+  vec3 h = normalize(Ld - v);
+  float cb = dot(h, nf);
+  if (cb <= 0.05) return 0.0;
+  float c2 = cb * cb, e = (1.0 - c2) / c2 / s2;
+  if (e >= 30.0) return 0.0;
+  float p = exp(-e) / (PI * s2), al = sqrt(s2);
+  return ((PI * fresnelOf(dot(h, Ld)) * p) / (4.0 * mu * c2 * c2)) * smithOf(mu, al) * smithOf(lamN, al);
+}
+// the glitter: the glint of the facets in the two cell levels round the pixel's footprint (sea-look.js facetLevels), each tilted from the drawn normal n by its own draw from the hidden slopes
+float glitter(vec3 n, vec3 v, vec3 Ld, float mu, float sig2) {
+  float lf = log2(max(gFoot * LK_CELL, 0.02) / 0.02), l0 = floor(lf), w1 = lf - l0, g = 0.0;
+  vec3 ta = normalize(vec3(1.0, 0.0, -n.x / max(n.z, 0.05))), tb = normalize(cross(n, ta));
+  for (int i = 0; i < 2; i++) {
+    float s = 0.02 * exp2(l0 + float(i));
+    vec2 sl = facetSlope(gXY, s, sig2);
+    vec3 nf = normalize(n - ta * sl.x - tb * sl.y);
+    g += (i == 0 ? 1.0 - w1 : w1) * facetGlint(nf, v, Ld, mu, LK_FS2);
+  }
+  return g;
+}
+
 // sea-draw.js seaLight with the macro up u apart from the normal n (the near sea's), the water's own color W (and its floor's share bed); F: the reflectance
 vec3 seaLightN(vec3 W, float bed, vec3 n, vec3 u, vec3 v, vec3 L, float sig2, vec3 skyC, float skyA, float lit, float whitecap, out float Fout) {
   float mu = -dot(v, n);
@@ -403,8 +450,17 @@ vec3 seaLightN(vec3 W, float bed, vec3 n, vec3 u, vec3 v, vec3 L, float sig2, ve
   float rel = dot(rv, u) + RR.z;
   rel = rel < 0.0 ? 0.0 : rel > 1.0 ? 1.0 : rel;
   vec3 SKY = skyLight(skyC, skyK, rel, dot(rv, L), FSD);
-  float Fs = RR.x, Fd = RR.y, F = Fs + Fd, kb = (1.0 - F) * E, kd = Fd * E * 0.5;
-  vec3 c = W * (kb + kd) + SKY * Fs;
+  float Fs = RR.x, Fd = RR.y;
+  vec3 Wl = W;
+  if (lookOn()) {
+    // (the card's look: the sky's share by the look's curve; the body's light brighter on the faces turned to the star, the crests' teal in it, the grain of the waves too small to draw)
+    Fs = lookFresnel(mu, Fs + Fd) - Fd;
+    float gr = 1.0 + LK_GRAIN * (detailN(gXY.x * 0.9 + 13.0, gXY.y * 0.9 + 71.0) - 0.5) * (1.0 - smv((gFoot - 0.6) / 1.4));
+    float mk = uS[SH_LOOK].z, faceM = mk > 0.0 ? max(0.0, dot(uS[SH_LOOK2].xyz, n)) * mk * 0.25 : 0.0;
+    Wl = (W * faceLight(lamN, lam) + uO[OH_LIQC].rgb * (LK_SSS * max(lam, 0.0) * lit)) * gr + uS[SH_LOOK3].rgb * (0.06 * faceM);
+  }
+  float F = Fs + Fd, kb = (1.0 - F) * E, kd = Fd * E * 0.5;
+  vec3 c = Wl * (kb + kd) + SKY * Fs;
   if (lam > 0.0 && lamN > 0.0) {
     vec3 h = L - v;
     h /= length(h);
@@ -414,11 +470,21 @@ vec3 seaLightN(vec3 W, float bed, vec3 n, vec3 u, vec3 v, vec3 L, float sig2, ve
       if (e < 30.0) {
         float p = exp(-e) / (PI * s2), Fh = fresnelOf(dot(h, L)), al = sqrt(s2);
         float gl = ((PI * Fh * p) / (4.0 * mu * c2 * c2)) * smithOf(mu, al) * smithOf(lamN, al) * lit;
+        if (lookOn()) gl = mix(gl, glitter(n, v, L, mu, s2) * lit, LK_GLIT); // (the glint broken up into the facets' glitter)
         float K = glintK(gl);
         int q = int((lam > 1.0 ? 1.0 : lam) * 255.0);
         vec3 sun = texelFetch(uTab, ivec2(q, TAB_SUN), 0).rgb;
         c += vec3(sun.x > c.x ? (sun.x - c.x) * K : 0.0, sun.y > c.y ? (sun.y - c.y) * K : 0.0, sun.z > c.z ? (sun.z - c.z) * K : 0.0);
       }
+    }
+  }
+  // the moon's glitter (the card's look: the brightest world in the sky not the sea's own, by a night eye's brightness)
+  if (lookOn() && uS[SH_LOOK].z > 0.0) {
+    vec3 Lm = uS[SH_LOOK2].xyz;
+    if (dot(Lm, u) > 0.0) {
+      float gm = glitter(n, v, Lm, mu, max(sig2, 0.0004)) * lit * uS[SH_LOOK].z;
+      float Km = glintK(gm * 0.35);
+      c += max(uS[SH_LOOK3].rgb - c, vec3(0.0)) * Km;
     }
   }
   if (whitecap > 0.0) { float w = whitecap * 0.6, fl = FOAM_A * 255.0 * E + 0.1 * SKY.z; c += vec3(fl - c.x, fl - c.y, fl * 1.02 - c.z) * w; }
@@ -645,6 +711,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
       }
     }
     float F0;
+    gXY = xy; gFoot = foot;
     vec3 c = seaLightN(Wc, bedK, n, u, v, L, sig2, uS[SH_SKY].xyz, uS[SH_SKY].w, lit, wcap, F0);
     // the lamps' pools
     vec3 lampC = vec3(0.0);
