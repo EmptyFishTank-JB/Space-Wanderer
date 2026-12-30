@@ -4181,6 +4181,10 @@ and the renderer (`walk/render.js`, the group `tide`) lifts the water, its foam 
 (no rail, a hazard apron, a davit and winch beam over open water, nothing moored in front of it: `DIVE`, `POOL_CLEAR`), the **future dive point** where underwater exploration will start. Pictures: `interior-moon-pool*.png`. Tests: `tests/moonpool-swell.test.mjs`, `tests/ocean-pads.test.mjs`. `?system=<id>&ocean=pad|approach|air|sea` (`&pad=` `&dist=` `&alt=` `&bearing=`) is the developer's way there (`devOcean`); `tools/ocean-shots.mjs`
 takes the pictures in `docs/ocean-station/`; `tests/ocean-station.test.mjs` is its test.
 
+### The submersible racer (under the water)
+
+The Pill (`hover-pill`) sealed as a small, fast submersible, for driving under the sea and judging the underwater picture. It has buoyancy by displaced volume, three ballast settings and an emergency blow, quadratic water drag, water-jets and a jet burst, the waves' push near the surface, a hull rated to 250 m (crushed at 350 m) and the drawn seabed. It runs through the speeder's side with the speeder's buttons, plus four of its own: the left stick's Y (`Q` `E`) for the dive planes, RB and LB (`F` `G`) to step the ballast, LB held for the emergency blow. It has a dive HUD (depth, pressure against the rating, compass, the next mark, vertical speed, ballast, sonar, speed, the way up). Code: `src/flight/subdive.js` (the physics), `divesession.js`, `divehud.js`, `divemesh.js`, `divedev.js`. Developer: `?underwater=racer` (Damian 1020's shelf, 255 m deep, by day, with a wreck, vents, rocks and beacons ahead; `&view=nose`, `&dist=<m>`). Test drive by keys: `node tools/underwater-run.mjs [--realgpu]`. Tests: `tests/underwater-nav.test.mjs`. Docs, shots and what to judge: `docs/oceans/underwater-nav/`.
+
 ### Speeders and racing
 
 A hired surface speeder and the races it runs in, a first stage built for **feel**: it should feel fast. Code:
