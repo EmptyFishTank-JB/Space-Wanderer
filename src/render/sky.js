@@ -60,6 +60,15 @@ export function* skyJob(seed, sys, space) {
   const sky = yield* milkyWaySky(seed, sys, space);
   return cache.get(key) || keep(key, sky); // (one made whole by a skyFor call while this job waited between slices is kept)
 }
+/**
+ * A system's sky with nothing in it: no stars, nebulae, figures, band points or faint field, but the band there (so the sky is drawn as the
+ * Milky Way's, unmirrored) and the core's direction. What menustages.js blackSky(skyFor(...)) gives, field for field, without making the sky
+ * first (the band's map is left out: only the sky's own job reads it): the loading screen's station on black, at no cost (it was ~0.3 s of the launch).
+ */
+export function blankSky(sys) {
+  const core = dirTo(sys.pos, MW.core, sys.frame || null);
+  return { stars: [], nebulae: [], coreAz: core.az, coreEl: core.el, asterisms: [], band: { map: null, points: [], field: 0 } };
+}
 /** Whether a system's sky is made (cached): skyFor costs nothing then. */
 export const skyReady = (seed, sys) => cache.has(`${seed}|${sys.id}`);
 function keep(key, sky) {

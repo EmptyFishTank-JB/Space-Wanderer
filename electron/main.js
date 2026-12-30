@@ -13,7 +13,8 @@ const { pathToFileURL } = require('node:url');
 const GAME_ROOT = path.resolve(process.env.SW_GAME_ROOT || (app.isPackaged ? path.join(process.resourcesPath, 'game') : path.join(__dirname, '..')));
 const SHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice(13) || process.env.SW_SCREENSHOT || '';
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+// (codeCache: V8 keeps the compiled code of the game's scripts in the user data folder, so a start after the first compiles almost nothing: a custom scheme has no code cache without it)
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: process.env.SW_CODE_CACHE_OFF !== '1' } }]); // (SW_CODE_CACHE_OFF=1 only for measuring: tools/startup-perf.mjs)
 
 // GPU on: the game is GPU-first. (ignore-gpu-blocklist: a driver on Chromium's list still gets WebGL2.)
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -105,9 +106,11 @@ function serve(req) {
   const file = path.resolve(GAME_ROOT, rel);
   if (file !== GAME_ROOT && !file.startsWith(GAME_ROOT + path.sep)) return new Response('forbidden', { status: 403 });
   if (/(^|[\\/])(electron|\.git|node_modules)([\\/]|$)/.test(path.relative(GAME_ROOT, file))) return new Response('not found', { status: 404 });
-  if (!fs.existsSync(file)) { console.warn('app://: not found', rel); return new Response('not found', { status: 404 }); }
-  return net.fetch(pathToFileURL(file).href);
+  return fs.promises.readFile(file).then((buf) => new Response(buf, { status: 200, headers: { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream' } }),
+    () => { console.warn('app://: not found', rel); return new Response('not found', { status: 404 }); });
 }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
+  '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.txt': 'text/plain', '.md': 'text/markdown' };
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -148,7 +151,8 @@ function createWindow() {
     gpuLog(`the page's process is gone (${why}): loading the game again`);
     setTimeout(() => { try { if (!win.isDestroyed()) win.loadURL(act.url); } catch { /* closing */ } }, 400);
   });
-  win.loadURL('app://game/index.html');
+  // (SW_HOLD_LOAD=1: a measuring tool loads the page itself once its probes are in, tools/startup-perf.mjs; never set for players)
+  win.loadURL(process.env.SW_HOLD_LOAD === '1' ? 'about:blank' : 'app://game/index.html');
   if (SHOT) {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
       try {

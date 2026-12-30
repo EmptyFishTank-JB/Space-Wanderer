@@ -21,7 +21,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 import { arrivalProbe, quantile, profileWindow } from './arrival-lib.mjs';
 
@@ -29,6 +31,7 @@ const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n);
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.resolve(opt('--root', HERE));
 const REAL = realGpu(args), ELECTRON = flag('--electron'), PROFILE = flag('--profile'), RUNS = Number(opt('--runs', 1)), WARM = flag('--warm') || RUNS > 1;
+const TRACE = flag('--trace');
 const JUMP = !flag('--no-jump'), FLIGHT = !flag('--no-flight'), STABLE = Number(opt('--stable', 20)), TOP = Number(opt('--top', 6)), JSON_OUT = opt('--json', '');
 const RENDER = flag('--cpu') ? '&renderer=cpu' : flag('--gpu') ? `&renderer=gpu${REAL ? '' : '&gpureal=1'}` : '';
 const QUERY = opt('--query', '');
@@ -83,21 +86,22 @@ function startupProbe() {
     const t = window.terrarium, pl = t && t.renderer && t.renderer.pilot, L = window.__loading, now = performance.now();
     if (!S.at.frame1) S.at.frame1 = now;
     const loading = !!(L && L.shown), menu = !!(pl && pl.menuShown), s = pl && pl.session;
-    if (!S.at.menu && t && !loading && (menu || !pl)) S.at.menu = now;
+    if (!S.at.menu && t && !loading && (menu || !pl)) { S.at.menu = now; try { performance.mark('sp:menu'); } catch { /* fine */ } }
     if (S.at.continued && !S.at.flying && !menu) S.at.flying = now;
     return `${loading ? 'L' : ''}${menu ? 'M' : ''}|${s ? s.systemId : '-'}|${s && s.jump ? s.jump.phase : '-'}`;
   };
 }
 
+let USER = null; // (the desktop shell's user data folder: one for all the runs, so the second start finds the first's caches, as a player's does)
 async function launch() {
   if (ELECTRON) {
-    const { _electron } = await import(new URL('../tools/browser-launch.mjs', import.meta.url).href).then(async () => {
-      const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs';
-      return import(at.startsWith('/') || /^[A-Za-z]:/.test(at) ? `file://${at.replace(/\\/g, '/')}` : at);
-    });
-    const user = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'sw-startup-'));
-    const app = await _electron.launch({ args: [path.join(ROOT, 'electron'), `--user-data-dir=${user}`, ...(REAL ? [] : ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])], cwd: path.join(ROOT, 'electron'), env: { ...process.env, SW_GAME_ROOT: ROOT } });
-    return { app, user };
+    const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs';
+    const { _electron } = await import(at.startsWith('/') || /^[A-Za-z]:/.test(at) ? pathToFileURL(at).href : at);
+    const exe = createRequire(path.join(HERE, 'electron', 'package.json'))('electron'); // (the binary's path: this checkout's electron/node_modules)
+    USER ||= fs.mkdtempSync(path.join(os.tmpdir(), 'sw-startup-'));
+    const app = await _electron.launch({ executablePath: exe, args: [path.join(ROOT, 'electron'), `--user-data-dir=${USER}`, ...(REAL ? [] : ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])], cwd: path.join(ROOT, 'electron'), env: { ...process.env, SW_GAME_ROOT: ROOT, SW_HOLD_LOAD: '1' } });
+    await app.context().addInitScript(arrivalProbe); await app.context().addInitScript(startupProbe);
+    return { app };
   }
   const chromium = await loadChromium();
   return { browser: await chromium.launch(launchOptions(REAL)) };
@@ -113,10 +117,12 @@ if (!ELECTRON) {
 
 async function pageOf(run) {
   if (ELECTRON) {
-    if (run > 0) { await L0.app.close(); Object.assign(L0, await launch()); } // (a warm start: the same user data folder is not kept by launch(): a fresh one each start, so this is cold too)
+    if (run > 0) { await L0.app.close(); Object.assign(L0, await launch()); } // (a new start of the shell, its user data folder kept)
     const p = await L0.app.firstWindow();
-    await p.addInitScript(arrivalProbe); await p.addInitScript(startupProbe);
-    await p.reload(); // (the probes in from the first byte)
+    await p.waitForTimeout(300);
+    const t = Date.now();
+    await p.goto('app://game/index.html'); // (the shell held its load: SW_HOLD_LOAD; an older checkout's shell loads it itself, and this is a second load)
+    L0.goneMs = Date.now() - t;
     return p;
   }
   const p = run === 0 ? await ctx.newPage() : ctx.pages()[0];
@@ -130,7 +136,15 @@ async function oneRun(run) {
   const url = ELECTRON ? null : `${base}/?${RENDER.slice(1)}${QUERY ? `&${QUERY}` : ''}`;
   const tWall = Date.now();
   if (PROFILE) await cdp.send('Profiler.start');
-  if (ELECTRON) { if (run > 0) await p.reload(); } else if (run === 0) await p.goto(url); else await p.reload();
+  let tracer = null;
+  const CATS = ['toplevel', 'v8', 'disabled-by-default-v8.compile', 'blink.user_timing', '__metadata'];
+  if (TRACE && ELECTRON) { tracer = { electron: true }; await L0.app.evaluate(({ contentTracing }, cats) => contentTracing.startRecording({ included_categories: cats, record_mode: 'record-until-full', trace_buffer_size_in_kb: 400000 }), CATS); } // (the whole shell: the page's own session drops when its process is swapped)
+  else if (TRACE) { // (the renderer's thread CPU time: what the launch costs the processor whatever else the machine runs)
+    tracer = { cdp: await p.context().newCDPSession(p), events: [] };
+    tracer.cdp.on('Tracing.dataCollected', (e) => { for (const x of e.value) tracer.events.push(x); });
+    await tracer.cdp.send('Tracing.start', { categories: CATS.join(','), transferMode: 'ReportEvents' });
+  }
+  if (ELECTRON) { /* the shell loads its own page */ } else if (run === 0) await p.goto(url); else await p.reload();
   const out = { run, cold: run === 0, phases: {} };
   // launch -> menu interactive
   await p.waitForFunction(() => window.__sp && window.__sp.at.menu, null, { timeout: TIMEOUT, polling: 100 });
@@ -144,6 +158,12 @@ async function oneRun(run) {
     return { marks: m, paint, nav: { responseEnd: nav.responseEnd, dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd }, resources: res.length, jsFiles: js.length, jsKB: Math.round(js.reduce((a, r) => a + (r.decodedBodySize || 0), 0) / 1024), lastJs: Math.max(0, ...js.map((r) => r.responseEnd)), bigJs: js.filter((r) => r.responseEnd < (window.__sp.at.menu || 1e12)).sort((a, b) => b.decodedBodySize - a.decodedBodySize).slice(0, 12).map((r) => `${Math.round(r.decodedBodySize / 1024)}KB ${r.name.replace(/^.*?\/src\//, 'src/')} @${Math.round(r.startTime)}`), jsBeforeMenu: js.filter((r) => r.responseEnd < (window.__sp.at.menu || 1e12)).length, at: window.__sp.at, loading: rep && { shownMs: rep.shownMs, finishedMs: rep.finishedMs, items: (rep.items || []).map((x) => `${x.id}:${x.ms}`).join(' ') } };
   });
   const B = { firstPaint: r1(boot.paint['first-paint']), lastModuleFetched: r1(boot.lastJs), modulesRun: r1(boot.marks['sw:main']), data: r1(boot.marks['sw:data']), simCaughtUp: r1(boot.marks['sw:sim']), mounted: r1(boot.marks['sw:mounted']), started: r1(boot.marks['sw:started']), firstFrame: r1(boot.at.frame1), menuInteractive: r1(boot.at.menu) };
+  if (tracer) {
+    if (tracer.electron) { const f = await L0.app.evaluate(({ contentTracing }) => contentTracing.stopRecording()); const j = JSON.parse(fs.readFileSync(f, 'utf8')); tracer.events = j.traceEvents || j; fs.rmSync(f, { force: true }); }
+    else { const done = new Promise((ok) => tracer.cdp.once('Tracing.tracingComplete', ok)); await tracer.cdp.send('Tracing.end'); await done; }
+    out.cpu = traceCpu(tracer.events);
+    if (JSON_OUT && process.env.SP_DUMP_TRACE) fs.writeFileSync(JSON_OUT.replace(/\.json$/, '') + `-run${run}.trace.json`, JSON.stringify(tracer.events));
+  }
   const lt = await p.evaluate((t1) => window.__sp.lt.filter((x) => x.at < t1), boot.at.menu);
   out.phases.launch = { ms: B.menuInteractive, steps: B, files: { all: boot.resources, js: boot.jsFiles, jsKB: boot.jsKB, jsBeforeMenu: boot.jsBeforeMenu, biggest: boot.bigJs }, loading: boot.loading,
     longTaskMs: r1(lt.reduce((a, x) => a + x.ms, 0)), longTasks: lt.sort((a, b) => b.ms - a.ms).slice(0, TOP).map((x) => ({ at: r1(x.at), ms: r1(x.ms), atPage: x.at })) };
@@ -159,12 +179,38 @@ async function oneRun(run) {
   if (PROFILE) {
     const { profile } = await cdp.send('Profiler.stop');
     const offset = profile.startTime / 1000 - (await navStart(p)).delta;
+    if (JSON_OUT) fs.writeFileSync(JSON_OUT.replace(/\.json$/, '') + `-run${run}.cpuprofile`, JSON.stringify({ ...profile, pageOffsetMs: offset })); // (opens in DevTools' Performance panel)
     const hot = (t) => { t.hot = profileWindow(profile, offset, t.atPage, t.atPage + t.ms, 5).self.filter((x) => x.ms >= 5).map((x) => `${x.ms} ${x.fn}`); };
     for (const ph of Object.values(out.phases)) { for (const t of ph.longTasks || []) hot(t); for (const t of (ph.tunnel && ph.tunnel.longTasks) || []) hot(t); }
     out.phases.launch.hot = profileWindow(profile, offset, 0, out.phases.launch.ms, 16).self.map((x) => `${x.ms} ${x.fn}`); // (the whole launch: self time by function)
   }
   out.wallS = r1((Date.now() - tWall) / 1000);
   return out;
+}
+
+/**
+ * A trace's numbers for the launch: the renderer main thread's CPU time (thread time of its top-level tasks) from the navigation to the menu and between the
+ * boot marks, V8's compile CPU time, and the scripts compiled vs. taken from the code cache. mainAt: the page time of the sw:main mark (to put the trace on the page's clock).
+ */
+export function traceCpu(events) {
+  const marks = new Map(events.filter((e) => e.cat === 'blink.user_timing' && /^s[wp]:/.test(e.name) && e.tts != null).map((e) => [e.name, e]));
+  const any = marks.values().next().value;
+  if (!any) return { note: 'no boot marks in the trace' };
+  const pid = any.pid, tid = any.tid;
+  const r = (x) => +x.toFixed(1);
+  // (a mark's tts is the page's main thread's own CPU clock since the thread started: the page's renderer is a new one for the load, so at the first mark it is the
+  // CPU spent loading and running the modules, and between two marks the CPU between them, whatever else the machine runs)
+  const order = ['sw:main', 'sw:data', 'sw:sim', 'sw:mounted', 'sw:started', 'sp:menu'], names = { 'sw:main': 'navigation -> modules run', 'sw:data': '-> data', 'sw:sim': '-> sim caught up', 'sw:mounted': '-> mounted', 'sw:started': '-> renderer started', 'sp:menu': '-> menu' };
+  const steps = {};
+  let prev = null;
+  for (const k of order) { const e = marks.get(k); if (!e) continue; steps[prev ? names[k] : `thread start -> ${k}`] = r((e.tts - (prev ? prev.tts : 0)) / 1000); prev = e; }
+  const end = marks.get('sp:menu') || prev;
+  const main = events.filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X' && e.tdur != null && e.ts <= end.ts);
+  const comp = main.filter((e) => /^v8\.(compile|compileModule)$/.test(e.name));
+  const bgCompile = events.filter((e) => e.pid === pid && /^V8\.(CompileStreamedModule|CompileCodeBackground)$/.test(e.name) && e.ts <= end.ts && e.tdur != null).reduce((n, e) => n + e.tdur / 1000, 0);
+  const consumed = events.filter((e) => e.pid === pid && e.args && e.args.data && e.args.data.consumedCacheSize > 0 && e.ts <= end.ts).length;
+  const produced = events.filter((e) => e.pid === pid && /^v8\.produce(Module)?Cache$/.test(e.name)).length;
+  return { mainCpuMs: r(end.tts / 1000), steps, compileCpuMs: r(comp.reduce((n, e) => n + e.tdur / 1000, 0)), bgCompileCpuMs: r(bgCompile), compiled: comp.length, fromCache: consumed, cacheProduced: produced, complete: marks.has('sw:main') };
 }
 
 /** The page clock's time of the profiler's start: the profile's times are the browser's monotonic clock in µs, the page's are ms from its navigation's start. */
@@ -240,6 +286,7 @@ try {
   // the summary: one line a phase a run
   for (const o of report.runs) {
     const L = o.phases.launch, s = L.steps;
+    if (o.cpu) console.log(`run ${o.run} CPU (main thread, thread time): ${o.cpu.mainCpuMs} ms to the menu, compile ${o.cpu.compileCpuMs} ms on it + ${o.cpu.bgCompileCpuMs} ms off it (${o.cpu.compiled} compiles, ${o.cpu.fromCache} from the code cache); ${JSON.stringify(o.cpu.steps)}`);
     console.log(`run ${o.run} (${o.cold ? 'cold' : 'warm'}): first paint ${s.firstPaint} | modules run ${s.modulesRun} (${L.files.js} files, ${L.files.jsKB} KB) | data ${s.data} | sim ${s.simCaughtUp} | started ${s.started} | first frame ${s.firstFrame} | menu ${s.menuInteractive} ms`);
     for (const [k, ph] of Object.entries(o.phases)) if (k !== 'launch') console.log(`  ${k}: ${ph.ms} ms to stable${ph.tunnelS != null ? ` (after a ${ph.tunnelS} s tunnel)` : ''}; frames before ${JSON.stringify(ph.framesBefore)}; long tasks ${ph.longTaskMs} ms: ${(ph.longTasks || []).map((t) => t.ms).join(', ')}`);
   }

@@ -32,6 +32,8 @@
 </head>
 <body>
   <canvas id="feed" width="320" height="180" aria-label="Observation feed"></canvas>
+  <!-- the galaxy's density map baked in a worker while the game's modules load (src/space/galaxy-map-worker.js; src/load.js takes it) -->
+  <script>try { const w = new Worker('src/space/galaxy-map-worker.js', { type: 'module' }); window.__swEarly = { map: new Promise((ok) => { w.onmessage = (e) => { ok(e.data); w.terminate(); }; w.onerror = () => { ok(null); w.terminate(); }; }) }; } catch (e) { /* no worker: the main thread bakes the map, as it always did */ }</script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
