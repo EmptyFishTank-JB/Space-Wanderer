@@ -12,6 +12,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-30: the main thread's JavaScript per frame in ordinary play (Claude)
+
+- **Measured in the real game, scene by scene, with the GPU renderer on** (`tools/cpu-frame.mjs`, `docs/engine/cpu-frame.md`): the frames' JS-side time (the card's waits left out), the collector from a trace, and only afterwards the allocation sampler, never during the timing: the sampler itself made a 200 to 900 ms major collection in every scene. *Source: Claude, the smoothness push (owner, 2026-12-30).*
+- **No object literal with a getter of its own where there are many of them, or where they are read in a hot loop**: V8 makes such objects with dictionary properties. The galaxy map's 12,000 star records (`MwRec`) and the settlements' flats (`Flat`) are classes now, their getters on the prototype. *Source: Claude, found by `%HasFastProperties` in the page (0 of 3,001 records fast).*
+- **The card's canvas grows and is never set back**: the frame's present and the film look draw in its bottom-left corner and the callers take that corner (`src/render/gpu/device-canvas.js`), except where the film look is drawn scaled with smoothing (SMOOTH, some SHARP), where the canvas is sized exactly as before, because the browser's filter reads past a corner's edge. *Source: Claude; checked in Chromium (0 bytes differ one to one and unsmoothed, up to 8,814 smoothed).*
+- **Rejected: the HUD's per-pixel fill styles cached by the alpha's 255 levels** (the fight's shield hologram, `css()` 27% of the fight's JS), and `globalAlpha` in their place: neither is the same picture (Chromium keeps the alpha as a float; 3 bytes in a million, 1 in 500,000 differ). The shield goes to the card in a later round. *Source: Claude.*
+- **Deferred: the pilot's `pl` object as a class** (it is a literal with hundreds of getters, so dictionary-mode too): a change to `pilot.js` beyond a line or two, for the pilot's next split pass. *Source: Claude.*
+
+---
 ## 2026-12-30: the oceans rework: the sea's look on the card, the storm's towers and rain, under the water (Claude)
 
 - **The look is the card's alone, over the shared physical light** (`src/flight/sea-look.js`, `gpu-sea-glsl.js` LOOK): the processor's sea draws as it did (the card leads; new visual work is card-only). The parity tool's sea pictures now differ by design.
