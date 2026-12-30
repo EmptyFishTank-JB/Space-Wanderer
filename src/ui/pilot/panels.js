@@ -4,6 +4,7 @@
 // fire groups.
 // Made by panelsOps(pl) (no behavior of its own beyond the code moved here): pl is the pilot's shared object (src/ui/pilot.js), whose getters and setters
 // reach the pilot's live state and functions; every name read through it is listed in docs/engine/pilot-split.md.
+import { airTicksMode, AIR_TICK_NAMES } from '../../flight/air-ticks.js';
 import { v3 } from '../../flight/world3d.js';
 import { aerostatById } from '../../flight/aerostat.js';
 import { baseNear } from '../../flight/craft.js';
@@ -397,6 +398,7 @@ export function panelsOps(pl) {
     out.push(
       { id: 'orbits', label: 'Orbit and well lines', value: pl.showOrbits ? 'shown' : 'hidden', on: pl.showOrbits },
       { id: 'navgrid', label: 'Navigation grid', value: gfx('navGrid') ? 'shown' : 'hidden', on: !!gfx('navGrid') }, // (owner 2026-12-28: off by default, switched here; also the VIDEO screen's NAV GRID)
+      ...(ship ? [{ id: 'airticks', label: 'Giant air posts', value: AIR_TICK_NAMES[airTicksMode()], on: airTicksMode() !== 'off' }] : []), // (the fence posts in a giant's air and its height ladder: src/flight/air-ticks.js)
       { id: 'alt', label: 'Left stick', value: pl.session.altFlight ? 'thrust' : 'roll, throttle', on: null },
       { id: 'radarUp', label: 'Scanner range', value: `${Math.round(8 * (pl.session.radarK || 1))} km`, on: null },
       { id: 'view', label: 'View', value: pl.session.views[pl.flying] || 'bridge', on: null },
