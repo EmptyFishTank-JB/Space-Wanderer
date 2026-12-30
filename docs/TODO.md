@@ -135,6 +135,9 @@ Next wave:
 ## Waiting on the owner or the Blender session
 - [ ] **The giants' march on the RTX (1.4 to 3.3 ms)**: the one big card part left in a giant's air (`docs/engine/giant-perf.md`). The like-for-like for the lightning set's medians (main with the new tool): the doc's last section's commands.
 
+- **A returning player's catch-up before the menu** (`docs/engine/startup-perf.md`, "Not done"): the wanderer's ship life is simulated a second at a time for the time away before
+  anything is drawn, about 1 s for a day here (a week 7 s, the 120-day cap 2 minutes; perhaps a third of that on the RTX PC's processor). Options: run it in a worker beside the
+  card's warm-up (the boot order changes), or let the game reach its menu without waiting for the wanderer. Which one, if any?
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
 **Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):

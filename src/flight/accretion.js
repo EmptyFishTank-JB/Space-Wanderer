@@ -281,7 +281,10 @@ const LUT_N = 256, LUT = new Float32Array(LUT_N * 3), T_LO = 1500, T_HI = 20000;
 
 /** The streaks and clumps: a texture tiling round the disk (angle) and out (log radius), value noise of a few scales stretched along the orbit. */
 const PN_W = 256, PN_H = 128, PAT = new Float32Array(PN_W * PN_H);
-(function buildPattern() {
+// (built on first use, not at load: only a black hole's disk reads it, and it was ~40 ms of every launch: docs/engine/startup-perf.md)
+let patBuilt = false;
+function buildPattern() {
+  patBuilt = true;
   const oct = [[4, 30, 0.42], [11, 70, 0.33], [30, 120, 0.25]];
   const cell = (cx, cy, nx, ny, s) => hash((((cx % nx) + nx) % nx) | 0, cy | 0, s);
   for (let y = 0; y < PN_H; y++) {
@@ -295,9 +298,10 @@ const PN_W = 256, PN_H = 128, PAT = new Float32Array(PN_W * PN_H);
       PAT[y * PN_W + x] = v;
     }
   }
-})();
+}
 const LNR0 = Math.log(RS_ISCO), LNR1 = Math.log(18);
 function pattern(ang, R) {
+  if (!patBuilt) buildPattern();
   const fx = (((ang / (2 * Math.PI)) % 1) + 1) % 1 * PN_W, fy = Math.max(0, Math.min(PN_H - 1.001, ((Math.log(R) - LNR0) / (LNR1 - LNR0)) * PN_H));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, x1 = (x0 + 1) % PN_W, o = y0 * PN_W, o1 = o + PN_W;
   return (PAT[o + x0] * (1 - tx) + PAT[o + x1] * tx) * (1 - ty) + (PAT[o1 + x0] * (1 - tx) + PAT[o1 + x1] * tx) * ty;
@@ -518,7 +522,7 @@ const WIN = new Int32Array(16);
  * (LUT: LUT_N rgb triples, T_LO to T_HI K in log steps), the streaks' texture (PAT: PN_W by PN_H), the gas's radial table's
  * size (RAD_N entries of 6, RAD_STEP rs apart: makeView's V.RD), and the angles' cosines and sines (j · DPHI).
  */
-export const GAS_TABLES = { LUT, LUT_N, T_LO, T_HI, PAT, PN_W, PN_H, LNR0, LNR1, RAD_N, RAD_STEP, COS, SIN };
+export const GAS_TABLES = { LUT, LUT_N, T_LO, T_HI, get PAT() { if (!patBuilt) buildPattern(); return PAT; }, PN_W, PN_H, LNR0, LNR1, RAD_N, RAD_STEP, COS, SIN };
 export function traceRay(V, b, ux, uy, out) {
   const { T, P } = V, U = T.U;
   out[0] = out[1] = out[2] = 0; out[3] = 1;

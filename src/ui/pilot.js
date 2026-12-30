@@ -114,7 +114,7 @@ import { UTIL, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, full
 import { loadProfile, saveProfile, readOnlyStore, spend, adjustStanding, damageFor, MAX_MISSIONS, PRICES, rankOf, crime, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { ports, nextStep, check, goalPoint, hasVenue } from '../flight/missions.js';
 import { drawNav, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, outfitRows, ROLE_TABS } from '../flight/panels.js';
-import { skyFor } from '../render/sky.js';
+import { skyLater } from '../render/sky.js';
 import { hash, strHash, rect, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
 import { shipPos, orbitArrive } from '../space/flight.js';
@@ -385,7 +385,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
     try { if (new URLSearchParams(location.search).get('padsfull') === '1') setPadsFull(mt); } catch { /* no address: the pads fill as they will */ } // (developer: every pad taken as you arrive, freeing a few at a time, to see the queue)
-    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: savedViews(), target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
+    session = { seed: sp.galaxySeed, scene, sky: skyLater(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: savedViews(), target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
     scene.wlead = 0;
     // (the map's visited stars: the pilot's records; a save from before they were kept is filled in from what it knows: the charted
     // systems, this one, the one the career began in)
@@ -428,7 +428,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The flight back as it was saved: the system at that moment, your craft, where you stood. */
   function restore(o) {
     const s = unpackSession(o, data.space, profile.missions); // (a mission at the world the ice giant was made from keeps it as it was: savegame.js sitsAtNextWorld)
-    s.sky = skyFor(s.seed, s.scene.sys, data.space);
+    s.sky = skyLater(s.seed, s.scene.sys, data.space); // (made in idle time: render/sky.js skyLater, docs/engine/startup-perf.md)
     s.ship.type = s.ship.type || activeShip(profile).type;
     applyShip(s.ship);
     if (s.rover && deployWhy(profile)) { s.rover = null; if (s.suit && s.suit.inRover) s.suit = null; } // (a flight saved before the Beetle was lost on a jump: the career says the bay is empty)

@@ -761,3 +761,13 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **The posts measure distance through the air:** velocity in the giant's turning frame minus the wind there, along the nose. Clouds drift with the wind, so drifting with it moves no posts, and the giant's spin adds nothing.
 - **A height ladder on the right** (owner: wanted, not just optional). Ticks every 500 m, 2.5 km or 10 km, picked by the smoothed vertical speed through the air like the posts' spacing, with the scale zooming smoothly. Every second tick is labeled over the 1-bar level. It has the decks' tops and bases from `giant-scale.js deckPressures` as named lines. It sits above the nose's line (below it where the nose sits high) to stay clear of the pitch ladder's caret, and steps aside while the Redline panel is up in its place.
 - **A setting in the ship's FUNCTIONS panel:** posts and height (the default), posts only, or off. It is not on the VIDEO screen, whose rows are full.
+
+## 2026-12-30: the launch's time (docs/engine/startup-perf.md)
+
+- **Generated worlds are made off the launch's way, never changed:** the Milky Way's density map is baked in a worker while the modules load (the same function, the same bytes; the main
+  thread bakes it as before when the worker's map is not there), the flight's sky is made in idle time behind the loading screen and the menu (`sky.js skyLater`: any read
+  finishes it at once, so nothing ever sees a part-made sky), the loading screen's station gets its empty sky directly. No world cache on disk was needed for these.
+- **The desktop shell keeps V8's code cache for `app://`** and serves the game's files itself (`fs.promises.readFile`, its own type table), not through `net.fetch`.
+- **The web's service worker is registered once the game is up**, not on the way to the menu (`?swnow` registers it at once).
+- **A returning player's catch-up stays as it is for now:** the time away is simulated tick by tick before the menu (about 1 s a day away here); running it in a worker
+  beside the card's warm-up, or not waiting for it in the game, is the owner's call (TODO, Waiting).
