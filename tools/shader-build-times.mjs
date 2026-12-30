@@ -2,7 +2,7 @@
 //
 //   node tools/shader-build-times.mjs [--realgpu] [--angle d3d11|gl|...] [--out docs/engine/d3d-shaders] [--sources file.json] [--only text] [--parallel] [--dump dir] [--repeat n] [--from N]
 //
-// 1. Collect: the game opened cold with ?loading=1&renderer=gpu (?gpureal=1 on SwiftShader, so every pass of a real card is warmed) and every program linked on a real WebGL2 context until the
+// 1. Collect: the game opened cold with ?loading=1&renderer=gpu (?gpureal=1&looprule=d3d on SwiftShader, so every pass of a real card is warmed, its loops as Direct3D's are) and every program linked on a real WebGL2 context until the
 //    loading screen ends is recorded ([vs, fs], the warm-up step that built it, the file that asked for it). The card's own warm-up (context.js) and the loading screen's (warm-list.js) are both
 //    in it. --sources file.json reuses a list saved by an earlier run (the run's `sources-<angle>.json`) and skips this step (useful on D3D11, whose warm-up itself takes minutes).
 // 2. Time: a fresh page and context build each distinct program alone, in turn: compile both shaders, link, then poll KHR_parallel_shader_compile's COMPLETION_STATUS_KHR on the vertex shader,
@@ -81,7 +81,7 @@ async function collect() {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   const t0 = Date.now();
-  await p.goto(`${base}/?loading=1&renderer=gpu${REAL ? '' : '&gpureal=1'}`);
+  await p.goto(`${base}/?loading=1&renderer=gpu${REAL ? '' : '&gpureal=1&looprule=d3d'}`);
   await p.waitForFunction(() => window.__loading && window.__loading.frames > 1, null, { timeout: 600000 });
   await p.waitForFunction(() => window.__loading && !window.__loading.shown, null, { timeout: 1800000, polling: 500 });
   await p.waitForTimeout(500);

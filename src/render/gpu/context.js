@@ -4,7 +4,7 @@
 // choice itself choose.js's). The worlds layer draws on it, and warms its shader through onWarm. Importable in Node:
 // nothing runs as it loads, and with no WebGL2 there the GPU is never chosen.
 import { chooseRenderer, urlRenderer, SOFTWARE_GPU } from './choose.js';
-import { zModeFor, colorModeFor } from './frame.js';
+import { zModeFor, colorModeFor, setLoopRule } from './frame.js';
 import { drainGl } from './gl-check.js';
 import { report as reportBackend } from './backend-ui.js';
 import { watchGl } from './readback-watch.js';
@@ -103,6 +103,7 @@ export function gpuDevice() {
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
     watchGl(gl); // (its readbacks and waits counted into the frame's own counts: readback-watch.js)
     const d = { gl, canvas, probe: probeOf(gl), rendererTrue: rawRendererName(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
+    setLoopRule(d.rendererTrue); // (which loops are hidden from the compiler: Direct3D's FXC writes out every loop it can count, the other backends' unroll well: frame.js noUnroll)
     d.colorMode = colorModeFor(gl, d.zMode, typeof location !== 'undefined' ? location.search : ''); // ('hdr': the shared frame's color is RGBA16F; else 'ldr', RGBA8: frame.js)
     // Lost (the driver reset it: on Windows a TDR after a shader ran too long, or the card was unplugged): marked so and the generation moves on, so whatever was built on it is built again by its owner
     // once it is back, through the same step-by-step warm-up (never all at once in one frame). A card lost three times in five minutes is not trusted again until a reload: a driver that resets on every

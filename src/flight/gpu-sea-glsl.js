@@ -90,15 +90,13 @@ float sShoreDist(vec2 f) {
   int i0 = int(f.x), j0 = int(f.y);
   float lat = (f.y / (S_TEXH - 1.0) - 0.5) * 3.141592653589793, Rm = uS[SH_EYE].y;
   float du = (S_TAU * Rm * max(0.05, cos(lat))) / S_TEXW, dv = (3.141592653589793 * Rm) / (S_TEXH - 1.0), best = 4e5;
-  for (int dj = -3; dj <= 3; dj++) {
-    int j = j0 + dj;
+  for (int n = 0; n < 49; n++) { // (the 7 x 7 texels in one flat loop, di fastest: Direct3D's compiler builds nested loops many times slower; the nearest is the nearest in any order)
+    int dj = n / 7 - 3, di = n - 7 * (n / 7) - 3, j = j0 + dj;
     if (j < 0 || j >= int(S_TEXH)) continue;
-    for (int di = -3; di <= 3; di++) {
-      int i = ((i0 + di) % int(S_TEXW) + int(S_TEXW)) % int(S_TEXW);
-      if (texelFetch(uShore, ivec2(i, j), 0).r > 0.002) continue;
-      float cx = float(i0 + di), ex = max(max(cx - f.x, 0.0), f.x - (cx + 1.0)) * du, ey = max(max(float(j) - f.y, 0.0), f.y - (float(j) + 1.0)) * dv;
-      best = min(best, sqrt(ex * ex + ey * ey));
-    }
+    int i = ((i0 + di) % int(S_TEXW) + int(S_TEXW)) % int(S_TEXW);
+    if (texelFetch(uShore, ivec2(i, j), 0).r > 0.002) continue;
+    float cx = float(i0 + di), ex = max(max(cx - f.x, 0.0), f.x - (cx + 1.0)) * du, ey = max(max(float(j) - f.y, 0.0), f.y - (float(j) + 1.0)) * dv;
+    best = min(best, sqrt(ex * ex + ey * ey));
   }
   return best;
 }
@@ -213,7 +211,8 @@ vec3 sSwellAtD(vec2 d, float foot, float cellFloor, float dep) {
 }
 vec3 sSwellAt(vec2 d, float foot, float cellFloor) { return sSwellAtD(d, foot, cellFloor, sBedAt(d)); }
 // one patch's wind grid (cascade ci) at a plane point d: the processor's windAt for one grid: its mips blended as the pixel's foot says, adding h, the slopes, the hidden variance, the foam and the sway
-void sWindC(int k, int ci, vec2 d, float foot, inout float h, inout float sx, inout float sy, inout float vv, inout float fo, inout vec2 sw) {
+// (one mip level q of one of a patch's two grids, of the two levels blended: sWindAll walks the four in one flat loop, ci then q, as the old two calls and their loop had them)
+void sWindStep(int k, int ci, int q, vec2 d, float foot, inout float h, inout float sx, inout float sy, inout float vv, inout float fo, inout vec2 sw) {
   vec4 a = anA(k, ci == 0 ? AN_C0 : AN_C1), b = anA(k, ci == 0 ? AN_C0B : AN_C1B), M = anA(k, AN_M);
   float texel = a.w;
   vec2 c = vec2(a.x + M.x * d.x + M.z * d.y, a.y + M.y * d.x + M.w * d.y);
@@ -221,15 +220,14 @@ void sWindC(int k, int ci, vec2 d, float foot, inout float h, inout float sx, in
   float lod = foot > texel ? log2(foot / texel) : 0.0;
   if (lod >= float(nm - 1)) {
     // (the whole grid under the pixel: none of its slopes can be shown, all are roughness)
-    vec4 T = texelFetch(uWA, ivec3(0, 0, layer), nm), U = texelFetch(uWV, ivec3(0, 0, layer), nm);
-    vv += U.x; fo += T.w;
+    if (q == 0) { vec4 T = texelFetch(uWA, ivec3(0, 0, layer), nm), U = texelFetch(uWV, ivec3(0, 0, layer), nm); vv += U.x; fo += T.w; }
     return;
   }
   int m0 = int(lod);
   float fr = lod - float(m0);
-  for (int q = 0; q < 2; q++) {
+  {
     float wq = q == 1 ? fr : 1.0 - fr;
-    if (wq < 0.004) continue;
+    if (wq < 0.004) return;
     int mi = min(m0 + q, nm);
     int n = N0 >> mi;
     float mtexel = texel * float(1 << mi), off = 0.5 - 0.5 / float(1 << mi);
@@ -252,13 +250,20 @@ void sWindC(int k, int ci, vec2 d, float foot, inout float h, inout float sx, in
 void sWindAll(vec2 d, float foot, float ko, out float h, out float sx, out float sy, out float vv, out float fo, out float wsum, out vec2 sway) {
   h = 0.0; sx = 0.0; sy = 0.0; vv = 0.0; fo = 0.0; wsum = 0.0; sway = vec2(0.0);
   int K = int(uS[SH_GRID2].z + 0.5);
-  for (int k = 0; k < MAXA; k++) {
+  // (every patch's four steps in one flat loop: a patch's weight and sums set at its first step, put in at its last, in the old order)
+  float w = 0.0, ah = 0.0, asx = 0.0, asy = 0.0, avv = 0.0, afo = 0.0;
+  vec2 asw = vec2(0.0);
+  bool skip = true;
+  for (int n = 0; n < MAXA * 4; n++) {
+    int k = n >> 2, j = n & 3;
     if (k >= K) break;
-    float w = anW(k, d) * ko;
-    if (w <= 1e-4 || anA(k, AN_S).z > 1.5) continue;
-    float ah = 0.0, asx = 0.0, asy = 0.0, avv = 0.0, afo = 0.0;
-    vec2 asw = vec2(0.0);
-    sWindC(k, 0, d, foot, ah, asx, asy, avv, afo, asw); sWindC(k, 1, d, foot, ah, asx, asy, avv, afo, asw);
+    if (j == 0) {
+      w = anW(k, d) * ko; skip = w <= 1e-4 || anA(k, AN_S).z > 1.5;
+      ah = 0.0; asx = 0.0; asy = 0.0; avv = 0.0; afo = 0.0; asw = vec2(0.0);
+    }
+    if (skip) continue;
+    sWindStep(k, j >> 1, j & 1, d, foot, ah, asx, asy, avv, afo, asw);
+    if (j < 3) continue;
     vec4 M = anA(k, AN_M);
     h += w * ah; sx += w * (M.x * asx + M.y * asy); sy += w * (M.z * asx + M.w * asy);
     float det = M.x * M.w - M.z * M.y;
