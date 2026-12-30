@@ -200,6 +200,9 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
 - [ ] **Frame times on a real card** for the stages that only have SwiftShader numbers: `node tools/gpu-fx-frame-times.mjs`, `gpu-ground-frame-times.mjs`, `gpu-sea-frame-times.mjs`, `gpu-races-frame-times.mjs`; the golden run (`node tools/golden-run.mjs --realgpu --renderer gpu --step drive-out --profile out.cpuprofile`, then `node tools/profile-summary.mjs out.cpuprofile --frame-only --game`); the unified terrain (`node tools/terrain-descent.mjs --realgpu --prebake`); the city and the descent on the version-2 benchmark (see "The city at night" in Next up); the Beetle's drawing and the drum's 174k polygons; the volume clouds at LOW and HIGH; opponents' cockpits (`node tools/opponent-cockpits-times.mjs`).
 
 ### Listening checks (the owner's ears)
+- [ ] **Hull creaks, groans, pops and ticks in the ice giant** (2026-12-30, `src/audio/hull-voice.js`): thin creaks near the tops, deeper and more often toward the water deck with groans and a rumble there; pops on a fast dive at the lower decks, settling ticks after leveling off; the submersible's creaks at depth. Right sound? Too often or too rare?
+- [ ] **Thunder from the hidden cloud flashes** (2026-12-30, `docs/lightning/README.md`): a soft rolling bed in storms (169 thunders for 42 bolts in the play test). Too busy?
+- [ ] **The spider lightning's and megaflash's long rolling rumble** (2026-12-30): does it fit the walking channel overhead?
 
   - [ ] Hear the four improved versions against the originals and say which should replace them (the originals stay the
         default until then), and whether the levels and the small-speaker bass sound right on a laptop speaker.
