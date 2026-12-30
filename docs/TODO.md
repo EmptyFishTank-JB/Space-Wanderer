@@ -133,6 +133,7 @@ Next wave:
 **Thermal Falcon** (owner, 2026-12-22): (1) the machine on its sheet (`assets/concepts/kelvaris/kelvaris-aerial-fauna.jpg`) becomes a drone-type utility for the player (design its role first: scouting, scanning or carrying); (2) Gemini renders an actual creature for the Thermal Falcon, then it joins Kelvaris's fauna.
 
 ## Waiting on the owner or the Blender session
+- [ ] **The giants' march on the RTX (1.4 to 3.3 ms)**: the one big card part left in a giant's air (`docs/engine/giant-perf.md`). The like-for-like for the lightning set's medians (main with the new tool): the doc's last section's commands.
 
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
