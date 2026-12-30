@@ -69,6 +69,33 @@ export function blankSky(sys) {
   const core = dirTo(sys.pos, MW.core, sys.frame || null);
   return { stars: [], nebulae: [], coreAz: core.az, coreEl: core.el, asterisms: [], band: { map: null, points: [], field: 0 } };
 }
+/**
+ * skyFor, made while the game is idle: the sky at once if it is made (cached), else a stand-in that is the sky to anything that reads it (a Proxy: every read,
+ * write and key goes to the sky) and makes it (skyJob, the same sky) a few ms at a time in the browser's idle time; read before it is done, the rest is made
+ * there and then, so nothing ever sees a part-made sky. The flight's session takes its sky so (pilot.js start and restore): nothing draws the flight while the
+ * loading screen and the main menu are up, so the 0.1 to 0.5 s the sky costs is no longer on the launch's way to the first picture. Where there is no idle
+ * callback (Node: the tests and tools), skyFor.
+ */
+export function skyLater(seed, sys, space) {
+  const hit = cache.get(`${galaxyModel()}|${seed}|${sys.id}`);
+  if (hit || typeof requestIdleCallback !== 'function') return hit || skyFor(seed, sys, space);
+  const job = skyJob(seed, sys, space);
+  let sky = null;
+  const now = () => { while (!sky) { const r = job.next(); if (r.done) sky = r.value; } return sky; };
+  const slice = (dl) => {
+    if (sky) return;
+    const t0 = performance.now();
+    const ms = dl.didTimeout ? 6 : Math.max(2, Math.min(10, dl.timeRemaining())); // (a main thread with no idle time still gets a slice every ~0.1 s)
+    while (performance.now() - t0 < ms) { const r = job.next(); if (r.done) { sky = r.value; return; } }
+    requestIdleCallback(slice, { timeout: 100 });
+  };
+  requestIdleCallback(slice, { timeout: 100 });
+  return new Proxy({}, {
+    get: (_, k) => now()[k], set: (_, k, v) => { now()[k] = v; return true; }, has: (_, k) => k in now(), deleteProperty: (_, k) => delete now()[k],
+    ownKeys: () => Reflect.ownKeys(now()), getOwnPropertyDescriptor: (_, k) => { const d = Reflect.getOwnPropertyDescriptor(now(), k); if (d) d.configurable = true; return d; },
+    defineProperty: (_, k, d) => Reflect.defineProperty(now(), k, d),
+  });
+}
 /** Whether a system's sky is made (cached): skyFor costs nothing then. */
 export const skyReady = (seed, sys) => cache.has(`${seed}|${sys.id}`);
 function keep(key, sky) {

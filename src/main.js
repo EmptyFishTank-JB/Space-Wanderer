@@ -205,6 +205,18 @@ async function main() {
     try { const ps = renderer.pilot.session; if (ps && ps.scene && ps.scene.station && ps.at) import('./flight/drumhd.js').then((m) => m.preloadStation(ps.scene.station, null)).catch(() => {}); } catch (e) { /* it loads when first drawn */ }
     const aboardOnce = takeAboardOnce((() => { try { return sessionStorage; } catch { return null; } })());
     if (menuAtBoot({ game, params, aboardOnce })) renderer.pilot.showMenu();
+    // under the menu: the worlds where the player is (their ground, faces and maps: src/flight/world-prep.js) made ready in idle time, as the loading screen's THIS PLACE does on
+    // the card's path, so CONTINUE's first frames neither build them nor show their coarse stand-ins (docs/engine/startup-perf.md); a slice every ~0.1 s even with no idle time
+    if (typeof requestIdleCallback === 'function') {
+      const idlePrep = (dl) => {
+        const P = renderer.pilot, s = P && P.session, c0 = s && s.ship;
+        if (!s || !c0 || s.jump || !P.menuShown) return;
+        let r = null;
+        try { r = prepTick(s.scene, worldOf(s.scene, c0).p, 0.016, { targetId: s.target, budgetMs: dl.didTimeout ? 4 : Math.max(1, Math.min(8, dl.timeRemaining() - 1)) }); } catch (e) { console.warn('terrarium: idle world prep failed', e); return; }
+        if (r && r.pending) requestIdleCallback(idlePrep, { timeout: 100 });
+      };
+      requestIdleCallback(idlePrep, { timeout: 100 });
+    }
     renderer.pilot.onCameras = () => hint('the wanderer: the ship\'s own voyage, apart from your game · W or Start to go back to it', 9);
     // for testing: ?credits=1000000 tops your credits up to that, once (the address is tidied so a reload doesn't do it again)
     // the developer's way to a system: ?system=<id> (a jump to it), and to an ocean station on a water world in it: ?ocean=pad|air|sea (&pad=n &dist=m &alt=m &bearing=deg: where the ship stands, or hangs looking at it)
@@ -213,13 +225,16 @@ async function main() {
     // a Blender-made tube track, if the game ships one (src/flight/tubetrack.js loadTubeJson); without it the tube tracks are generated
     fetch('assets/racing/tube/track.json').then((r) => (r.ok ? r.json() : null)).then((J) => { if (J) registerTubeTrack(J); }).catch(() => {});
     // the Blender-made tube tracks the game knows by name (a race spec's `file`): the Lava Noodle's ride line, loaded when the game is up (it is 350 KB of numbers)
+    // (each in an idle moment of its own, one after another: a race needs them, the way to the first picture and the menu does not; docs/engine/startup-perf.md)
+    let idleChain = Promise.resolve();
+    const whenIdle = (fn) => (idleChain = idleChain.catch(() => {}).then(() => new Promise((ok) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => ok(), { timeout: 3000 }) : setTimeout(ok, 0)))).then(fn));
     const trackFiles = [
-    import('./tracks/data/the-plunge.js').then((m) => registerTubeFile('the-plunge', trackJsonOf(m.TRACK), { laps: 1 })).catch(() => {}), // (27 km a lap: one lap by default)
-    import('./tracks/data/the-plunge-short.js').then((m) => registerTubeFile('the-plunge-short', trackJsonOf(m.TRACK))).catch(() => {}),
-    import('./tracks/data/grand-circuit.js').then((m) => registerTubeFile('grand-circuit', trackJsonOf(m.TRACK))).catch(() => {}), // (41.5 km a lap: the length's default, 2 laps, about 7 to 8 minutes)
-    import('./tracks/data/lava-noodle.js').then((m) => registerTubeFile('lava-noodle', trackJsonOf(m.TRACK))).catch(() => {}),
+    whenIdle(() => import('./tracks/data/the-plunge.js')).then((m) => registerTubeFile('the-plunge', trackJsonOf(m.TRACK), { laps: 1 })).catch(() => {}), // (27 km a lap: one lap by default)
+    whenIdle(() => import('./tracks/data/the-plunge-short.js')).then((m) => registerTubeFile('the-plunge-short', trackJsonOf(m.TRACK))).catch(() => {}),
+    whenIdle(() => import('./tracks/data/grand-circuit.js')).then((m) => registerTubeFile('grand-circuit', trackJsonOf(m.TRACK))).catch(() => {}), // (41.5 km a lap: the length's default, 2 laps, about 7 to 8 minutes)
+    whenIdle(() => import('./tracks/data/lava-noodle.js')).then((m) => registerTubeFile('lava-noodle', trackJsonOf(m.TRACK))).catch(() => {}),
     // a water course made of the trackside kit: its course file (74 KB) now, its pieces (15 MB: assets/props/trackside) only when it is raced (src/flight/trackside.js Kit)
-    Promise.all(['assets/models/harbor-run/course.json', 'data/harbor-run-pieces.json'].map((u) => fetch(u).then((r) => r.json()))).then(([c, t]) => registerWaterFile('harbor-run', c, t)).catch(() => {})
+    whenIdle(() => Promise.all(['assets/models/harbor-run/course.json', 'data/harbor-run-pieces.json'].map((u) => fetch(u).then((r) => r.json())))).then(([c, t]) => registerWaterFile('harbor-run', c, t)).catch(() => {})
     ]; // (the developer's ?speeder=tube&tube=<file> waits for them: a big module can load after the 1.2 s)
     // the developer's way onto a speeder track: ?speeder=circuit (or p2p) &world=luna &rivals=4 &effects=1 &seed=x &craft=hover-racer|hover-saucer|hover-sphere|placeholder (dev/speeder.html builds these addresses)
     if (params.has('speeder')) Promise.all(trackFiles).then(() => setTimeout(() => { const why = renderer.pilot.devRace({ system: params.get('system'), storm: params.get('storm') === '1', kind: params.get('speeder'), world: params.get('world'), seed: params.get('seed') ?? 'dev', rivals: params.get('rivals'), effects: params.get('effects'), auto: params.has('auto'), view: params.get('view'), craft: params.get('craft'), difficulty: params.get('difficulty'), hazard: params.get('hazard'), night: params.get('night'), day: params.get('day'), file: params.get('tube') || params.get('water'), laps: params.get('laps') }); if (why) console.warn('terrarium: no speeder track:', why); }, 1200));
