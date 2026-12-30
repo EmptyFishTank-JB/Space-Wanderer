@@ -110,7 +110,7 @@ function serve(req) {
     () => { console.warn('app://: not found', rel); return new Response('not found', { status: 404 }); });
 }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
-  '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.txt': 'text/plain', '.md': 'text/markdown' };
+  '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.txt': 'text/plain', '.md': 'text/markdown', '.frag': 'text/plain', '.vert': 'text/plain', '.glsl': 'text/plain' };
 
 function createWindow() {
   const win = new BrowserWindow({

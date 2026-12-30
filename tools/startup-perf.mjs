@@ -162,6 +162,10 @@ async function oneRun(run) {
     if (tracer.electron) { const f = await L0.app.evaluate(({ contentTracing }) => contentTracing.stopRecording()); const j = JSON.parse(fs.readFileSync(f, 'utf8')); tracer.events = j.traceEvents || j; fs.rmSync(f, { force: true }); }
     else { const done = new Promise((ok) => tracer.cdp.once('Tracing.tracingComplete', ok)); await tracer.cdp.send('Tracing.end'); await done; }
     out.cpu = traceCpu(tracer.events);
+    if (!ELECTRON && run > 0 && out.cpu.steps) { // (a reload keeps the renderer: its CPU clock counts the earlier load too, so only the steps between marks hold)
+      for (const k of Object.keys(out.cpu.steps)) if (k.startsWith('thread start')) delete out.cpu.steps[k];
+      out.cpu.mainCpuMs = +Object.values(out.cpu.steps).reduce((a, b) => a + b, 0).toFixed(1); out.cpu.note = 'from sw:main on (a reload: the renderer is the earlier one)';
+    }
     if (JSON_OUT && process.env.SP_DUMP_TRACE) fs.writeFileSync(JSON_OUT.replace(/\.json$/, '') + `-run${run}.trace.json`, JSON.stringify(tracer.events));
   }
   const lt = await p.evaluate((t1) => window.__sp.lt.filter((x) => x.at < t1), boot.at.menu);

@@ -134,6 +134,9 @@ Next wave:
 
 ## Waiting on the owner or the Blender session
 
+- **A returning player's catch-up before the menu** (`docs/engine/startup-perf.md`, "Not done"): the wanderer's ship life is simulated a second at a time for the time away before
+  anything is drawn, about 1 s for a day here (a week 7 s, the 120-day cap 2 minutes; perhaps a third of that on the RTX PC's processor). Options: run it in a worker beside the
+  card's warm-up (the boot order changes), or let the game reach its menu without waiting for the wanderer. Which one, if any?
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
 **Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):

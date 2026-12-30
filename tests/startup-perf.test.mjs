@@ -113,3 +113,21 @@ test('the loading screen\'s station draws the very same picture with its empty s
     }
   } finally { globalThis.OffscreenCanvas = was; if (wasImg === undefined) delete globalThis.ImageData; }
 });
+
+test('the desktop shell: app:// keeps V8\'s code cache, serves files without net.fetch, and knows the type of every file the game ships', () => {
+  const m = src('electron/main.js');
+  assert.match(m, /scheme: 'app', privileges: \{[^}]*standard: true[^}]*codeCache: process\.env\.SW_CODE_CACHE_OFF !== '1'/, 'the code cache on (standard is needed with it)');
+  const serve = m.slice(m.indexOf('function serve(req)'), m.indexOf('function createWindow()'));
+  assert.doesNotMatch(serve, /net\.fetch|existsSync/, 'files read asynchronously, answered directly');
+  const types = Function(`return ${/const TYPES = (\{[\s\S]*?\});/.exec(serve)[1]}`)();
+  for (const t of ['.js', '.mjs', '.json', '.html']) assert.ok(types[t], `${t} has a type`);
+  assert.equal(types['.js'], 'text/javascript', 'module scripts need a JavaScript type');
+  const M = Function(`const self = {}; ${src('precache-manifest.js')}; return self.WANDERER_PRECACHE;`)();
+  const exts = new Set(Object.keys(M.files).map((f) => path.extname(f).toLowerCase()).filter(Boolean));
+  for (const e of exts) assert.ok(types[e], `${e} (a file the game ships) has a type in the shell's table`);
+});
+
+test('the boot marks the startup tool reads are in main.js', () => {
+  const m = src('src/main.js');
+  for (const k of ['sw:main', 'sw:data', 'sw:sim', 'sw:mounted', 'sw:started']) assert.ok(m.includes(`mark('${k}')`), k);
+});

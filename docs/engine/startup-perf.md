@@ -69,7 +69,35 @@ The main thread, from the trace's CPU clock: ~2,000 ms to the menu in the deskto
 
 ## Numbers
 
-RESULTS
+SwiftShader in this container, under a load average of 6 to 19 from other work (so wall times are rough: the CPU times are the numbers to trust). Before: main at
+69ae4ddc with the boot marks and the shell's `SW_HOLD_LOAD` line added for measuring. Runs interleaved before/after.
+
+**Main-thread CPU to the menu** (the trace's thread clock, ms):
+
+| | before | after |
+|---|---|---|
+| Chrome, processor path, cold (2 pairs) | 1,058 / 1,011 | 562 / 551 (−46%) |
+| ... `sw:data` → `sw:sim` (the map) | 248 / 241 | 31 / 41 |
+| ... `sw:sim` → `sw:mounted` (the station's sky) | 179 / 179 | 36 / 44 |
+| ... `sw:started` → menu (the flight's sky, the tracks) | 273 / 270 | 197 / 169 |
+| Chrome, card path, cold, to `sw:started` | 795 | 395 |
+| Desktop shell, starts 1 and 2 | 1,841 / 1,789 | 1,298 / 1,375 (−27%) |
+| Desktop shell, starts 3 and 4 (the code cache in use) | 1,835 / 1,865 | 863 / 868 (−53%) |
+
+**Wall time** (ms; the load moved these by up to 2x between identical runs):
+
+| | before | after |
+|---|---|---|
+| Chrome processor path, cold: first frame / menu | 4,651 / 5,036; 3,934 / 4,377 | 2,618 / 3,000; 3,704 / 4,067 |
+| Chrome card path, cold: first frame | 4,458; 5,043 | 3,571; 3,852 |
+| Desktop shell: modules run (4 starts) | 4,856 / 5,421 / 5,725 / 5,795 | 3,662 / 3,861 / 2,966 / 2,422 |
+| Desktop shell: menu (4 starts) | 7,466 / 8,450 / 8,672 / 8,773 | 4,951 / 6,035 / 4,194 / 3,923 |
+| Desktop shell: serving the boot's 632 modules at once (6 tries x 2) | 1,456 to 2,667 | 693 to 1,724 |
+
+The card path's loading screen (SwiftShader's shader warm-up) took 60 and 87 s before, 98 and 74 s after: noise from the load, with the same main-thread CPU in it
+(2,176 vs 2,166 ms). CONTINUE to a stable frame and the jump are within the noise either way (the processor path's CONTINUE: worst frame 857 / 931 before, 498 / 900
+after; the jump's first frames 108 to 170 ms worst both before and after: its destination is staged in the tunnel already). The pictures are the same: the station's draw
+calls and raster checksums are identical with the old and new sky (test), the flight's sky is the same object, the accretion pattern the same loop.
 
 ## Not done (and why)
 
