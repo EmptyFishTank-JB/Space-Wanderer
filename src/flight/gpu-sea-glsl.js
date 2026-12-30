@@ -484,8 +484,9 @@ vec3 seaLightN(vec3 W, float bed, vec3 n, vec3 u, vec3 v, vec3 L, float sig2, ve
   }
   // the moon's glitter (the card's look: the brightest world in the sky not the sea's own, by a night eye's brightness)
   if (lookOn() && uS[SH_LOOK].z > 0.0) {
-    vec3 Lm = uS[SH_LOOK2].xyz;
-    if (dot(Lm, u) > 0.0) {
+    vec3 Lm = uS[SH_LOOK2].xyz, hm = normalize(Lm - v);
+    float cm = max(dot(hm, n), 1e-3), em = (1.0 - cm * cm) / (cm * cm) / (max(sig2, 0.0004) * 4.0 + LK_FS2);
+    if (dot(Lm, u) > 0.0 && em < 12.0) { // (only where the rough lobe, widened four times for the facets' spread, can reach: the rest of the sea is spared the facets)
       float gm = glitter(n, v, Lm, mu, max(sig2, 0.0004)) * lit * uS[SH_LOOK].z;
       float Km = glintK(gm * 0.35);
       c += max(uS[SH_LOOK3].rgb - c, vec3(0.0)) * Km;
