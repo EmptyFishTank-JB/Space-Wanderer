@@ -59,7 +59,8 @@ export const GROUND_VEC4 = SH.N;
 export const GROUND_FLOATS = SH.N * 4;
 
 /** Where the grain's tile is chosen (render.js ground(): the triangle's nearest corner's distance, two pixels to a texel, a power of two), as one function both read. */
-const pow2 = (v) => 2 ** Math.round(Math.log2(v));
+const POW2 = Float64Array.from({ length: 129 }, (_, k) => 2 ** (k - 64)); // (2 to the -64 .. 64: a table read for the power, the same numbers)
+const pow2 = (v) => { const e = Math.round(Math.log2(v)); return e >= -64 && e <= 64 ? POW2[e + 64] : 2 ** e; };
 export const tileFor = (dm, focal, ringTile) => Math.max(0.5, Math.min(ringTile, pow2((2 * GRAIN * Math.max(0.5, dm)) / focal)));
 /** a mod 64, held to 0..64: a grain's texel is the whole part of this, and the grain wraps there. */
 const m64 = (x) => ((x % 64) + 64) % 64;

@@ -473,8 +473,9 @@ export function craterSpots(b, sysSeed) {
 function texture(b, sysSeed) {
   // (asked for per sample by a map world's sea test, world3d.js wetAt, and per frame by many passes: the key a body's record last had is kept on it, so a texture made is found
   // without building the key's strings or reordering the cache each time; a texture let go, a changed look or address version, or another system's seed misses, and takes the long way)
-  const m = texMemo.get(b), ver = defaultVersion();
-  if (m && m.sysSeed === sysSeed && m.look === b.look && m.ver === ver && texCache.get(m.key) === m.t) {
+  // (a world with a look keys by its look alone; one without by the address's version too, cacheKey's planet generator mark)
+  const m = texMemo.get(b);
+  if (m && m.sysSeed === sysSeed && m.look === b.look && (m.looked || m.ver === defaultVersion()) && texCache.get(m.key) === m.t) {
     if (++m.hits >= 512) { m.hits = 0; texCache.delete(m.key); texCache.set(m.key, m.t); } // (the last used kept longest: now and then, which is enough to keep a texture in use from being let go)
     return m.t;
   }
@@ -482,13 +483,13 @@ function texture(b, sysSeed) {
   const L = lookOf(b);
   const key = cacheKey(b, sysSeed, L);
   let t = texCache.get(key);
-  if (t) { texCache.delete(key); texCache.set(key, t); texMemo.set(b, { sysSeed, look: b.look, ver, key, t, hits: 0 }); return t; } // (the last used kept longest)
+  if (t) { texCache.delete(key); texCache.set(key, t); texMemo.set(b, { sysSeed, look: b.look, looked: !!L, ver: L ? 0 : defaultVersion(), key, t, hits: 0 }); return t; } // (the last used kept longest)
   if (lazy && !L && sysSeed !== undefined && !now.force) { const P = terrainFor(b, sysSeed); if (P) { wanted.set(key, { b, sysSeed }); return coarseTexture(b, sysSeed, key, P); } } // (a plate world asked for before its texture is built: a cheap map now, the real one made between frames)
   const s = strHash(texKey(b, sysSeed, L)) % 100000;
   t = L ? lookTexture(b, L, s) : typeTexture(b, s, sysSeed);
   if (texCache.size >= TEX_KEPT) texCache.delete(texCache.keys().next().value);
   texCache.set(key, t);
-  texMemo.set(b, { sysSeed, look: b.look, ver, key, t, hits: 0 });
+  texMemo.set(b, { sysSeed, look: b.look, looked: !!L, ver: L ? 0 : defaultVersion(), key, t, hits: 0 });
   return t;
 }
 /** The key and texture each body record last had (texture()'s fast way), and how often the long way was taken (tests/surface-perf.test.mjs). */

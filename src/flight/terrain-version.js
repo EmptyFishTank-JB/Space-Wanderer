@@ -16,12 +16,16 @@ const MINE = ['ship', 'skiff', 'rover', 'suit'];
 
 let forced = null;
 /** The version a new scene's worlds are built at: ?terrainv=1|2|3|4 (3 and 4 only with ?terrain=unified), else 2 with ?terrain=unified, else 1. */
-let lastSearch = null, lastVersion = TERRAIN_V1; // (the address read once: a map world's texture asks for this per sample, celestial.js)
-export function defaultVersion(search = (typeof location !== 'undefined' && location.search) || '') {
+// (the page's address read at most every ADDR_MS: reading location.search builds a string each time, and a generated world's texture asks for this on every lookup, celestial.js; the address changes
+// only at start-up and when a setting rewrites it, and the version is read when a scene is made)
+let addr = null, addrAt = -1e9, addrV = TERRAIN_V1;
+const ADDR_MS = 200;
+export function defaultVersion(search) {
   if (forced != null) return forced;
-  if (search === lastSearch) return lastVersion;
-  lastSearch = search;
-  return (lastVersion = versionOfAddress(search));
+  if (search !== undefined) return versionOfAddress(search || '');
+  const t = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (addr === null || t - addrAt > ADDR_MS) { const s = (typeof location !== 'undefined' && location.search) || ''; if (s !== addr) { addr = s; addrV = versionOfAddress(s); } addrAt = t; }
+  return addrV;
 }
 function versionOfAddress(search) {
   const q = /[?&]terrainv=([1234])\b/.exec(search || ''), unified = /[?&]terrain=unified\b/.test(search || '');

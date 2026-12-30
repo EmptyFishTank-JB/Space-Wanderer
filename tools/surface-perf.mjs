@@ -3,7 +3,7 @@
 // streets by day from the air and on foot), each warmed up and then measured frame by frame.
 //
 //   node tools/surface-perf.mjs [--realgpu] [--views orbit,forest,...|sol|mavis] [--seconds 8] [--warm 4] [--viewport 960x540 (640x360 on SwiftShader)] [--scale 1] [--preset HIGH]
-//                               [--json out.json] [--shots DIR (a still picture of each view at its start, and the descent at four heights: for before/after diffs)]
+//                               [--json out.json] [--shots-only (the pictures, no measure)] [--shots DIR (a still picture of each view at its start, and the descent at four heights: for before/after diffs)]
 //                               [--profile DIR (a V8 sampling profile of each view, ranked by part)] [--realtime (SwiftShader: the views move by the clock, not 1/60 s a frame)] [--frames 90 (SwiftShader: frames measured a view; the descent is its 20 s at 20 frames a second)] [--pagejs 'code' (run in the page before the views)] [--serve-replace 'path|from|to' (a change in the served copy only)] [--glcalls (WebGL calls a frame by name, and the redundant binds)] [--cardsplit (diagnostic: the card finished at every part's edge, so the parts' times hold their card work)] [--root CHECKOUT (serve another tree: the "before")] [--query 'a=1&b=2']
 //
 // Per view it prints the frame interval (requestAnimationFrame to the next: what the player sees; on SwiftShader it is the software card's time) as median, p90, p99, worst and the
@@ -58,9 +58,10 @@ const stats = (a) => ({ n: a.length, median: r2(q(a, 0.5)), p90: r2(q(a, 0.9)), 
 
 async function runSystem(sysKey, views) {
   const ctx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } });
-  await ctx.addInitScript(([scale, preset]) => {
-    try { for (const [k, v] of [['uiSize', '1'], ['hudStyle', 'classic'], ['renderScale', scale]]) localStorage.setItem(`space-wanderer.${k}`, v); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ ...preset, renderer: 'gpu', renderScale: Number(scale) || 1 })); } catch { /* fine */ }
-  }, [SCALE, PRESETS[PRESET]]);
+  await ctx.addInitScript(([scale, preset, still]) => {
+    // (with --shots the film's grain, fringes and dark corners off: the grain moves from frame to frame, and the pictures are for a before/after difference)
+    try { for (const [k, v] of [['uiSize', '1'], ['hudStyle', 'classic'], ['renderScale', scale], ...(still ? [['filmGrain', '0'], ['colorFringes', '0'], ['darkCorners', '0'], ['filmLook', '0']] : [])]) localStorage.setItem(`space-wanderer.${k}`, v); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ ...preset, renderer: 'gpu', renderScale: Number(scale) || 1 })); } catch { /* fine */ }
+  }, [SCALE, PRESETS[PRESET], !!SHOTS]);
   // the page's side of the measure (tools/drive-profile.mjs's): each rAF callback that draws a frame (the section timer's frame with the renderer's render in it) is a frame: its start, the gap
   // since the last, its JS less the calls that wait on the card, the parts, the world preparation's ms in it, the readbacks
   await ctx.addInitScript(() => {
@@ -158,6 +159,7 @@ async function runSystem(sysKey, views) {
       if (VIEWS[name].kind === 'cam') await still(`${name}.png`, 0);
       if (isDescent) for (const [lab, el] of [['100km', 0], ['10km', DESCENT.seconds / 3], ['1km', (2 * DESCENT.seconds) / 3], ['100m', DESCENT.seconds]]) await still(`descent-${lab}.png`, el);
     }
+    if (SHOTS_ONLY) { console.log(`${name}: shots taken`); out.push({ view: name, note, shotsOnly: true }); continue; }
     if (isDescent) await ev(async () => { const V = await import('/tools/surface-perf-views.mjs'); V.hold(0); });
     await sleep(WARM * 1000);
     if (isDescent) await ev(async () => { const V = await import('/tools/surface-perf-views.mjs'); V.hold(null); V.restart(); });
@@ -175,6 +177,9 @@ async function runSystem(sysKey, views) {
     await sleep(400);
     const got = await ev((i0) => { const D = window.__sp, fr = D.frames.slice(i0), tags = new Set(fr.map((f) => f.tag)); return { fr, card: D.card.filter((c) => tags.has(c.tag)) }; }, i0);
     const st = await ev(async () => (await import('/tools/surface-perf-views.mjs')).state());
+    // (a --pagejs probe's findings: window.__spDump(), if it set one, printed after each view)
+    const dump = await ev(() => (typeof window.__spDump === 'function' ? window.__spDump() : null)).catch(() => null);
+    if (dump != null) console.log(`${name} probe:`, JSON.stringify(dump).slice(0, 2000));
     if (SHOTS && VIEWS[name].kind !== 'cam' && !isDescent) await p.screenshot({ path: path.join(SHOTS, `${name}.png`) });
     const L = report(name, note, got, prof, st);
     if (GLCALLS) { const C = await ev(() => window.__glc), nF = Math.max(1, got.fr.length), per = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round((v / nF) * 10) / 10]); L.glcalls = { total: Math.round(Object.values(C.n).reduce((a, b) => a + b, 0) / nF), byName: per(C.n).slice(0, 20), redundant: per(C.redundant), sites: per(C.sites || {}).slice(0, 25) }; }
@@ -223,5 +228,5 @@ try {
   }
 } finally { await browser.close(); srv.close(); }
 console.log('\nsummary (frame interval median / p90 / p99 / worst ms, frames over 16.7 ms; JS median / p99):');
-for (const r of runs) for (const L of r.views) if (!L.error) console.log(`  ${L.view.padEnd(8)} ${String(L.frame.median).padStart(7)} ${String(L.frame.p90).padStart(7)} ${String(L.frame.p99).padStart(7)} ${String(L.frame.worst).padStart(8)} ${String(L.frame.over16).padStart(5)}   js ${L.js.median} / ${L.js.p99}   tiles ${L.tiles.mean} (worst ${L.tiles.worst})`);
+for (const r of runs) for (const L of r.views) if (!L.error && !L.shotsOnly) console.log(`  ${L.view.padEnd(8)} ${String(L.frame.median).padStart(7)} ${String(L.frame.p90).padStart(7)} ${String(L.frame.p99).padStart(7)} ${String(L.frame.worst).padStart(8)} ${String(L.frame.over16).padStart(5)}   js ${L.js.median} / ${L.js.p99}   tiles ${L.tiles.mean} (worst ${L.tiles.worst})`);
 if (JSON_OUT) { fs.mkdirSync(path.dirname(path.resolve(JSON_OUT)), { recursive: true }); fs.writeFileSync(JSON_OUT, JSON.stringify({ meta, runs }, null, 1)); console.log(`\n${JSON_OUT}`); }
