@@ -6,6 +6,7 @@
 // and the drawing are src/flight/menuscene.js's.
 import { worldStore, GALAXY_KEY } from '../space/world.js';
 import { MENU_SCENES } from '../flight/menustages.js';
+import { dropWrites } from '../persist/write-behind.js';
 
 /**
  * Whether a page is there, by the status of a HEAD request for it (0: no answer at all). A server that won't answer
@@ -228,6 +229,7 @@ export const CAREER_KEYS = ['terrarium.pilot', 'terrarium.flight'];
  * (src/ui/pilot.js resume: no saved flight, a new one docked at the Milky Way's starting station; a new pilot's record).
  */
 export function clearCareer(store) {
+  dropWrites(); // (the old career's saves still waiting never land over the cleared one)
   for (const k of CAREER_KEYS) { try { store.removeItem(k); } catch { /* nothing to clear */ } }
   try { store.removeItem(GALAXY_KEY); } catch { /* nothing to clear */ } // (the galaxy's version too: a new career is in the newest)
 }
