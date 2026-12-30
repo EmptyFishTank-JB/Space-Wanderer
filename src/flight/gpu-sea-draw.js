@@ -60,6 +60,8 @@ const HALF_UNIT = 15;
 const WXN_UNIT = 20;
 /** The fogs' pass's two targets as the march reads them (SEA_FS_CLOUDF: drawCloudL binds them for the march's draw alone). */
 const FOG_UNITS = { uFogC: 21, uFogT: 22 };
+/** The volume's shade at the nodes (the shade pass's node mode), read by the nodes' program: bound for its draw. */
+const NODESH_UNIT = 23;
 
 function shader(gl, type, src, mode, what) {
   const s = gl.createShader(type);
@@ -125,7 +127,7 @@ export class GpuSea {
     this.mesh = this.makeProg(SEA_VS, SEA_FS_MESH, 'mesh', kicked);
     this.far = this.makeProg(TRI_VS, SEA_FS_FAR, 'far', kicked);
     this.nodes = this.makeProg(TRI_VS, SEA_FS_NODES, 'nodes', kicked);
-    this.shadeProg = this.makeProg(TRI_VS, SEA_FS_SHADEPX, 'shade px', kicked); this.shadePx = null; // (the shade pass: drawShadePx)
+    this.shadeProg = this.makeProg(TRI_VS, SEA_FS_SHADEPX, 'shade px', kicked); this.shadePx = null; this.shNodeMode = gl.getUniformLocation(this.shadeProg, 'uNodeMode'); // (the shade pass: drawShadePx, drawNodeShade)
     this.sky = this.makeProg(TRI_VS, SEA_FS_SKY, 'sky', kicked);
     this.top = this.makeProg(TRI_VS, SEA_FS_TOP, 'top', kicked);
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
@@ -159,7 +161,7 @@ export class GpuSea {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
     }
     gl.useProgram(p);
-    for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+    for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS, uNodeSh: NODESH_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
     const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
     if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
     if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
@@ -359,6 +361,19 @@ export class GpuSea {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, W, H);
     gl.useProgram(this.shadeProg);
+    gl.uniform1i(this.shNodeMode, 0);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /** The shade pass's node mode: the volume's shade at each node (shade3dAt at the node's own point, as the nodes worked it out themselves) into an R32F target of the nodes' size. */
+  drawNodeShade() {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + NODESH_UNIT); gl.bindTexture(gl.TEXTURE_2D, null); // (not sampled while it is drawn into)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nodeShFb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.viewport(0, 0, NODES.w, NODES.h);
+    gl.useProgram(this.shadeProg);
+    gl.uniform1i(this.shNodeMode, 1);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -380,6 +395,17 @@ export class GpuSea {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.nodeF, 0);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the near sea\'s nodes framebuffer is incomplete');
+    // (the volume's shade at the nodes: the shade pass's node mode's target, read by the nodes)
+    this.nodeSh = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + NODESH_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, this.nodeSh);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, NODES.w, NODES.h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this.nodeShFb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nodeShFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.nodeSh, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the near sea\'s node shade framebuffer is incomplete');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   /** The FFT's programs, their uniforms, and its textures: the drawn heights, two ping-pong pairs of spectra, the foam's two, and the two arrays the sea's shaders read (a layer a grid, with mips). */
@@ -601,6 +627,9 @@ export class GpuSea {
     const none = (u) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); };
     none(SEA_SAMPLERS.uNodeS); none(SEA_SAMPLERS.uNodeF);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    // the volume's shade at the nodes first (the shade pass's node mode), for the nodes to read; with no volume's shade the nodes never read it
+    if (this.c3) this.drawNodeShade();
+    gl.activeTexture(gl.TEXTURE0 + NODESH_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.c3 ? this.nodeSh : null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.nodeFb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.viewport(0, 0, NODES.w, NODES.h);
@@ -608,6 +637,7 @@ export class GpuSea {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     for (const [u, t] of [[SEA_SAMPLERS.uNodeS, this.nodeS], [SEA_SAMPLERS.uNodeF, this.nodeF]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
+    gl.activeTexture(gl.TEXTURE0 + NODESH_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
     // the volume's shade on the water where the sea's pixel would work it out itself (its nodes miss the sea: a band under the horizon), for the mesh and the far sea to read
     if (this.c3) this.drawShadePx(W, H);
     gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShadePx); gl.bindTexture(gl.TEXTURE_2D, this.c3 && this.shadePx ? this.shadePx.t : null);
@@ -803,7 +833,7 @@ export class GpuSea {
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the weather debug program: ${gl.getProgramInfoLog(p)}`);
       gl.useProgram(p);
-      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS, uNodeSh: NODESH_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
       if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
       if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);

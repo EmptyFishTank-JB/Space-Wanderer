@@ -917,6 +917,7 @@ void main() {
 
 /** The nodes' fragment shader: sea-draw.js node(): each node's ray to the mean sea, the slow terms there (target 0), the far sea's color there (target 1, w: it was worked out). */
 export const SEA_FS_NODES = `${COMMON}${INIT}
+uniform sampler2D uNodeSh; // the volume's shade at each node (R32F, the shade pass's node mode)
 void main() {
   seaInit();
   float i = floor(gl_FragCoord.x), j = floor(gl_FragCoord.y), F1 = uS[SH_VIEW].w;
@@ -933,7 +934,9 @@ void main() {
   vec3 u = vec3(q.x, q.y, Rm + q.z) / ul;
   float mu = max(-dot(v, u), 0.0005), foot0 = (t * vl) / F1;
   vec2 fuv = vec2(uS[SH_PL1].z + uS[SH_DF].x * q.x + uS[SH_DF].y * q.y, uS[SH_PL1].w + uS[SH_DF].z * q.x + uS[SH_DF].w * q.y);
-  oColor = nearClouds(q, t, v, u, mu, foot0, fuv, shade3dAt(q, foot0));
+  // (the volume's shade at the node: the shade pass's node mode worked it out just before, the same function at the same point (SEA_FS_SHADEPX uNodeMode 1); only read where it is wanted,
+  // the flags that make the shade pass draw it: Direct3D's compiler built the whole cloud stack into this program for it)
+  oColor = nearClouds(q, t, v, u, mu, foot0, fuv, texelFetch(uNodeSh, ivec2(gl_FragCoord.xy), 0).r);
   vec3 tm = toMap(u), wm = toMap(v);
   vec2 f2 = texUVG(tm);
   float hd = shelfDepth(tm, (t * vl) / (uS[SH_VIEW].z * Rm));
@@ -956,9 +959,24 @@ bool nodeHits(float i, float j) {
   float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
   return !(disc < 0.0 || bq >= 0.0);
 }
+uniform int uNodeMode; // 1: the shade at each node instead (a target of the nodes' size), for SEA_FS_NODES to read: the node's point and footprint as it finds them
 void main() {
   seaInit();
   oDepth = vec4(0.0);
+  if (uNodeMode == 1) {
+    float i = floor(gl_FragCoord.x), j = floor(gl_FragCoord.y), F1 = uS[SH_VIEW].w;
+    float dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
+    vec3 cf = uS[SH_CF].xyz, cr = uS[SH_CR].xyz, cu = uS[SH_CU].xyz;
+    vec3 v0 = cf + cr * dx + cu * dy;
+    float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
+    float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+    oColor = vec4(1.0, 0.0, 0.0, 1.0);
+    if (disc < 0.0 || bq >= 0.0) return;
+    float t = cq / (-bq + sqrt(disc)), vl = sqrt(a2);
+    vec3 q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
+    oColor = vec4(shade3dAt(q, (t * vl) / F1), 0.0, 0.0, 1.0);
+    return;
+  }
   float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, F1 = uS[SH_VIEW].w, sc = FOC / F1;
   vec2 cxy = gl_FragCoord.xy / sc;
   int i0 = clamp(int(floor(cxy.x / 4.0)), 0, NG_W - 2), j0 = clamp(int(floor(cxy.y / 4.0)), 0, NG_H - 2);
