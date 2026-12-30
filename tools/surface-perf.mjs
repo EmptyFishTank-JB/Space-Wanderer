@@ -25,7 +25,7 @@ const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const ROOT = path.resolve(opt('--root', path.join(TOOLS, '..')));
 const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 8)), WARM = Number(opt('--warm', 4)), VP = opt('--viewport', REAL ? '960x540' : '640x360').split('x').map(Number), SCALE = opt('--scale', '1'), PRESET = opt('--preset', 'HIGH');
-const SERVE_REPLACE = args.flatMap((a, i) => (a === '--serve-replace' ? [args[i + 1]] : [])).map((x) => x.split('|')), PAGEJS = opt('--pagejs', ''), GLCALLS = flag('--glcalls'), FRAMES = Number(opt('--frames', 90)), CARDSPLIT = flag('--cardsplit'), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
+const SHOTS_ONLY = flag('--shots-only'), SERVE_REPLACE = args.flatMap((a, i) => (a === '--serve-replace' ? [args[i + 1]] : [])).map((x) => x.split('|')), PAGEJS = opt('--pagejs', ''), GLCALLS = flag('--glcalls'), FRAMES = Number(opt('--frames', 90)), CARDSPLIT = flag('--cardsplit'), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
 let want = opt('--views', 'all').split(',').filter(Boolean);
 want = want.flatMap((v) => (v === 'all' ? Object.keys(VIEWS) : SYSTEMS[v] ? Object.keys(VIEWS).filter((k) => VIEWS[k].system === v) : [v]));
 for (const v of want) if (!VIEWS[v]) { console.log(`unknown view ${v}: ${Object.keys(VIEWS).join(', ')}, or sol, mavis, all`); process.exit(2); }
