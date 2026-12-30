@@ -94,7 +94,7 @@ import { planProps } from './trackside.js';
 import { planGround, canDrawGround, nearestLamps, MAX_LAMPS, staticsAhead } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
-import { planUnder, UNDER_FLOATS } from './gpu-under.js';
+import { planUnder, UNDER_FLOATS, underwaterView } from './gpu-under.js';
 import { gpuLakes } from './gpu-lakes-draw.js';
 import { gpuGrid } from './gpu-grid-draw.js';
 import { planGrid, GRID_FLOATS } from './gpu-grid.js';
@@ -140,6 +140,11 @@ function wxForced(search) {
   if (w && typeof w === 'object') return { ...WX_FORCED.clear, ...w };
   const m = /[?&]wx=([a-z]+)/.exec(search || '');
   return m && WX_FORCED[m[1]] ? WX_FORCED[m[1]] : null;
+}
+/** A frame's lamps under the water (o.underLamps: [{ p, d (km and unit ways in the world's frame, p from the eye), range (m), cone (rad), color, k }], docs/oceans/rework/README.md) into the body's frame in meters (gpu-under.js planUnder). */
+function underLampsB(L, body) {
+  if (!L || !L.length) return null;
+  return L.map((l) => ({ ...l, p: toBody(body, v3.mul(l.p, 1000)), d: toBody(body, l.d) }));
 }
 /** Whether the ships' shadows take the card's effects pass (which draws them over the card's sea too): in a race's effects (fxOn), and over the card's sea whenever the pass is there (unless the checks leave the shadows out). */
 export const shadowsByFx = (fxOn, cardSea, fxPass, skip = null) => !!(fxOn || (cardSea && fxPass && !(skip && skip.includes('shadows'))));
@@ -487,7 +492,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const eyeM = [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000], t = o.t ?? mt, L = lasts[view];
     const dt = L ? t - L.t : 0, camV = L && dt > 1e-4 && dt < 0.5 ? [(eyeM[0] - L.eyeM[0]) / dt, (eyeM[1] - L.eyeM[1]) / dt, (eyeM[2] - L.eyeM[2]) / dt] : (L && dt === 0 ? L.camV : [0, 0, 0]);
     lasts[view] = { t, eyeM, camV };
-    const under = r - body.R < 0 && body.seas;
+    const under = body.seas && underwaterView(body, eyeB, mt)?.under; // (under the waves where they are now, not the mean sea: the oceans rework)
     const P = k > 0 && !under ? precipFrame({ ...G, rain: G.rain * k, snow: G.snow * k }, { dir: wind.dir, ms: U[11] }, { eyeM, up: nB }, mt, sunUp, body.g || 9.81, skyOf(body.b)) : null;
     if (P) this.wxP = { P, f: rotate(o.cam.f, body.axis, -body.spin), r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin), camV };
     // the water on glass (the models' pass): the rain landing on it, the wet it keeps after (drying faster than the ground), the clock, the air's push up it at the craft's speed
@@ -1021,7 +1026,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const { body } = near, { cam } = o, spin = -body.spin;
     const eyeB = rotate(v3.sub(cam.p, body.c), body.axis, spin);
     const mt = this.o.scene.mt ?? o.t ?? 0;
-    const P = planUnder({ body, eyeB, fB: rotate(cam.f, body.axis, spin), rB: rotate(cam.r, body.axis, spin), uB: rotate(cam.u, body.axis, spin), Lb: rotate(v3.norm(v3.mul(body.c, -1)), body.axis, spin), skyC: skyOf(body.b), atmo: atmoOf(body), t: mt % 3600, mt, get pal() { return typePalette(body.b); },
+    const P = planUnder({ body, eyeB, fB: rotate(cam.f, body.axis, spin), rB: rotate(cam.r, body.axis, spin), uB: rotate(cam.u, body.axis, spin), Lb: rotate(v3.norm(v3.mul(body.c, -1)), body.axis, spin), skyC: skyOf(body.b), atmo: atmoOf(body), t: mt % 3600, mt, eyeM: [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000], lamps: underLampsB(o.underLamps, body), particles: o.post.underParticles ?? 1, get pal() { return typePalette(body.b); },
       get floorM() { return bedDepthM(body, v3.norm(eyeB)); } }, { W: this.R.w, H: this.R.h, focal: this.R.focal }, this.underBlock || (this.underBlock = new Float32Array(UNDER_FLOATS))); // (the waves at the mission's time: under them, not the mean level; the palette and the floor's depth read only once the eye is near the water)
     if (!P) return;
     const t0 = performance.now();

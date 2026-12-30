@@ -165,6 +165,7 @@ export async function install() {
   const withView = (V, fn) => { clock(mt0); const was = window.__wx; window.__wx = V.wx || undefined; try { return fn(); } finally { window.__wx = was; } };
   /** A rework view's picture: { url, syncs, readbacks, wx, under, ... }. */
   function look(name, { n = 3, post = {} } = {}) { const V = viewOf(name); if (!V) return null; return withView(V, () => render(null, { n, post: { seabed: true, ...post }, shot: { opts: V.opts } })); }
+  /** The views' list with their strips (the surface crossed). */
   /** A rework view's frame time (the median of reps frames, the clock moving): as time() for the pack's shots. */
   function lookTime(name, { reps = 5, post = {} } = {}) {
     const V = viewOf(name); if (!V) return null;
@@ -181,6 +182,6 @@ export async function install() {
       return { ms: +ms[ms.length >> 1].toFixed(2), sea: gp.stats.gpuSea && gp.stats.gpuSea.ms, syncs: (gp.stats.gpuFrame || {}).syncs, readbacks: (gp.stats.gpuFrame || {}).readbacks };
     });
   }
-  window.oceanPack = { look, lookTime, views: views.map((v) => ({ name: v.name, why: v.why })), floating, splash, shoreShot, beetle, render, time, waves, names: list.map((s) => s.name), seaTakesFrame };
+  window.oceanPack = { look, lookTime, views: views.map((v) => ({ name: v.name, why: v.why, strip: v.strip || null })), floating, splash, shoreShot, beetle, render, time, waves, names: list.map((s) => s.name), seaTakesFrame };
   window.oceanPackReady = true;
 }

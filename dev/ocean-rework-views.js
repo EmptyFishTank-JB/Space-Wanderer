@@ -9,7 +9,7 @@
 //   damianRings  Damian 1020's open sea by day, 10 m up, looking toward Mavis 1102 and its rings
 //   damianNight  the same sea at night, Mavis 1102 lit by the star over it
 //   coastReef, coastBeach   the coasts' shots (gpu-coast-shots.js)
-import { v3, rotate, wetAt, advance, systemScene } from '../src/flight/world3d.js';
+import { v3, rotate, wetAt, advance, systemScene, bedDepthM } from '../src/flight/world3d.js';
 import { ortho } from '../src/flight/craft.js';
 import { anchorsAt, seaSample } from '../src/flight/sea.js';
 import { skyFor } from '../src/render/sky.js';
@@ -108,5 +108,43 @@ export function reworkViews(list, data) {
         opts: () => { advance(msc, P.mt); const d = dam(), up = rotate(P.nb, d.axis, d.spin); const em = elev(d, up, mav().c); return base(msc, skyD, camAt(d, up, 10, mav().c, Math.max(2, em - 15)), 0); } });
     }
   } catch (e) { console.warn('the Damian views:', e); }
+  // ── under the water (step 3): 2 and 20 m over Damian's reef, 80 and 200 m in Earth's open ocean (a ship ahead, two headlamps), and the surface crossed (a strip) ──
+  const reef = byName('coastReef');
+  if (reef) {
+    const R0 = reef.opts(true), msc2 = R0.scene, d = msc2.bodies.find((x) => x.b && x.b.authored === 'damian');
+    const up0 = v3.norm(v3.sub(R0.cam.p, d.c)), fh = v3.norm(v3.sub(R0.cam.f, v3.mul(up0, v3.dot(R0.cam.f, up0))));
+    // (along the camera's way from its place: the first point where the floor is deep enough for the depth and 4 m more)
+    const spot = (D) => {
+      for (let m = 0; m < 3000; m += 10) {
+        const up = v3.norm(v3.add(up0, v3.mul(fh, m / 1000 / d.R))), nb = rotate(up, d.axis, -d.spin), fl = bedDepthM(d, nb);
+        if (fl != null && fl > D + 4) return { up, nb, fl };
+      }
+      return null;
+    };
+    for (const D of [2, 20]) {
+      const S = spot(D);
+      if (!S) continue;
+      views.push({ name: `under${D}`, why: `Damian 1020's reef water ${D} m under the waves (the floor ${S.fl.toFixed(0)} m down), looking ${D === 2 ? 'along it, 8 degrees up' : 'out and 10 degrees down'}: the light by depth, the floor, the shafts, the particles`, wx: CLEAR,
+        opts: () => { const s = seaSample(d, S.nb, msc2.mt ?? 0); const P = v3.add(d.c, v3.mul(S.up, d.R + (s.h - D) / 1000)), to = v3.add(P, v3.mul(fh, 1)); return base(msc2, R0.sky, camAt(d, S.up, s.h - D, v3.add(to, v3.mul(S.up, 0)), D === 2 ? 8 : -10), R0.t); } });
+    }
+  }
+  if (upDay) {
+    const nb = rotate(upDay, earth.axis, -earth.spin), Ld = v3.norm(v3.sub(star, earth.c)), h = v3.norm(v3.sub(Ld, v3.mul(upDay, v3.dot(Ld, upDay)))), toward = v3.add(v3.add(earth.c, v3.mul(upDay, earth.R)), v3.mul(h, 10));
+    for (const D of [80, 200]) {
+      views.push({ name: `under${D}`, why: `Earth's open ocean ${D} m under the waves by day, a Courser 16 m ahead and 3 m down, two headlamps from the eye: what is left of the daylight, the lamps' beams and their light on the hull, the particles`, wx: CLEAR,
+        opts: () => {
+          const s = seaSample(earth, nb, sc.mt ?? 0), cam = camAt(earth, upDay, s.h - D, toward, -6);
+          const P = v3.add(cam.p, v3.add(v3.mul(cam.f, 0.016), v3.mul(cam.u, -0.003))), fw = v3.norm(v3.cross(cam.u, cam.f));
+          const ship = { mesh: 'courser', p: P, f: fw, r: v3.cross(fw, upDay), u: upDay, thrust: 0, gearDown: true, amb: 0.35, sun: 1 };
+          const lamps = [-1, 1].map((k) => ({ p: v3.add(v3.mul(cam.r, k * 0.0015), v3.mul(cam.u, -0.0008)), d: v3.norm(v3.add(cam.f, v3.mul(cam.u, -0.05))), range: 70, cone: 0.42, k: 1.6 }));
+          return base(sc, day.sky, cam, 12.5, { models: [ship], underLamps: lamps });
+        } });
+    }
+    // the surface crossed: the eye from 0.6 m over the waves to 0.6 m under them, looking at the horizon
+    for (const [i, dz] of [0.6, 0.15, 0, -0.15, -0.6].entries()) {
+      views.push({ name: `cross${i + 1}`, strip: 'cross', why: `the surface crossed: the eye ${dz >= 0 ? dz + ' m over' : -dz + ' m under'} the waves, looking at the horizon (the waterline split along the waves, the meniscus)`, wx: CLEAR,
+        opts: () => { const s = seaSample(earth, nb, sc.mt ?? 0); return base(sc, day.sky, camAt(earth, upDay, s.h + dz, toward, 0)); } });
+    }
+  }
   return views;
 }

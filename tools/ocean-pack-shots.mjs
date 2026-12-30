@@ -30,15 +30,25 @@ try {
   await page.goto(`http://127.0.0.1:${srv.address().port}/dev/ocean-pack.html?renderer=gpu&gpusea=1&gpuground=1&gpufx=1${opt('--q', '')}`);
   await page.waitForFunction(() => window.oceanPackReady, null, { timeout: 600000 });
   if (what === 'rework') {
-    const views = await page.evaluate(() => window.oceanPack.views);
-    for (const { name } of views) {
-      if (ONLY && !ONLY.includes(name)) continue;
+    const views = await page.evaluate(() => window.oceanPack.views), strips = {};
+    for (const { name, strip } of views) {
+      if (ONLY && !ONLY.includes(name) && !(strip && ONLY.includes(strip))) continue;
       const r = await page.evaluate((n) => window.oceanPack.look(n), name);
-      save(name, r.url);
+      if (strip) (strips[strip] ||= []).push(r.url); else save(name, r.url);
       const wx = r.wx ? `wx ${r.wx.kind} rain ${r.wx.rain} snow ${r.wx.snow}` : 'wx none';
       const under = r.under ? ` under ${r.under.depth} m` : '';
       console.log(name.padEnd(13), `syncs ${JSON.stringify(r.syncs)} readbacks ${r.readbacks} sea ${r.sea && (r.sea.ok ? 'ok' : r.sea.reason)} ${wx}${under}`);
       if (!args.includes('--notimes')) console.log(''.padEnd(13), 'frame time', JSON.stringify(await page.evaluate((n) => window.oceanPack.lookTime(n), name)));
+    }
+    // a strip's frames side by side, a third the size each (the surface crossed)
+    for (const [name, urls] of Object.entries(strips)) {
+      save(name, await page.evaluate(async (U) => {
+        const ims = await Promise.all(U.map((u) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = u; })));
+        const w = ims[0].width / 3, h = ims[0].height / 3, c = Object.assign(document.createElement('canvas'), { width: w * ims.length + 2 * (ims.length - 1), height: h }), g = c.getContext('2d');
+        g.imageSmoothingEnabled = false; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+        ims.forEach((im, i) => g.drawImage(im, i * (w + 2), 0, w, h));
+        return c.toDataURL('image/png');
+      }, urls));
     }
     if (!ONLY || ONLY.includes('float')) {
       const F = await page.evaluate(() => window.oceanPack.floating());
