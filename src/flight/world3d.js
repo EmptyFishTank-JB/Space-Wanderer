@@ -177,18 +177,26 @@ export function systemScene(seed, systemId, space, mt) {
  * own frame on the ground (f, r, u body-fixed), and four pads in a row.
  */
 export const BASE_PAD_R = 0.09; // km
+/**
+ * A settlement's leveled flat in body.flats: { n, r, h (its height, worked out when first read), city }. A class, its height a getter on the prototype: an object
+ * literal with a getter of its own is made with slow (dictionary) properties, and relief() reads each flat's n, r and h at every height it is asked (docs/engine/cpu-frame.md).
+ */
+class Flat {
+  constructor(n, r, H, city) { this.n = n; this.r = r; this.city = city; this._H = H; }
+  get h() { return this._H(); }
+}
 function siteOf(base, body) {
   const n = atLatLon(body, base.lat, base.lon);
   // (its height is worked out when first read, over the flats laid before it: a scene made for its ports alone never asks the ground, so builds no plates for it)
   const before = body.flats ? body.flats.slice() : [];
   let hv, hv3; const H = () => (versionOf(body) >= TERRAIN_V3 && hasV3(body) ? (hv3 ??= heightSmooth3(body, n, finestSpacingM(body), before)[0]) // (version 3: the flat takes version 3's own local height, graded)
     : (hv ??= reliefOver(body, n, before, TERRAIN_V1))); // (the same height on versions 1 and 2: a port doesn't move)
-  body.flats = [...before, { n, r: 1.3, get h() { return H(); } }]; // (another settlement on the same world keeps its own)
+  body.flats = [...before, new Flat(n, 1.3, H, undefined)]; // (another settlement on the same world keeps its own)
   const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
   const f = v3.len(north) > 1e-6 ? north : body.basis[0], r = v3.norm(v3.cross(n, f));
   const at = (x, y) => v3.norm(v3.add(n, v3.mul(v3.add(v3.mul(f, x), v3.mul(r, y)), 1 / body.R))); // km along the ground
   // a city: the ground level, at the port's height, as far as the city goes (its middle is 0.5 km out from the port, city.js CITY_AT), so the towers stand on it as the pads do
-  if (base.city) body.flats.push({ n: at(0.5, 0.1), r: Math.min(6, 0.3 + cityRadiusKm(base.city)), get h() { return H(); }, city: true }); // (city: no plants or boulders stand in it: render.js detail())
+  if (base.city) body.flats.push(new Flat(at(0.5, 0.1), Math.min(6, 0.3 + cityRadiusKm(base.city)), H, true)); // (city: no plants or boulders stand in it: render.js detail())
   // (pad 1 at the west end, 4 at the east: from the south, with north up, the numbers read 1 2 3 4 left to right, as the model's labels (models.js baseMesh) lie)
   const pads = [0.33, 0.11, -0.11, -0.33].map((y, i) => ({ n: i + 1, nb: at(-0.18, y), r: BASE_PAD_R }));
   const site = { ...base, nb: n, f, r, u: n, pads, ...(base.city ? { city: { ...base.city, radiusKm: cityRadiusKm(base.city) } } : {}) };

@@ -13,6 +13,7 @@
 //     --realgpu   the machine's own Chrome on its own card (tools/browser-launch.mjs); SwiftShader otherwise (with ?gpureal=1)
 //     --keep dir  writes <scene>.cpuprofile and <scene>.heapprofile there
 //     --no-profile  timing and GC only (the quickest run)
+//     --eval "expr"   a page expression printed (as JSON) after each scene's measuring, e.g. "window.__pilot.dev.stats().gpuFrame"
 // The whole default run (all scenes) is about 4 to 6 minutes; one scene about 40 s after the page loads.
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
 import http from 'node:http';
@@ -25,7 +26,7 @@ import { frameStatsOf, gcStatsOf, selfTop, allocTop } from './cpu-frame-lib.mjs'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 6)), PSECONDS = Number(opt('--profile-seconds', 4)), SETTLE = Number(opt('--settle', 4000)), TOP = Number(opt('--top', 30));
-const JSON_OUT = opt('--json', ''), KEEP = opt('--keep', ''), NOPROF = flag('--no-profile'), PRESET = opt('--preset', 'HIGH'), QUERY = opt('--query', '');
+const EVAL = opt('--eval', ''), JSON_OUT = opt('--json', ''), KEEP = opt('--keep', ''), NOPROF = flag('--no-profile'), PRESET = opt('--preset', 'HIGH'), QUERY = opt('--query', '');
 const ORDER = ['onfoot', 'concourse', 'station', 'hangar', 'cruise', 'combat', 'rocky', 'galaxy', 'sysmap'];
 const want = opt('--scene', 'all'), SCENES = want === 'all' ? ORDER : want.split(',').filter(Boolean);
 for (const s of SCENES) if (!ORDER.includes(s)) { console.log(`unknown scene ${s}; scenes: ${ORDER.join(', ')}`); process.exit(2); }
@@ -210,8 +211,10 @@ async function measure(p, cdp, id) {
   }
   const state = await p.evaluate(() => { const pl = window.__pilot, s = pl.session; return { flying: pl.flying, view: s && pl.flying && s.views[pl.flying], panel: pl.panel && pl.panel.kind, place: pl.walkUI && pl.walkUI.place, mode: s && s.ship && s.ship.mode, traffic: s && s.traffic && s.traffic.length, fighters: s && s.fighters && s.fighters.length, frameOn: pl.dev.frameOn() }; });
   if (KEEP) { fs.mkdirSync(KEEP, { recursive: true }); if (prof) fs.writeFileSync(path.join(KEEP, `${id}.cpuprofile`), JSON.stringify(prof)); fs.writeFileSync(path.join(KEEP, `${id}.heapprofile`), JSON.stringify(heap)); }
+  const evaluated = EVAL ? await p.evaluate(EVAL).catch((e) => `eval failed: ${e.message.split('\n')[0]}`) : undefined;
+  if (EVAL) console.log(`--eval ${id}: ${JSON.stringify(evaluated)}`);
   if (S.after) await S.after(p).catch(() => {});
-  return { id, what: S.what, state, frame, gc, alloc, self: prof ? selfTop(prof, TOP) : null };
+  return { id, evaluated, what: S.what, state, frame, gc, alloc, self: prof ? selfTop(prof, TOP) : null };
 }
 
 const fmt = (x, d = 2) => (x == null ? '-' : Number(x).toFixed(d));
