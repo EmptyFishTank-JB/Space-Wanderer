@@ -353,6 +353,7 @@ ${WAVES}
 ${HANDOFF_GLSL}
 uniform sampler2D uNodeS;   // the near sea's slow terms at the nodes: lit, mir, wind, mottle (w: 1 where the node's ray meets the sea)
 uniform sampler2D uNodeF;   // the far sea's color at the nodes (w: 1 where it was worked out)
+uniform sampler2D uShadePx; // the volume's shade on the water at each pixel whose nodes miss the sea (SEA_FS_NODES with uPx 1: the shade pass), read by the sea's pixel instead of working it out
 
 vec3 eyeP() { return vec3(0.0, 0.0, uS[SH_EYE].x); }
 float slantG(float mu) { return pow(max(0.02, min(mu, 1.0)), 0.7); }
@@ -385,7 +386,15 @@ float sinLat(vec3 u) { return clamp(dot(vec3(uS[SH_ET].z, uS[SH_NT].z, uS[SH_UT]
 
 ${CLOUD3D_LIB}
 // sea-draw.js nearClouds: [lit, the sheet's reflection, 0, the far wind, the mottle], from the point (q) on the mean sea (or the surface's), t the forward distance
-vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv) {
+// the volume's shade on the water at q (the sun's optical depth through the clouds' stack: gpu-cloud3d.js), where nearClouds uses it (clouds on, SF_C3D, the star up); 1 elsewhere. Kept apart from
+// nearClouds so the sea's pixel can take it from the shade pass's texture instead: Direct3D's compiler took minutes over the cloud stack put into the sea's pixel (docs/engine/d3d-shaders.md)
+float shade3dAt(vec3 q, float foot0) {
+  vec3 L = uS[SH_L].xyz;
+  int fl = int(uS[SH_FLG].x + 0.5);
+  return (fl & SF_CLOUDS) != 0 && (fl & SF_C3D) != 0 && L.z > 0.02 ? c3SunLitX(q, L, max(foot0, SHADE_FOOT)) : 1.0;
+}
+// s3: the volume's shade at q (shade3dAt's, or the shade pass's for the pixel)
+vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv, float s3) {
   vec3 L = uS[SH_L].xyz;
   float H = uS[SH_EYE].x, sheetK = uS[SH_SKY2].w;
   int fl = int(uS[SH_FLG].x + 0.5);
@@ -397,7 +406,7 @@ vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv
   if (L.z > 0.02) {
     float s = min(CLOUD_H / L.z, 165000.0);
     vec3 up2; vec2 uv2 = mapAtG(q.x + L.x * s, q.y + L.y * s, CLOUD_H, up2);
-    lit = (fl & SF_C3D) != 0 ? c3SunLitX(q, L, max(foot0, SHADE_FOOT)) : 1.0 - 0.72 * cloudAt(uv2.x, uv2.y, up2, max(foot0, SHADE_FOOT), 3); // (SF_C3D: the volume's shade, the sun's optical depth through the layer: gpu-cloud3d.js)
+    lit = (fl & SF_C3D) != 0 ? s3 : 1.0 - 0.72 * cloudAt(uv2.x, uv2.y, up2, max(foot0, SHADE_FOOT), 3); // (SF_C3D: the volume's shade, the sun's optical depth through the layer: gpu-cloud3d.js)
   }
   float rz = v.z + 2.0 * mu * u.z;
   if (rz > 0.02 && (fl & SF_ABOVE) == 0) {
@@ -680,7 +689,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     float cm0 = gStorm > 0.0 ? coxMunkG(STORM_U * gStorm + uS[SH_WIND2].y * (1.0 - gStorm)) : uS[SH_WIND2].w;
     float sig2 = wvv + noSea * cm0, Uw = uS[SH_WIND2].y + (STORM_U - uS[SH_WIND2].y) * gStorm, Upix = Uw;
     vec4 sl;
-    if (nvOk) sl = nv; else sl = nearClouds(q, tf, v, u, mu, foot0, fuv);
+    if (nvOk) sl = nv; else sl = nearClouds(q, tf, v, u, mu, foot0, fuv, texelFetch(uShadePx, ivec2(gl_FragCoord.xy), 0).r); // (the volume's shade from the shade pass: the same point for the far sea's pixels)
     float lit = sl.x, mir = sl.y, Ublk = sl.z, mot = sl.w;
     if (lookOn() && gStorm > 0.0) lit *= 1.0 - LK_STLIT * gStorm; // (the card's look: under Blackwater's towers the star is hidden, its glint with it)
     if (rho > S_FAR_M / 3.0) {
@@ -903,23 +912,62 @@ void main() {
 
 /** The nodes' fragment shader: sea-draw.js node(): each node's ray to the mean sea, the slow terms there (target 0), the far sea's color there (target 1, w: it was worked out). */
 export const SEA_FS_NODES = `${COMMON}${INIT}
-void main() {
-  seaInit();
-  float i = floor(gl_FragCoord.x), j = floor(gl_FragCoord.y), F1 = uS[SH_VIEW].w;
-  float dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
-  vec3 cf = uS[SH_CF].xyz, cr = uS[SH_CR].xyz, cu = uS[SH_CU].xyz;
-  vec3 v0 = cf + cr * dx + cu * dy;
+uniform int uPx;   // 1: the shade pass (into one R32F target of the picture's size), not the nodes
+// does node (i, j)'s ray meet the mean sea (as main below finds it)
+bool nodeHits(float i, float j) {
+  float F1 = uS[SH_VIEW].w, dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
+  vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
   float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
   float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+  return !(disc < 0.0 || bq >= 0.0);
+}
+// The shade pass (uPx 1): the volume's shade on the water (shade3dAt) at each pixel the sea's pixel would work it out itself, where one of the four nodes round it misses the sea (nodeSlow's ok false:
+// a band under the horizon). Worked out where any node of the 4 x 4 round the pixel misses (a margin: never fewer pixels than the sea's pixel reads), at the far sea's point on the pixel's ray, as
+// SEA_FS_FAR and seaPixel find it (the mesh's own point there is the wave's, a few meters off, under a shade 700 m wide at least); a ray over the mean sea's horizon (a crest of the mesh there) at the
+// horizon's distance. One call of shade3dAt for both uses (Direct3D's compiler puts a copy of the cloud stack in at every call: docs/engine/d3d-shaders.md).
+void main() {
+  seaInit();
+  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y, F1 = uS[SH_VIEW].w;
+  vec3 cf = uS[SH_CF].xyz, cr = uS[SH_CR].xyz, cu = uS[SH_CU].xyz;
   oColor = vec4(0.0); oDepth = vec4(0.0);
-  if (disc < 0.0 || bq >= 0.0) return;
-  float t = cq / (-bq + sqrt(disc)), vl = sqrt(a2);
-  vec3 v = v0 / vl, q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
-  float ul = sqrt(q.x * q.x + q.y * q.y + (Rm + q.z) * (Rm + q.z));
-  vec3 u = vec3(q.x, q.y, Rm + q.z) / ul;
-  float mu = max(-dot(v, u), 0.0005), foot0 = (t * vl) / F1;
+  vec3 q, v, u;
+  float t, vl, mu, foot0, sF;
+  vec3 qS;
+  if (uPx == 1) {
+    float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, sc = FOC / F1;
+    vec2 cxy = gl_FragCoord.xy / sc;
+    int i0 = clamp(int(floor(cxy.x / 4.0)), 0, NG_W - 2), j0 = clamp(int(floor(cxy.y / 4.0)), 0, NG_H - 2);
+    bool need = false;
+    for (int k = 0; k < 16; k++) {
+      int ni = i0 - 1 + (k & 3), nj = j0 - 1 + (k >> 2);
+      if (ni < 0 || nj < 0 || ni >= NG_W || nj >= NG_H) continue;
+      if (!nodeHits(float(ni), float(nj))) { need = true; break; }
+    }
+    if (!need) discard;
+    float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
+    vec3 v0 = cf + cr * dx + cu * dy;
+    float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+    float tp = disc < 0.0 || bq >= 0.0 ? sqrt(cq / a2) : cq / (-bq + sqrt(disc));
+    qS = vec3(v0.x * tp, v0.y * tp, H + v0.z * tp);
+    vec3 E = eyeP(), w0 = qS - E;
+    sF = length(w0) / uS[SH_VIEW].w;
+  } else {
+    float i = floor(gl_FragCoord.x), j = floor(gl_FragCoord.y);
+    float dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
+    vec3 v0 = cf + cr * dx + cu * dy;
+    float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+    if (disc < 0.0 || bq >= 0.0) return;
+    t = cq / (-bq + sqrt(disc)); vl = sqrt(a2);
+    v = v0 / vl; q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
+    float ul = sqrt(q.x * q.x + q.y * q.y + (Rm + q.z) * (Rm + q.z));
+    u = vec3(q.x, q.y, Rm + q.z) / ul;
+    mu = max(-dot(v, u), 0.0005); foot0 = (t * vl) / F1;
+    qS = q; sF = foot0;
+  }
+  float s3 = shade3dAt(qS, sF);
+  if (uPx == 1) { oColor = vec4(s3, 0.0, 0.0, 1.0); return; }
   vec2 fuv = vec2(uS[SH_PL1].z + uS[SH_DF].x * q.x + uS[SH_DF].y * q.y, uS[SH_PL1].w + uS[SH_DF].z * q.x + uS[SH_DF].w * q.y);
-  oColor = nearClouds(q, t, v, u, mu, foot0, fuv);
+  oColor = nearClouds(q, t, v, u, mu, foot0, fuv, s3);
   vec3 tm = toMap(u), wm = toMap(v);
   vec2 f2 = texUVG(tm);
   float hd = shelfDepth(tm, (t * vl) / (uS[SH_VIEW].z * Rm));

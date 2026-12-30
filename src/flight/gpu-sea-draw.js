@@ -43,7 +43,7 @@ export function windDue(seaD, tick, layer, kept) {
   return (tick + layer) % WIND_FAR_EVERY === 0;
 }
 /** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them; uHi is the fine map of the ball's shelf, the one texture gpu-fine-map.js keeps, here on a unit the ocean's own 8 is not). */
-export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14 };
+export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14, uShadePx: 15 }; // (uShadePx: the shade pass's texture, read by the mesh and the far sea; the clouds' upsample binds its own to 15 later in the frame)
 const MAX_FAILS = 3;
 /** The FFT's atlas, texels: its grids side by side (sea-gfft.js ATLAS). */
 const AW = ATLAS.cols * FFT_N, AH = ATLAS.rows * FFT_N, LEVELS_N = Math.log2(FFT_N) + 1;
@@ -119,6 +119,7 @@ export class GpuSea {
     this.mesh = this.makeProg(SEA_VS, SEA_FS_MESH, 'mesh', kicked);
     this.far = this.makeProg(TRI_VS, SEA_FS_FAR, 'far', kicked);
     this.nodes = this.makeProg(TRI_VS, SEA_FS_NODES, 'nodes', kicked);
+    this.pxU = gl.getUniformLocation(this.nodes, 'uPx'); this.shadePx = null; // (the nodes' program's other use: the shade pass, drawShadePx)
     this.sky = this.makeProg(TRI_VS, SEA_FS_SKY, 'sky', kicked);
     this.top = this.makeProg(TRI_VS, SEA_FS_TOP, 'top', kicked);
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
@@ -327,6 +328,35 @@ export class GpuSea {
       this.coastN = n;
     }
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+  }
+  /**
+   * The shade pass (docs/engine/d3d-shaders.md): the nodes' program with uPx 1 into an R32F target of the picture's size, the volume's shade on the water (shade3dAt: the sun's optical depth through the
+   * clouds' stack) at each pixel whose nodes miss the sea. The mesh's and the far sea's pixel read it there instead of working it out: with the cloud stack in them, Direct3D's compiler took 90 to
+   * 100 s for each of the two programs; the stack is now built once, in the nodes' program. One draw, most pixels discarded at once; no readback.
+   */
+  drawShadePx(W, H) {
+    const gl = this.gl;
+    if (!this.shadePx || this.shadePx.w !== W || this.shadePx.h !== H) {
+      if (this.shadePx) { gl.deleteTexture(this.shadePx.t); gl.deleteFramebuffer(this.shadePx.fb); }
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShadePx);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, W, H);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      this.shadePx = { t, fb, w: W, h: H };
+    }
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShadePx); gl.bindTexture(gl.TEXTURE_2D, null); // (not sampled while it is drawn into)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadePx.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(this.nodes);
+    gl.uniform1i(this.pxU, 1);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1i(this.pxU, 0);
   }
   /** The nodes' two float textures and their framebuffer. */
   makeNodes() {
@@ -573,6 +603,9 @@ export class GpuSea {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     for (const [u, t] of [[SEA_SAMPLERS.uNodeS, this.nodeS], [SEA_SAMPLERS.uNodeF, this.nodeF]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
+    // the volume's shade on the water where the sea's pixel would work it out itself (its nodes miss the sea: a band under the horizon), for the mesh and the far sea to read
+    if (this.c3) this.drawShadePx(W, H);
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShadePx); gl.bindTexture(gl.TEXTURE_2D, this.c3 && this.shadePx ? this.shadePx.t : null);
     // the frame's pass: the picture as it stands, the water drawn into it by depth
     this.hand(run.warm ? 1 : run.hand); // (the handoff's band: every pass leaves the ball's pixels to it, handoff-fade.js)
     const box = [0, 0, W - 1, H - 1];
