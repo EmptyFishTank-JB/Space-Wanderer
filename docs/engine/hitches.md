@@ -59,6 +59,9 @@ Each fix keeps its result exactly (the same pixels, faces, lanes or bytes, check
   (`PREP.shipMs`), until the traffic's default hull is made (about 65 frames). `gpu-models.js planScene` then hands that mesh to the card's prefetch
   (`wantMesh`) in a scene with a station, so its bake and upload come ahead too. First sight: 0.06 ms instead of the whole build. The other hulls (kestrel,
   courser, linnet) take under 2 ms.
+- **A model's first shadow** (`flight/render.js castTris`, once a mesh): the corners of its caster triangles were found by a string made for every corner. A
+  Latchwing's 4,736 triangles took ~23 ms the first frame one cast a shadow (on the station's floor). Maps of numbers (x, then y, then z) find the same corners in
+  the same order, 1 to 2 ms.
 - **The moons' look textures** (`celestial.js lookTextureGen`, made ahead by `prepTick`'s plain-world job): a slice was eight rows of the 384-wide map. With the
   cratered or noisier faces (the Moon's ~90 µs a texel here) that was up to 70 ms in one frame, and it turned up during cruise, camera switches and the maps.
   Slices are now by time (1 ms, the clock read every 16 texels; median slice 1.0 ms). All 38 looks' textures are the same bytes as main's.
@@ -107,6 +110,7 @@ Each fix keeps its result exactly (the same pixels, faces, lanes or bytes, check
   - the lanes against the old search, pair for pair;
   - the hull job against the whole build's golden hash, slice times, and the ahead driver making it ready;
   - the hologram's golden hashes and a bound on a station's raster time;
+  - the shadow casters' corners against the old string keys;
   - the hitch tool's stats and cause naming.
 - `tests/write-behind.test.mjs`: saves wait for idle time, the newest wins, reads flush, a cleared or replaced game is never written back over, and the page
   going writes at once.

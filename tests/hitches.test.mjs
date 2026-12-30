@@ -128,3 +128,14 @@ test('the hitch tool: frame stats and a slow frame\'s named cause', () => {
   const c = nameCause(fr[0]).causes.join(' | ');
   for (const w of ['1 shader link', 'uploads 6.0 ms', 'save 2.0 ms', 'waits on the card 5.0 ms', 'sections models 20.0']) assert.ok(c.includes(w), `${w} in: ${c}`);
 });
+
+test('shadows: a model\'s caster corners found once (the first shadow a Latchwing cast was ~23 ms of string keys), the same corners in the same order', async () => {
+  const { castTris } = await import('../src/flight/render.js');
+  const t = castTris({ mesh: 'latchwing' });
+  assert.ok(t && t.length > 4000, `${t && t.length} triangles`);
+  // (the old way: a string a corner)
+  const at = new Map(), vs = [], ti = new Uint32Array(t.length * 3);
+  t.forEach((tr, i) => tr.forEach((p, k) => { const key = `${p[0]},${p[1]},${p[2]}`; let j = at.get(key); if (j === undefined) { j = vs.length / 3; at.set(key, j); vs.push(p[0], p[1], p[2]); } ti[i * 3 + k] = j; }));
+  assert.deepEqual([...t.vi], vs); assert.deepEqual([...t.ti], [...ti]);
+  assert.equal(castTris({ mesh: 'latchwing' }), t, 'kept');
+});

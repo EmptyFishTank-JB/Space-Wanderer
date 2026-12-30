@@ -126,7 +126,7 @@ export function detailWindow(dc, li, ll, dth, nCell, cell) {
 const CELLS_COMP = 2.6;
 const exCache = new WeakMap(), castCache = new WeakMap(), castVehicle = new Map();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
-function castTris(m) {
+export function castTris(m) {
   if (m.mesh === 'speeder' && m.craft && isVehicle(m.craft)) {
     // (a Blender-made craft: its collision boxes' triangles, 60 to 84, not all its thousands)
     // (with its skids stowed, without their boxes)
@@ -146,8 +146,20 @@ function castTris(m) {
   for (const tr of t) for (const p of tr) size = Math.max(size, Math.hypot(p[0], p[1], p[2]));
   t.size = size;
   // (the corners once each: shadowCasts works a corner out once, not once for every triangle that has it)
+  // (found by x, then y, then z in maps of numbers, not by a string made for every corner: the same corners in the same order, -0 and 0 one as before,
+  // ~10 times cheaper: a Latchwing's 4,736 triangles were ~23 ms the first frame one cast a shadow, docs/engine/hitches.md)
   const at = new Map(), vs = [], ti = new Uint32Array(t.length * 3);
-  t.forEach((tr, i) => tr.forEach((p, k) => { const key = `${p[0]},${p[1]},${p[2]}`; let j = at.get(key); if (j === undefined) { j = vs.length / 3; at.set(key, j); vs.push(p[0], p[1], p[2]); } ti[i * 3 + k] = j; }));
+  for (let i = 0; i < t.length; i++) {
+    const tr = t[i];
+    for (let k = 0; k < 3; k++) {
+      const p = tr[k];
+      let ay = at.get(p[0]); if (!ay) at.set(p[0], (ay = new Map()));
+      let az = ay.get(p[1]); if (!az) ay.set(p[1], (az = new Map()));
+      let j = az.get(p[2]);
+      if (j === undefined) { j = vs.length / 3; az.set(p[2], j); vs.push(p[0], p[1], p[2]); }
+      ti[i * 3 + k] = j;
+    }
+  }
   t.vi = Float64Array.from(vs); t.ti = ti;
   castCache.set(mesh, t);
   return t;
