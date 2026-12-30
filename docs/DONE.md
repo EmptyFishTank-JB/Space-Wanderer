@@ -888,3 +888,10 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
 ## Field of view (docs/settings/fov/)
 
 - Done: the FIELD OF VIEW row (VIDEO screen), the live lens for flight, chase, free, the helm and walk views, the Beetle's cab and glass HUD, racing (as an offset), the HUD's markers and picks.
+
+## Single-frame hitches in normal play (docs/engine/hitches.md)
+
+- Done: `tools/hitch-run.mjs` (a scripted session; every frame timed, each slow frame's cause named; `--realgpu`). The Latchwing hull made ahead in slices and
+  sent to the card before its first sight. The moons' look textures sliced by time (1 ms, was up to 70 ms a frame). The target hologram's raster 2x faster
+  (same pixels). Noise and rooms made once an audio context. The galaxy map's lanes 3x faster, its records and lanes made while it is shut. Saves written
+  between frames. Guards: `tests/hitches.test.mjs`, `tests/write-behind.test.mjs`.

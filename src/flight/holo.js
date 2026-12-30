@@ -36,24 +36,28 @@ export function holoRaster(polys, b, v, w, h, col, opts = {}) {
   const d3 = (a) => [v3.dot(a, v.r), v3.dot(a, v.u), v3.dot(a, v.f)], F = d3(b.f), R = d3(b.r), U = d3(b.u);
   const id = new Int32Array(W2 * H2), zb = new Float32Array(W2 * H2).fill(Infinity);
   const nrm = [], shade = [];
-  // each face: its points on the screen (in samples) and how far each is from you
-  polys.forEach((P, k) => {
-    const pts = P.map((q) => { const x = q[0] * F[0] + q[1] * R[0] + q[2] * U[0], y = q[0] * F[1] + q[1] * R[1] + q[2] * U[1], z = q[0] * F[2] + q[1] * R[2] + q[2] * U[2]; return [W2 / 2 + x * S, H2 / 2 - y * S, z, x, y]; });
+  // each face: its points on the screen (in samples) and how far each is from you, five numbers a point in one scratch array (the same sums as ever, without
+  // an array a point: the dashboard's hologram of a station was ~10 ms a raster, drawn again each few degrees of an approach: docs/engine/hitches.md)
+  let V = holoScratch;
+  for (let k = 0; k < polys.length; k++) {
+    const P = polys[k], m = P.length;
+    if (V.length < m * 5) V = holoScratch = new Float64Array(m * 10);
+    for (let i = 0; i < m; i++) { const q = P[i], x = q[0] * F[0] + q[1] * R[0] + q[2] * U[0], y = q[0] * F[1] + q[1] * R[1] + q[2] * U[1], z = q[0] * F[2] + q[1] * R[2] + q[2] * U[2], o = i * 5; V[o] = W2 / 2 + x * S; V[o + 1] = H2 / 2 - y * S; V[o + 2] = z; V[o + 3] = x; V[o + 4] = y; }
     // its normal by Newell's method (in the view's frame: x right, y up, z away), turned toward you, whichever way it's wound
     let nx = 0, ny = 0, nz = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], c = pts[(i + 1) % pts.length];
-      nx += (a[4] - c[4]) * (a[2] + c[2]); ny += (a[2] - c[2]) * (a[3] + c[3]); nz += (a[3] - c[3]) * (a[4] + c[4]);
+    for (let i = 0; i < m; i++) {
+      const a = i * 5, c = ((i + 1) % m) * 5;
+      nx += (V[a + 4] - V[c + 4]) * (V[a + 2] + V[c + 2]); ny += (V[a + 2] - V[c + 2]) * (V[a + 3] + V[c + 3]); nz += (V[a + 3] - V[c + 3]) * (V[a + 4] + V[c + 4]);
     }
     const nl = Math.hypot(nx, ny, nz) || 1;
     let n = [nx / nl, ny / nl, nz / nl];
-    if (n[2] > 0) n = n.map((x) => -x);
+    if (n[2] > 0) n = [-n[0], -n[1], -n[2]];
     nrm.push(n);
     const fres = Math.pow(1 - Math.min(1, Math.abs(n[2])), 1.5), lam = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
     shade.push(0.15 + 0.3 * fres + 0.12 * lam);
     // filled as a fan of triangles, the nearest face at each sample kept
-    for (let i = 1; i + 1 < pts.length; i++) tri(pts[0], pts[i], pts[i + 1], k + 1, id, zb, W2, H2);
-  });
+    for (let i = 1; i + 1 < m; i++) tri(V, 0, i * 5, (i + 1) * 5, k + 1, id, zb, W2, H2);
+  }
   // what shows at each sample: the face's own glow, and where it meets the background, a face nearer or farther, or one
   // turned another way, a line
   const dz = Math.max(fit.ext * 0.03, 3 / S);
@@ -62,8 +66,8 @@ export function holoRaster(polys, b, v, w, h, col, opts = {}) {
     const i = y * W2 + x, f = id[i];
     if (!f) continue;
     let e = 0;
-    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const X = x + ox, Y = y + oy;
+    for (let q = 0; q < 4; q++) {
+      const ox = NB_X[q], oy = NB_Y[q], X = x + ox, Y = y + oy;
       if (X < 0 || Y < 0 || X >= W2 || Y >= H2) { e = Math.max(e, 1); continue; }
       const j = Y * W2 + X, g = id[j];
       if (!g) { e = Math.max(e, 1); continue; } // its outline
@@ -81,20 +85,37 @@ export function holoRaster(polys, b, v, w, h, col, opts = {}) {
   return { data: toPixels(lev, edge, w, h, col), sc, F: [F[0], F[1]], R: [R[0], R[1]], U: [U[0], U[1]] };
 }
 
-/** A triangle into the depth buffer (screen x, y in samples, z the distance), its samples taking id where it's nearest. */
-function tri(a, b, c, k, id, zb, W2, H2) {
-  const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+/** The four neighbors a sample's edge is found from, in their order. */
+const NB_X = [1, -1, 0, 0], NB_Y = [0, 0, 1, -1];
+let holoScratch = new Float64Array(64);
+/** A triangle into the depth buffer (its corners at V[a], V[b], V[c]: screen x, y in samples, z the distance), its samples taking id where it's nearest. */
+function tri(V, ia, ib, ic, k, id, zb, W2, H2) {
+  const a0 = V[ia], a1 = V[ia + 1], a2 = V[ia + 2], b0 = V[ib], b1 = V[ib + 1], b2 = V[ib + 2], c0 = V[ic], c1 = V[ic + 1], c2 = V[ic + 2];
+  const area = (b0 - a0) * (c1 - a1) - (c0 - a0) * (b1 - a1);
   if (Math.abs(area) < 1e-9) return;
-  const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(W2 - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
-  const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(H2 - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
-  const inv = 1 / area;
+  const x0 = Math.max(0, Math.floor(Math.min(a0, b0, c0))), x1 = Math.min(W2 - 1, Math.ceil(Math.max(a0, b0, c0)));
+  const y0 = Math.max(0, Math.floor(Math.min(a1, b1, c1))), y1 = Math.min(H2 - 1, Math.ceil(Math.max(a1, b1, c1)));
+  const inv = 1 / area, sg = area > 0 ? 1 : -1, narrow = Math.abs(area) >= 4;
   for (let y = y0; y <= y1; y++) {
     const py = y + 0.5;
-    for (let x = x0; x <= x1; x++) {
+    // (the row's samples tested are those within two of where the three edges cross it: a sample farther out fails the test below by far more than its
+    // rounding, so the samples taken are the same as testing the whole box; a triangle of under four samples' area is tested whole)
+    let xa = x0, xb = x1;
+    if (narrow) {
+      let lo = -Infinity, hi = Infinity;
+      for (let e = 0; e < 3; e++) {
+        const A = e === 0 ? b1 - c1 : e === 1 ? c1 - a1 : a1 - b1, B = e === 0 ? b0 * (c1 - py) - c0 * (b1 - py) : e === 1 ? c0 * (a1 - py) - a0 * (c1 - py) : a0 * (b1 - py) - b0 * (a1 - py);
+        if (Math.abs(A) < 1e-9) continue;
+        const r = -B / A;
+        if (sg * A > 0) lo = Math.max(lo, r); else hi = Math.min(hi, r);
+      }
+      xa = Math.max(x0, Math.floor(lo - 0.5) - 2); xb = Math.min(x1, Math.ceil(hi - 0.5) + 2);
+    }
+    for (let x = xa; x <= xb; x++) {
       const px = x + 0.5;
-      const w0 = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) * inv, w1 = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) * inv, w2 = 1 - w0 - w1;
+      const w0 = ((b0 - px) * (c1 - py) - (c0 - px) * (b1 - py)) * inv, w1 = ((c0 - px) * (a1 - py) - (a0 - px) * (c1 - py)) * inv, w2 = 1 - w0 - w1;
       if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-      const z = w0 * a[2] + w1 * b[2] + w2 * c[2], i = y * W2 + x;
+      const z = w0 * a2 + w1 * b2 + w2 * c2, i = y * W2 + x;
       if (z < zb[i]) { zb[i] = z; id[i] = k; }
     }
   }

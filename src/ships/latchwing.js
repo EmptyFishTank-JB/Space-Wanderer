@@ -265,24 +265,45 @@ function facesOf(parts, cutRooms) {
   return out;
 }
 
-const hullCache = new Map();
+const hullCache = new Map(), hullJobs = new Map();
+const hullKey = (fit = {}) => UTILITY_MOUNTS.map((u) => fit[u.id] || '-').join(',');
 /**
  * The hull for the flight renderer and the shipyard: faces in its own frame (m), the moving ones grouped. fit: what's on
- * the utility mounts ({ util1: 'chaff', ... }). The rails always carry their lasers.
+ * the utility mounts ({ util1: 'chaff', ... }). The rails always carry their lasers. (A build begun ahead by hullMeshJob is finished here.)
  */
 export function hullMesh(fit = {}) {
-  const key = UTILITY_MOUNTS.map((u) => fit[u.id] || '-').join(',');
+  const key = hullKey(fit);
   if (hullCache.has(key)) return hullCache.get(key);
-  const M = mats();
-  const parts = G.exterior.filter((p) => !RAIL_PLATES.has(p.id));
-  const extra = [...HARDPOINTS.flatMap(laser), ...UTILITY_MOUNTS.flatMap((u) => utility(u, fit[u.id])), ...lamps()];
-  // (the hull's plates less the cabin; the collar hatch and the parts that move whole; what the game adds)
-  const fixed = parts.filter((p) => !hullGroup(p.id)), moving = parts.filter((p) => hullGroup(p.id));
-  const faces = [...facesOf(fixed, G.rooms), ...facesOf(moving, null), ...facesOf(extra, null)];
-  const out = faces.map((f) => polyOf(f, M));
-  hullCache.set(key, out);
-  if (hullCache.size > 8) hullCache.delete(hullCache.keys().next().value);
-  return out;
+  const job = hullJobs.get(key) || hullMeshJob(fit);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** Whether the hull for this fit is made. */
+export const hullMeshReady = (fit = {}) => hullCache.has(hullKey(fit));
+/**
+ * hullMesh as a job (a generator): the same faces in the same order, the frame handed back after each part and every 64 faces (the whole was ~20 ms on the owner's
+ * machine, in the frame the station's traffic first showed one: docs/engine/hitches.md). ships/index.js hullsAhead runs it a slice a frame, ahead of the first sight.
+ */
+export function* hullMeshJob(fit = {}) {
+  const key = hullKey(fit);
+  if (hullCache.has(key)) return hullCache.get(key);
+  const me = (function* () {
+    const M = mats();
+    yield;
+    const parts = G.exterior.filter((p) => !RAIL_PLATES.has(p.id));
+    const extra = [...HARDPOINTS.flatMap(laser), ...UTILITY_MOUNTS.flatMap((u) => utility(u, fit[u.id])), ...lamps()];
+    // (the hull's plates less the cabin; the collar hatch and the parts that move whole; what the game adds)
+    const fixed = parts.filter((p) => !hullGroup(p.id)), moving = parts.filter((p) => hullGroup(p.id));
+    const faces = [];
+    for (const [list, rooms] of [[fixed, G.rooms], [moving, null], [extra, null]]) for (const p of list) { for (const f of facesOf([p], rooms)) faces.push(f); yield; }
+    const out = [];
+    for (let i = 0; i < faces.length; i++) { out.push(polyOf(faces[i], M)); if ((i & 63) === 63) yield; }
+    hullCache.set(key, out);
+    hullJobs.delete(key);
+    if (hullCache.size > 8) hullCache.delete(hullCache.keys().next().value);
+    return out;
+  })();
+  hullJobs.set(key, me);
+  return yield* me;
 }
 
 // ───── the cabin, for walking ─────

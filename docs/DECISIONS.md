@@ -771,3 +771,11 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **The web's service worker is registered once the game is up**, not on the way to the menu (`?swnow` registers it at once).
 - **A returning player's catch-up stays as it is for now:** the time away is simulated tick by tick before the menu (about 1 s a day away here); running it in a worker
   beside the card's warm-up, or not waiting for it in the game, is the owner's call (TODO, Waiting).
+## 2026-12-30: single-frame hitches in normal play (docs/engine/hitches.md)
+
+- **Saves are written between frames:** the autosave and the event saves are written in an idle period (`src/persist/write-behind.js`), the newest per key,
+  within 1.5 s. Reads and exports flush first, a cleared or replaced game drops what is waiting, and leaving the page writes at once.
+- **Work made ahead is sliced by time, about 1 ms a slice,** not by a fixed count of rows or parts: the moons' look textures, the traffic's built hulls.
+- **Sound buffers (noises, rooms) are made once an audio context and shared.**
+- **A score's reverb is still built when it is first wanted** (50 to 150 ms here, mostly the browser's own ConvolverNode setup). Building every score ahead
+  would hold about 50 to 75 MB of rooms: left for the owner to decide.

@@ -235,7 +235,20 @@ export function galaxyMapOps(pl) {
    * each faded by how far in it it is; Sol, the pick, the jump and the route's stops always (and Sagittarius A*); the
    * names where the spec writes them; the lanes from where you are; the landmarks.
    */
-  const pre = { key: '', i: 0, done: false, list: null };
+  const pre = { key: '', i: 0, done: false, list: null, r: 0, recs: false, lanes: false };
+  /** The key the stars' records are kept under (the system, the ship's type, its reach and its jump's fuel), and the lanes' (galaxyData's own, shared with the prewarm). */
+  const recsKey = () => `${pl.session.scene.sys.id}|${pl.shipType().id}|${pl.jumpRange()}|${pl.jumpFuelNow(10).toFixed(5)}`;
+  const lanesKey = (F, MM) => `${pl.session.scene.sys.id}:${JSON.stringify(F)}:${MM.mode}:${(MM.hidden[MM.mode] || []).join(',')}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(pl.session.ship.fuel * 100)}`;
+  /** The lanes the prewarm made ({ key, list }), taken by the map's first frame if the key still holds. */
+  let lanesAhead = null;
+  /** The near stars the lanes are worked out among (the 400 nearest, as the old map's lanes take: within 30 ly round Sol, farther where the stars are sparse), their records and what the filter hides. */
+  function laneStars(seed, here, F, MM) {
+    let ring = neighbors(seed, here, 30, data.space);
+    if (ring.length < 400) ring = neighbors(seed, here, 60, data.space);
+    const near = ring.filter((s) => s.id !== pl.session.scene.sys.id).slice(0, 400).map(mwRec);
+    for (const s of near) s.hidden = hiddenOnMap(F, MM, s);
+    return near;
+  }
   /**
    * The map's first frame made ready while it is shut (docs/engine/arrival-hitch.md): its star field brought up to the view it opens on (round where you are, or during a
    * jump's tunnel round where you are going), the cubes made `ms` a frame (galview.js starField's own budget), then the populations of the settled stars it chose worked
@@ -246,8 +259,8 @@ export function galaxyMapOps(pl) {
     if (!S || !S.scene || (pl.panel && pl.panel.kind === 'galaxy')) return;
     const J = S.jump && S.jump.kind !== 'cross' && S.jump.to ? S.jump : null, seed = S.seed;
     const sys = J ? { id: J.toSystemId, pos: J.to } : S.scene.sys, key = `${seed}|${sys.id}`;
-    if (pre.key !== key) { pre.key = key; pre.i = 0; pre.done = false; pre.list = null; }
-    if (pre.done) return;
+    if (pre.key !== key) { pre.key = key; pre.i = 0; pre.done = false; pre.list = null; pre.r = 0; pre.recs = false; pre.lanes = false; lanesAhead = null; }
+    if (pre.done) { if (!J) recsAhead(ms); return; }
     const t0 = performance.now(), sol = sys.id === 'real:sol';
     if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
     const cam = { focus: focusFor(sys.pos, sol), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sol ? 0 : 1, dropTo: sol ? 0 : 1 }; // (galaxyData's opening camera)
@@ -261,6 +274,34 @@ export function galaxyMapOps(pl) {
     for (; pre.i < drawn.length && performance.now() - t0 < ms; pre.i++) { const st = drawn[pre.i].st; if (st && inhabited(seed, st)) popOf(st); }
     if (pre.i >= drawn.length) pre.done = true;
   }
+  /**
+   * The map's first frame made lighter still (docs/engine/hitches.md): once the populations are in, the records of the stars the field chose (mwRec: reach, fuel,
+   * whether settled), a slice a frame, under the key the map keeps them by, then the jump lanes from here (a few ms, in an idle moment where the browser has one).
+   * Only for where you are (in a jump's tunnel the records would be the old system's). The map takes them if nothing they hang on has changed, else makes its own as before.
+   */
+  function recsAhead(ms) {
+    if (typeof pl.shipType !== 'function' || typeof pl.jumpRange !== 'function' || typeof pl.jumpFuelNow !== 'function') return; // (a pilot without a ship's reach: nothing to key the records by)
+    const t0 = performance.now(), rk = recsKey();
+    if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; pre.r = 0; pre.recs = false; pre.lanes = false; lanesAhead = null; }
+    if (pre.lanes) return;
+    if (!pre.recs) {
+      const drawn = pre.list || [], here = pl.session.scene.sys.id;
+      for (; pre.r < drawn.length && performance.now() - t0 < ms; pre.r++) { const st = drawn[pre.r].st; if (st && st.id !== here) mwRec(st); }
+      if (pre.r < drawn.length) return;
+      pre.recs = true;
+    }
+    if (pre.lanesAsked || !routeSet().lanes) return;
+    pre.lanesAsked = true;
+    const make = () => {
+      pre.lanesAsked = false;
+      const S = pl.session;
+      if (!S || !S.scene || (pl.panel && pl.panel.kind === 'galaxy') || recsKey() !== mwRecsKey) return; // (opened meanwhile, or moved on: the map makes them itself)
+      const F = mapFilter(), MM = mapMode(), here = S.scene.sys.pos;
+      lanesAhead = { key: lanesKey(F, MM), list: jumpLanes(laneStars(S.seed, here, F, MM), here) };
+      pre.lanes = true;
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(make, { timeout: 1000 }); else make();
+  }
   mapPrewarm.state = pre; // (for the tests: the place it is making ready, how far it got)
   function galaxyData() {
     const sc = pl.session.scene, seed = pl.session.seed, here = sc.sys.pos, sh = pl.session.ship;
@@ -269,8 +310,8 @@ export function galaxyMapOps(pl) {
     if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
     mwField.f.update(v, tier, { budget: BUDGET });
     const drawn = mwField.f.drawn(); // (the chosen, and those just dropped, fading out: none pops)
-    const rk = `${sc.sys.id}|${pl.shipType().id}|${pl.jumpRange()}|${pl.jumpFuelNow(10).toFixed(5)}`;
-    if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; pl.panel.lanes = null; }
+    const rk = recsKey();
+    if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; pl.panel.lanes = null; lanesAhead = null; pre.r = 0; pre.recs = false; pre.lanes = false; }
     const stars = [];
     for (const { st, w } of drawn) if (st.id !== sc.sys.id) { const r = mwRec(st); r.vis = starAlpha(v, tier, r.pos) * tier.k * w; r.exempt = false; stars.push(r); }
     // never culled, always pickable: Sol, the pick, the jump, the route's stops; and Sagittarius A*, a landmark
@@ -313,15 +354,9 @@ export function galaxyMapOps(pl) {
     let lanes = null;
     const laneA = 1 - smoothstep(150, 400, cam.dist);
     if (routeSet().lanes && laneA > 0) {
-      const lk = `${sc.sys.id}:${JSON.stringify(F)}:${MM.mode}:${(MM.hidden[MM.mode] || []).join(',')}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
-      if (!pl.panel.lanes || pl.panel.lanes.key !== lk) {
-        // (the 400 nearest, as the old map's lanes take: within 30 ly round Sol, farther where the stars are sparse)
-        let ring = neighbors(seed, here, 30, data.space);
-        if (ring.length < 400) ring = neighbors(seed, here, 60, data.space);
-        const near = ring.filter((s) => s.id !== sc.sys.id).slice(0, 400).map(mwRec);
-        for (const s of near) s.hidden = hiddenOnMap(F, MM, s);
-        pl.panel.lanes = { key: lk, list: jumpLanes(near, here) };
-      }
+      const lk = lanesKey(F, MM);
+      if (!pl.panel.lanes && lanesAhead && lanesAhead.key === lk) pl.panel.lanes = lanesAhead; // (made while the map was shut: mapPrewarm)
+      if (!pl.panel.lanes || pl.panel.lanes.key !== lk) pl.panel.lanes = { key: lk, list: jumpLanes(laneStars(seed, here, F, MM), here) };
       lanes = pl.panel.lanes.list;
     }
     const pv = sel >= 0 && !pl.panel.fp && !pl.panel.bm ? routePreview(stars[sel]) : null;
