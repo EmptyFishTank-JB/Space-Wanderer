@@ -53,11 +53,11 @@ export const KINDS = {
   // (the kinds below are never rolled by kindOf either: each its own roll, render.js storm)
   // gap: a channel between the NH4SH deck and the water deck under it, seen when a deep flash is near enough (the ice giants' far-below lightning, RESEARCH.md section 7)
   gap: { share: 0, grid: { w: 30, h: 44, mode: 'down', eta: [1.1, 2.0], maxSteps: 400 }, span: [20, 60], speed: 200, estSteps: 150, strokes: [2, 4], gap: [0.06, 0.45], light: 10, bright: 1.4 },
-  // spider: walking lightning, a long level channel creeping along a deck's base or from tower to tower, its positive end at ~2.5x10^4 m/s, so it walks across the sky over
-  // 0.4-2.4 s, branches lighting in turn, the path behind it re-lit by recoil leaders (K-changes) as it goes (RESEARCH.md section 8). grow: the breakdown model's steps a frame.
-  spider: { share: 0, grid: { w: 64, h: 26, mode: 'crawl', eta: [1.0, 1.6], maxSteps: 480 }, span: [10, 60], speed: 25, estSteps: 205, strokes: [1, 3], gap: [0.08, 0.5], light: 5, bright: 0.9, walk: true, grow: 14 },
+  // spider: walking lightning, a long level channel creeping along a deck's base or from tower to tower, its positive end at ~1.8x10^4 m/s, so it walks across the sky over
+  // 0.5-3 s, branches lighting in turn, the path behind it re-lit by recoil leaders (K-changes) as it goes (RESEARCH.md section 8). grow: the breakdown model's steps a frame.
+  spider: { share: 0, grid: { w: 64, h: 26, mode: 'crawl', eta: [1.0, 1.6], maxSteps: 480 }, span: [10, 60], speed: 18, estSteps: 205, strokes: [1, 3], gap: [0.08, 0.5], light: 5, bright: 0.9, walk: true, grow: 14 },
   // mega: a megaflash, the same walk 100-700 km long over 2.5-17 s (the 2020 records: 768 km, 17.1 s)
-  mega: { share: 0, grid: { w: 96, h: 30, mode: 'crawl', eta: [1.0, 1.5], maxSteps: 800 }, span: [100, 700], speed: 40, estSteps: 410, strokes: [2, 5], gap: [0.1, 0.5], light: 9, bright: 1.1, walk: true, grow: 8 },
+  mega: { share: 0, grid: { w: 96, h: 30, mode: 'crawl', eta: [1.0, 1.5], maxSteps: 800 }, span: [100, 700], speed: 40, estSteps: 410, strokes: [2, 5], gap: [0.1, 0.5], light: 9, bright: 1.1, walk: true, grow: 6 },
 };
 export const KIND_NAMES = Object.keys(KINDS);
 /** s: how fast a stroke's light falls (the channel's own ~100 µs, smeared by the eye and the frame: a stroke is bright for a frame, gone in four). */

@@ -305,7 +305,7 @@ export class FlightAudio {
     this.lastPlay[name] = wall;
     try { this.playNow(name, o); } catch (e) { this.fault(`play ${name}`, e); }
   }
-  playNow(name, { k = 1, size = 60, pan = 0, snap = 0 }) {
+  playNow(name, { k = 1, size = 60, pan = 0, snap = 0, pitch = 1 }) {
     const c = this.ctx, t = c.currentTime + 0.01;
     let out = this.sfx;
     if (pan && c.createStereoPanner) { out = c.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); out.connect(this.sfx); } // (to one side: a pylon going by)
@@ -362,8 +362,12 @@ export class FlightAudio {
       case 'redlineVent': burst('white', 'highpass', 2500, 900, 0.3, 0.02, 2.2, 0.8); burst('pink', 'bandpass', 1400, 300, 0.18, 0.05, 2.4, 1.2); tone('sine', 90, 40, 0.15, 0.005, 0.6); break;
       case 'redlineAlarm': for (const w of [0, 0.3, 0.6]) tone('square', 660, 440, 0.06, 0.005, 0.22, t + w); break;
       case 'redlineFail': tone('square', 300, 90, 0.08, 0.002, 0.3); burst('white', 'bandpass', 2600, 700, 0.14, 0.002, 0.25, 2); break;
-      case 'hullGroan': tone('sawtooth', 70, 38, 0.14, 0.12, 1.8); tone('triangle', 141, 96, 0.06, 0.15, 1.6); burst('brown', 'bandpass', 220, 120, 0.2, 0.2, 1.6, 2.5); break;
-      case 'hullCreak': tone('triangle', 420, 300, 0.035, 0.05, 0.5); burst('brown', 'bandpass', 900, 500, 0.05, 0.05, 0.45, 4); break;
+      // (pitch: a share of their own, deeper the nearer the hull's rating: src/audio/hull-voice.js; 1 for the burn's)
+      case 'hullGroan': tone('sawtooth', 70 * pitch, 38 * pitch, 0.14, 0.12, 1.8); tone('triangle', 141 * pitch, 96 * pitch, 0.06, 0.15, 1.6); burst('brown', 'bandpass', 220 * pitch, 120 * pitch, 0.2, 0.2, 1.6, 2.5); break;
+      case 'hullCreak': tone('triangle', 420 * pitch, 300 * pitch, 0.035, 0.05, 0.5); burst('brown', 'bandpass', 900 * pitch, 500 * pitch, 0.05, 0.05, 0.45, 4); break;
+      // the hull under a fast climb of pressure: a sharp metallic pop, a plate's ring after it; and the ticks of it settling once you level off
+      case 'hullPop': burst('white', 'bandpass', 2200 * pitch, 900 * pitch, 0.09, 0.001, 0.06, 2.5); tone('triangle', 760 * pitch, 610 * pitch, 0.05, 0.001, 0.35); burst('brown', 'lowpass', 400 * pitch, 120, 0.12, 0.002, 0.18); break;
+      case 'hullTick': tone('square', 2600 * pitch, 2300 * pitch, 0.012, 0.001, 0.02); burst('white', 'bandpass', 3400 * pitch, null, 0.025, 0.001, 0.025, 3); break;
       // a derelict's beacon (the DSCF Charon's): one low, faint ping, ringing a long while, a thin octave over it
       case 'ping': tone('sine', 440, 432, 0.09, 0.01, 2.4); tone('sine', 880, null, 0.022, 0.01, 1.6); break;
       case 'scoop': burst('white', 'bandpass', 2400, null, 0.08, 0.005, 0.12, 3); tone('sine', 520, 780, 0.05, 0.005, 0.15); break;

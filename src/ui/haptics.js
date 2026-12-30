@@ -122,6 +122,7 @@ export const EFFECTS = {
   rockBump: { kind: 'shot', low: 0.6, high: 0.4, attack: 0.002, decay: 0.1, priority: 3, cooldown: 0.05, desc: 'A wheel climbing a rock: a bump through the wheels, scaled by its size and the speed (a pebble is a tick; a medium rock a thump).' },
   thud: { kind: 'shot', low: 0.25, attack: 0.004, decay: 0.12, priority: 1, desc: 'Something heavy falling nearby.' },
   redlineKick: { kind: 'shot', low: 1, high: 0.7, rt: 1, attack: 0.004, hold: 0.12, decay: 0.7, priority: 7, duck: 0.6, desc: 'The Redline Burn lighting: a hard kick.' },
+  hullGroan: { kind: 'shot', low: 0.55, high: 0.12, attack: 0.25, hold: 0.4, decay: 1.2, curve: 1.2, priority: 4, cooldown: 1, desc: 'The hull groaning under the pressure deep in a giant or a sea: a slow, low swell (src/audio/hull-voice.js).' },
   redlineVent: { kind: 'shot', low: 0.6, high: 0.8, attack: 0.02, hold: 0.3, decay: 1.4, curve: 1.2, priority: 6, desc: 'The emergency vent: a long hissing shudder.' },
   // ── on foot ──
   hurt: { kind: 'shot', low: 0.8, high: 0.55, attack: 0.002, decay: 0.22, priority: 6, duck: 0.6, desc: 'Damage taken on foot.' },

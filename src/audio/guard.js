@@ -50,10 +50,10 @@ export function setTarget(param, v, now, tc, wall = clock()) {
 /** Forget what was last set on a param (after something else automated it directly: the next setTarget goes through). */
 export function forget(param) { if (param) last.delete(param); }
 
-/** A one-shot's options made finite: k (loudness, 0..4; 1 if not given, 0 (unheard) if given but not a finite number), size, pan (-1..1), snap; anything else passed on as it is. */
+/** A one-shot's options made finite: k (loudness, 0..4; 1 if not given, 0 (unheard) if given but not a finite number), size, pan (-1..1), snap, pitch (when given: 0.25..4, 1 if not a finite number); anything else passed on as it is. */
 export function oneShotOpts(o = {}) {
   const k = o.k === undefined ? 1 : finite(o.k, 0), pan = finite(o.pan, 0);
-  return { ...o, k: Math.max(0, Math.min(4, k)), size: finite(o.size, 60), pan: Math.max(-1, Math.min(1, pan)), snap: finite(o.snap, 0) };
+  return { ...o, k: Math.max(0, Math.min(4, k)), size: finite(o.size, 60), pan: Math.max(-1, Math.min(1, pan)), snap: finite(o.snap, 0), ...(o.pitch !== undefined ? { pitch: Math.max(0.25, Math.min(4, finite(o.pitch, 1))) } : {}) };
 }
 
 /** Thunder (lightning.js thunderFrom) fit to play: every number finite and in reach, its bins finite; else null (not played). */
