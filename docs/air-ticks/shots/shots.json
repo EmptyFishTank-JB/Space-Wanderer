@@ -23,8 +23,8 @@
    "ticks": {
     "body": "Mavis 1102",
     "alt": 14,
-    "along": 0.2414,
-    "run": 0.926,
+    "along": 0.2457,
+    "run": 1.047,
     "sets": [
      {
       "km": 0.1,
@@ -53,13 +53,13 @@
    "frameMs": null,
    "hudMs": null,
    "bar": 0.611,
-   "alt": 14.01,
+   "alt": 14.02,
    "windMS": 140,
    "ticks": {
     "body": "Mavis 1102",
-    "alt": 14.01,
-    "along": 2.4736,
-    "run": 9.106,
+    "alt": 14.02,
+    "along": 2.4486,
+    "run": 16.958,
     "sets": [
      {
       "km": 1,
@@ -93,8 +93,8 @@
    "ticks": {
     "body": "Mavis 1102",
     "alt": 14.17,
-    "along": 21.3594,
-    "run": 155.637,
+    "along": 21.3463,
+    "run": 171.865,
     "sets": [
      {
       "km": 10,
@@ -128,8 +128,8 @@
    "ticks": {
     "body": "Mavis 1102",
     "alt": -13.35,
-    "along": 1.1695,
-    "run": 17.882,
+    "along": 1.1696,
+    "run": 183.829,
     "sets": [
      {
       "km": 1,
@@ -163,8 +163,8 @@
    "ticks": {
     "body": "Mavis 1102",
     "alt": -26.03,
-    "along": 1.4732,
-    "run": 28.927,
+    "along": 1.4734,
+    "run": 195.165,
     "sets": [
      {
       "km": 1,
@@ -193,14 +193,14 @@
    "readbacks": 0,
    "frameMs": null,
    "hudMs": null,
-   "bar": 0.842,
-   "alt": 10.01,
+   "bar": 0.841,
+   "alt": 10.02,
    "windMS": 183,
    "ticks": {
     "body": "Gauss 2724 f",
-    "alt": 10.01,
-    "along": 2.4407,
-    "run": 20.094,
+    "alt": 10.02,
+    "along": 2.3831,
+    "run": 24.023,
     "sets": [
      {
       "km": 1,

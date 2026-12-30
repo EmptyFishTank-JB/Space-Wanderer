@@ -112,7 +112,7 @@ test('the posts ahead: in order, every fifth a major one, its distance its numbe
   assert.deepEqual(S.filter((p) => p.major).map((p) => fmtRun(p.km)), ['1 KM', '1.5 KM']);
 });
 
-test("the height ladder: a tick every 2.5 km within reach, labeled every 5 km over the 1-bar level, the decks' tops and bases as named lines", () => {
+test("the height ladder: ticks spaced by the vertical speed, labeled every second one over the 1-bar level, the decks' tops and bases as named lines", () => {
   for (const body of [GIANT, ICE]) {
     const W = weatherOf(body), { decks } = deckPressures(cloudBands(W, body.g, DECKS_V), W, body.g), L = deckLines(body);
     assert.equal(L.length, decks.length * 2, 'a top and a base each');
@@ -125,18 +125,41 @@ test("the height ladder: a tick every 2.5 km within reach, labeled every 5 km ov
     assert.ok(L.some((l) => l.name === 'NH4SH TOP') && L.some((l) => l.name === 'WATER BASE'));
   }
   const L = deckLines(GIANT), gapMid = (L[1].km + L[2].km) / 2; // (between the ammonia deck's base and the NH4SH deck's top: the empty layer)
-  const at = ladderAt(GIANT, gapMid);
-  assert.ok(at.ticks.every((k) => Math.abs(k.off) <= LADDER.reach && Math.abs(k.off - (k.km - gapMid)) < 1e-9));
-  assert.equal(at.ticks.length, Math.floor((gapMid + LADDER.reach) / LADDER.tick) - Math.ceil((gapMid - LADDER.reach) / LADDER.tick) + 1);
-  for (let i = 1; i < at.ticks.length; i++) assert.ok(Math.abs(at.ticks[i].km - at.ticks[i - 1].km - LADDER.tick) < 1e-9, 'evenly spaced');
-  assert.ok(at.ticks.filter((k) => k.major).every((k) => Math.round(k.km) % 5 === 0 && k.label === `${Math.round(k.km)} KM`));
-  assert.ok(at.ticks.filter((k) => !k.major).every((k) => k.label === null));
-  assert.deepEqual(at.decks.map((d) => d.name), L.filter((l) => Math.abs(l.km - gapMid) <= LADDER.reach).map((l) => l.name));
-  assert.ok(at.decks.every((d) => Math.abs(d.off - (d.km - gapMid)) < 1e-9));
-  assert.ok(ladderAt(GIANT, 0).ticks.some((k) => k.label === '0 KM'), 'the 1-bar level');
+  // the spacing by the vertical speed: 500 m level, 2.5 km diving, 10 km faster; the reach LADDER.span ticks of it
+  for (const [vs, km] of [[0, 0.5], [0.05, 0.5], [-0.75, 2.5], [0.5, 2.5], [-3, 10]]) {
+    const at = ladderAt(GIANT, gapMid, vs);
+    assert.equal(at.sets.length, 1, `at ${vs} km/s one spacing`);
+    assert.equal(at.sets[0].km, km, `at ${vs} km/s every ${km} km`);
+    assert.ok(Math.abs(at.reach - LADDER.span * km) < 1e-9);
+    const T = at.sets[0].ticks;
+    assert.ok(T.every((k) => Math.abs(k.off) <= at.reach && Math.abs(k.off - (k.km - gapMid)) < 1e-9));
+    assert.equal(T.length, Math.floor((gapMid + at.reach) / km) - Math.ceil((gapMid - at.reach) / km) + 1);
+    for (let i = 1; i < T.length; i++) assert.ok(Math.abs(T[i].km - T[i - 1].km - km) < 1e-9, 'evenly spaced');
+    assert.ok(T.filter((k) => k.major).every((k) => Math.abs(Math.round(k.km / km)) % LADDER.major === 0 && /^-?\d+(\.\d)? KM$/.test(k.label)));
+    assert.ok(T.filter((k) => !k.major).every((k) => k.label === null));
+    assert.deepEqual(at.decks.map((d) => d.name), L.filter((l) => Math.abs(l.km - gapMid) <= at.reach).map((l) => l.name));
+    assert.ok(at.decks.every((d) => Math.abs(d.off - (d.km - gapMid)) < 1e-9));
+  }
+  assert.ok(ladderAt(GIANT, gapMid, -0.75).decks.length >= 2, 'diving through the gap at 750 m/s both decks round it are in reach');
+  // the scale zooms smoothly with the vertical speed: no jump in reach, weights summing to 1
+  let prev = null;
+  for (let e = -3; e <= 1; e += 0.001) { // (a 0.23% step of speed: the reach moves at most a few times that, never a leap)
+    const v = 10 ** e, at = ladderAt(GIANT, 0, v), sum = at.sets.reduce((a, s) => a + s.w, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9);
+    if (prev) assert.ok(Math.abs(at.reach / prev - 1) < 0.02, `reach glides at ${v} km/s: ${prev} to ${at.reach}`);
+    prev = at.reach;
+  }
+  assert.ok(ladderAt(GIANT, 0).sets[0].ticks.some((k) => k.label === '0 KM'), 'the 1-bar level');
   // climbing, the lines pass downward: a deck's offset falls as you rise
-  const top = L[0], a = ladderAt(GIANT, top.km - 3).decks.find((d) => d.name === top.name), b = ladderAt(GIANT, top.km + 3).decks.find((d) => d.name === top.name);
+  const top = L[0], a = ladderAt(GIANT, top.km - 2).decks.find((d) => d.name === top.name), b = ladderAt(GIANT, top.km + 2).decks.find((d) => d.name === top.name);
   assert.ok(a.off > 0 && b.off < 0);
+  // the vertical speed it's picked by: through the air, smoothed
+  const c = ship({ v: [-0.6, 0.2, 0], air: { wind: [0, 0, 0] } }); // (p is along +x: down at 600 m/s)
+  airRun(c, 0, 'g1');
+  assert.ok(Math.abs(airRun(c, 0, 'g1').vs + 0.6) < 1e-9);
+  assert.ok(Math.abs(airVelocity(ship({ v: [0.1, 0.2, 0], air: { wind: [0.1, 0, 0] } })).vert) < 1e-12, 'carried up by the air: not climbing through it');
+  const d = ship({ v: [0, 0.2, 0] }); airRun(d, 0, 'g1'); d.v = [-0.6, 0.2, 0]; const r1 = airRun(d, 0.5, 'g1').vs;
+  assert.ok(r1 < 0 && r1 > -0.6, `smoothed: ${r1}`);
 });
 
 test('the setting: both, posts only, off, round', () => {
@@ -152,7 +175,7 @@ test('drawn: inside the air a few dozen fills, nothing outside it or with the se
   const rec = () => { const g = { n: 0, fillStyle: '', fillRect() { g.n++; }, drawImage() { g.n++; } }; return g; };
   const was = airTicksMode();
   setAirTicks('both');
-  const c = ship({ v: [0, 0.25, 0] }), cam = { p: [0, 0, 0], f: c.f, r: c.r, u: c.u };
+  const c = ship({ v: [0, 0.25, 0], p: [GIANT.R + 8, 0, 0] }), cam = { p: [0, 0, 0], f: c.f, r: c.r, u: c.u };
   let g = rec();
   airTicks(g, scene, c, 1, cam, cam, cam.p);
   g = rec();
@@ -160,7 +183,7 @@ test('drawn: inside the air a few dozen fills, nothing outside it or with the se
   assert.ok(g.n > 10 && g.n < 600, `fills: ${g.n}`);
   const L = lastAirTicks();
   assert.equal(L.sets[0].km, 0.1);
-  assert.ok(L.decks.includes('AMMONIA TOP'), 'at 10 km over the 1-bar level the ammonia deck\'s top is in reach');
+  assert.ok(L.decks.includes('AMMONIA TOP'), 'at 8 km over the 1-bar level, level, the ammonia deck\'s top is in reach');
   setAirTicks('posts');
   g = rec(); airTicks(g, scene, c, 2, cam, cam, cam.p);
   assert.equal(lastAirTicks().decks, null, 'posts only: no ladder');

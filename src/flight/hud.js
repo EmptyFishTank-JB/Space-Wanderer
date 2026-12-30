@@ -24,7 +24,7 @@ import { drawModeBox, groundScope } from './landing-draw.js'; // (the chip and t
 import { panelModel, layoutPanel, drawPanel, panelMaxW, widthFor } from './msgpanel.js'; // (every word the HUD says, in one box: the message panel)
 import { whereLine } from './transitions.js';
 import { gridOn, skyGrid, skyShares, giantAirShare, GRID_COLORS } from './planet-grid.js';
-import { airTicksMode, giantAir, airRun, airSpacing, paceFade, postsAhead, fmtRun, fmtStep, ladderAt, LADDER, noteAirTicks } from './air-ticks.js'; // (the fence posts in a giant's air: airTicks)
+import { airTicksMode, giantAir, airRun, airSpacing, paceFade, postsAhead, fmtRun, fmtStep, ladderAt, noteAirTicks } from './air-ticks.js'; // (the fence posts in a giant's air: airTicks)
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld } from './craft.js';
 /** Inside a giant's air, the sky grid's lines fade out between these shares of the way from the screen's middle to its corners (hud.js gridSky). */
 export const GRID_AIR_EDGE = [0.3, 0.55];
@@ -169,7 +169,8 @@ const TICK_C = [255, 140, 40];
  * Inside a giant's air, the gravity drive's posts in meters and kilometers (air-ticks.js): either side of the middle, the posts of the spacing the speed through the air
  * picks (100 m, 1 km, 10 km, 100 km; two crossfading as it changes) streaming outward down the same tunnel as the gravity drive's ticks, every fifth taller and, on the
  * left, labeled with the distance run; the spacing named at the left's inner edge. And (the setting's 'both') the height ladder, right of the pitch ladder and clear of
- * the altitude gauge: a tick every 2.5 km over the 1-bar level within 12.5 km of you, labeled every 5, passing as you climb or dive, the decks' tops and bases named
+ * the altitude gauge: ticks every 500 m, 2.5 km or 10 km over the 1-bar level
+ * (picked and crossfaded by the vertical speed, the scale zooming smoothly with them), labeled every second one, passing as you climb or dive, the decks' tops and bases named
  * lines across it, a caret at your height (over the nose's line, clear of the pitch ladder's caret). All faint, the gravity drive ticks' orange; the labels' fades in eighths so their pictures are kept (gfx.js textRunOf).
  * The ladder steps aside while the Redline panel is up (ladder false: it stands there). Returns whether it drew (the gravity drive's ticks give way to it in the air).
  */
@@ -200,13 +201,13 @@ export function airTicks(ctx, scene, c, t, cam, nose, at, aimY = H / 2, ladder =
   let decks = null;
   if (mode === 'both' && ladder) { // (ladder false: the Redline panel is up where it stands, redline-hud.js PANEL)
     // (your height over the nose's line from the helm, under it where the nose sits high (the chase view's): clear of the pitch ladder's caret either way)
-    const HH = 26, Y = Math.round(aimY - 30 >= 56 ? aimY - 30 : aimY + 30), L = ladderAt(A.body, A.alt), X = W - 66, ppk = HH / LADDER.reach, a0 = 0.6 * A.share;
-    const yOf = (off) => Math.round(Y - off * ppk), edge = (off) => clamp01((LADDER.reach - Math.abs(off)) / 2);
+    const HH = 26, Y = Math.round(aimY - 30 >= 56 ? aimY - 30 : aimY + 30), L = ladderAt(A.body, A.alt, R.vs), X = W - 66, ppk = HH / L.reach, a0 = 0.6 * A.share;
+    const yOf = (off) => Math.round(Y - off * ppk), edge = (off) => clamp01((L.reach - Math.abs(off)) / (L.reach * 0.15));
     rect(ctx, col, X, Y - HH, 1, 2 * HH + 1, 0.12 * A.share); // (the spine, very faint)
     rect(ctx, col, X + 2, Y, 3, 1, 0.7 * A.share); rect(ctx, col, X + 3, Y - 1, 1, 3, 0.7 * A.share); // (a caret at your height)
     const deckYs = L.decks.map((d) => yOf(d.off));
-    for (const k of L.ticks) {
-      const y = yOf(k.off), a = a0 * edge(k.off);
+    for (const S of L.sets) for (const k of S.ticks) { // (the spacings crossfading as the vertical speed changes: each by its weight)
+      const y = yOf(k.off), a = a0 * S.w * edge(k.off);
       if (a <= 0.02) continue;
       rect(ctx, col, X - (k.major ? 4 : 2), y, k.major ? 4 : 2, 1, a * (k.major ? 0.8 : 0.5));
       const la = q8(a * 0.6);
@@ -221,7 +222,7 @@ export function airTicks(ctx, scene, c, t, cam, nose, at, aimY = H / 2, ladder =
     }
     decks = L.decks.map((d) => d.name);
   }
-  noteAirTicks({ body: A.body.name, alt: +A.alt.toFixed(2), along: +R.along.toFixed(4), run: +R.d.toFixed(3), sets: sets.map((s) => ({ km: s.km, w: +s.w.toFixed(3) })), mode, decks });
+  noteAirTicks({ body: A.body.name, alt: +A.alt.toFixed(2), along: +R.along.toFixed(4), vs: +R.vs.toFixed(4), run: +R.d.toFixed(3), sets: sets.map((s) => ({ km: s.km, w: +s.w.toFixed(3) })), mode, decks });
   return true;
 }
 

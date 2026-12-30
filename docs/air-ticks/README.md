@@ -13,7 +13,7 @@ Inside a giant's air (Mavis 1102, the ice giant, any giant), the HUD draws the g
 
 ## The height ladder
 
-On the right, between the pitch ladder and the altitude gauge: a tick every 2.5 km within 12.5 km of your height, labeled every 5 km over the 1-bar level ("0 KM", "-25 KM"). A caret marks your height. The decks' tops and bases are named lines (AMMONIA, NH4SH and WATER, TOP and BASE). Their heights come from `giant-scale.js deckPressures` on the giant's own newest layout (`atmosphere.js LAYOUTS[2]`, scaled by each giant's scale height). The lines slide down as you climb and up as you dive, so you can read the empty layers between decks (about 12 km and 18 km on Mavis 1102). The ladder sits 30 px above the nose's line from the helm, or below it where the nose sits high (the chase view), so it stays clear of the pitch ladder's caret. While the Redline panel is up deep in the air (`redline-hud.js PANEL`, in the same place) the ladder steps aside and only the posts remain.
+Owner, 2026-12-30: the ladder between decks is wanted (not just optional); spaced by vertical speed like the posts. It sits on the right, between the pitch ladder and the altitude gauge. Ticks are 500 m, 2.5 km or 10 km apart, picked by the vertical speed through the air (`LADDER`: about 0.25 ticks a second, `spacingOf`, crossfaded as the posts are). That speed is smoothed over 1.5 s so buffeting doesn't flick it. Every second tick is labeled with its height over the 1-bar level ("-13 KM", "-25 KM", "-40 KM"). The ladder shows 6 ticks of its spacing above and below you: ±3 km in level flight, ±15 km in a dive at ship speeds, ±60 km faster. Its scale zooms smoothly across the crossfade, so deck lines glide and never jump. A caret marks your height. The decks' tops and bases are named lines (AMMONIA, NH4SH and WATER, TOP and BASE). Their heights come from `giant-scale.js deckPressures` on the giant's own newest layout (`atmosphere.js LAYOUTS[2]`, scaled by each giant's scale height). The lines slide down as you climb and up as you dive, so you can read the empty layers between decks (about 12 km and 18 km on Mavis 1102). The ladder sits 30 px above the nose's line from the helm, or below it where the nose sits high (the chase view), so it stays clear of the pitch ladder's caret. While the Redline panel is up deep in the air (`redline-hud.js PANEL`, in the same place) the ladder steps aside and only the posts remain.
 
 ## The setting
 
@@ -21,7 +21,7 @@ The ship's FUNCTIONS panel has **Giant air posts**: posts and height (the defaul
 
 ## Cost
 
-Per frame, up to 8 posts × 2 sets × 2 sides (one fill each: `line` draws a straight run as one rectangle), at most a few labels, and about 11 ladder ticks plus the deck lines. Label fades are rounded to eighths, so `gfx.js textRunOf` keeps their pictures (one `drawImage` each after the first two frames). The test caps the drawing below 600 fills on a recording context, where nothing is cached.
+Per frame, up to 8 posts × 2 sets × 2 sides (one fill each: `line` draws a straight run as one rectangle), at most a few labels, and about 13 ladder ticks a set (two while crossfading) plus the deck lines. Label fades are rounded to eighths, so `gfx.js textRunOf` keeps their pictures (one `drawImage` each after the first two frames). The test caps the drawing below 600 fills on a recording context, where nothing is cached.
 
 ## Shots
 

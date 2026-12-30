@@ -4,7 +4,8 @@
 // pace you can follow and crossfaded as it changes (no popping), every fifth post a taller one labeled with the distance run ("5 KM", "10 KM"). The distance is the
 // speed through the air along the nose: the craft's velocity in the giant's turning frame (so its spin fakes nothing) less the wind there (the clouds drift with the
 // wind, haze.js, so drifting with it you pass nothing and the posts hold still).
-// And a side ladder for the height: a tick every 2.5 km of altitude over the 1-bar level, labeled every 5 km, passing up or down as you climb or dive, with the
+// And a side ladder for the height: ticks every 500 m, 2.5 km or 10 km of altitude over the 1-bar level (picked by the vertical speed, as the posts' spacing is by the
+// speed), labeled every second one, passing up or down as you climb or dive, with the
 // cloud decks' tops and bases (giant-scale.js deckPressures, atmosphere.js LAYOUTS) as named lines you pass: the layers' scale, read. The setting: both, the posts
 // only, or off (kept in the browser; the ship's FUNCTIONS panel switches it). Pure but for that storage: hud.js airTicks draws from these.
 import { v3, solid } from './world3d.js';
@@ -36,11 +37,15 @@ const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
  * The spacings shown at a speed through the air (km/s): [{ km, w }], their weights summing to 1, one alone over most of each decade of speed and two crossfading across
  * AIR_BLEND of it, halfway at AIR_PACE·√10 posts a second of the finer one. A continuous function of the speed, so nothing pops as you speed up or slow down.
  */
-export function airSpacing(kms) {
-  const v = Math.max(1e-9, Math.abs(kms)), n = AIR_STEPS.length;
-  const x = Math.max(0, Math.min(n - 1, Math.log10(v / (AIR_PACE * AIR_STEPS[0])))), i = Math.min(n - 2, Math.floor(x)), f = x - i;
+export const airSpacing = (kms) => spacingOf(kms, AIR_STEPS, AIR_PACE);
+/** The same pick for any ladder of spacings (km, rising) and pace (marks a second): where between two neighbors it falls is by the ratio of the speed's spacing to theirs. */
+export function spacingOf(kms, steps, pace) {
+  const u = Math.max(1e-12, Math.abs(kms)) / pace, n = steps.length;
+  let i = 0;
+  while (i < n - 2 && u >= steps[i + 1]) i++;
+  const f = Math.max(0, Math.min(1, Math.log(u / steps[i]) / Math.log(steps[i + 1] / steps[i])));
   const w = smooth((f - (0.5 - AIR_BLEND / 2)) / AIR_BLEND);
-  return [{ km: AIR_STEPS[i], w: 1 - w }, { km: AIR_STEPS[i + 1], w }].filter((s) => s.w > 0);
+  return [{ km: steps[i], w: 1 - w }, { km: steps[i + 1], w }].filter((s) => s.w > 0);
 }
 /** How much of a set of posts shows by how many pass a second: none sitting still, all from 0.4 a second, fading out past 6 to none at 12 (too fast to follow, as the gravity drive's). */
 export const paceFade = (pass) => Math.max(0, Math.min(1, Math.abs(pass) / 0.4, (12 - Math.abs(pass)) / 6));
@@ -66,26 +71,32 @@ export function giantAir(scene, c) {
 }
 /**
  * The speed through the air (km/s) along the nose, and all of it: in the giant's turning frame (the craft's own: c.v, c.f), less the wind there (c.air.wind, the same
- * frame, as airStep left it). On the gravity drive (no air step: c.air is null) its speed along the nose. { along, speed }.
+ * frame, as airStep left it). On the gravity drive (no air step: c.air is null) its speed along the nose. { along, speed, vert (up through the air: + climbing) }.
  */
 export function airVelocity(c) {
-  if (c.mode === 'gravity') return { along: c.sc || 0, speed: Math.abs(c.sc || 0) };
+  const n = c.p ? v3.norm(c.p) : [0, 0, 1];
+  if (c.mode === 'gravity') return { along: c.sc || 0, speed: Math.abs(c.sc || 0), vert: (c.sc || 0) * v3.dot(c.f, n) };
   const w = (c.air && c.air.wind) || [0, 0, 0], rel = v3.sub(c.v || [0, 0, 0], w);
-  return { along: v3.dot(rel, c.f), speed: v3.len(rel) };
+  return { along: v3.dot(rel, c.f), speed: v3.len(rel), vert: v3.dot(rel, n) };
 }
 const runs = new WeakMap();
 /** How long the posts can go undrawn (s) before their run starts again from nothing: out of the air and back in, a new flight through it. */
 export const RUN_RESET_S = 4;
+/** How long the vertical speed the ladder's spacing is picked by takes to follow (s). */
+export const VS_SMOOTH_S = 1.5;
 /**
  * The run through the air (km), kept per craft: the speed along the nose over the clock's steps (each at most half a second: a stall doesn't leap it), from 0 where
- * the craft came into the air (or into another giant's). Returns { d, along, speed }.
+ * the craft came into the air (or into another giant's). With it the vertical speed through the air, smoothed over VS_SMOOTH_S (the buffeting doesn't flick the
+ * height ladder's spacing about). Returns { d, along, speed, vs }.
  */
 export function airRun(c, t, bodyId) {
   let R = runs.get(c);
-  if (!R || R.body !== bodyId || !(t - R.t < RUN_RESET_S) || t < R.t) { R = { t, d: 0, body: bodyId }; runs.set(c, R); }
-  const v = airVelocity(c), dt = Math.max(0, Math.min(0.5, t - R.t));
+  const v = airVelocity(c);
+  if (!R || R.body !== bodyId || !(t - R.t < RUN_RESET_S) || t < R.t) { R = { t, d: 0, body: bodyId, vs: v.vert }; runs.set(c, R); }
+  const dt = Math.max(0, Math.min(0.5, t - R.t));
   R.d += v.along * dt; R.t = t;
-  return { d: R.d, along: v.along, speed: v.speed };
+  R.vs += (v.vert - R.vs) * (1 - Math.exp(-dt / VS_SMOOTH_S));
+  return { d: R.d, along: v.along, speed: v.speed, vs: R.vs };
 }
 /**
  * The posts ahead in a set (spacing km) at a run d: [{ z (ahead, in spacings: 0..N), m (the post's number from the start), major (every fifth), km (its distance) }].
@@ -103,8 +114,12 @@ export function postsAhead(d, km, N) {
 }
 
 // ── the height ladder ──
-/** The ladder's reach (km above and below you shown), its ticks (km apart) and every how many ticks one is labeled (every 5 km). */
-export const LADDER = { reach: 12.5, tick: 2.5, major: 2 };
+/**
+ * The ladder's spacings (km between ticks: 500 m, 2.5 km, 10 km), picked by the vertical speed through the air as the posts are by the speed along (spacingOf, crossfaded)
+ * at `pace` ticks a second, every `major`-th tick labeled (every 1, 5, 20 km); its reach (km shown above and below you) `span` ticks of the spacing, zooming smoothly
+ * between them (the spacings' geometric mean by their weights), so a deck line glides rather than jumps as the scale changes.
+ */
+export const LADDER = { steps: [0.5, 2.5, 10], pace: 0.25, major: 2, span: 6 };
 const DECK_NAMES = { ammonia: 'AMMONIA', nh4sh: 'NH4SH', water: 'WATER' };
 const deckCache = new Map();
 /** A giant's deck lines: [{ km (over the 1-bar level), name ("AMMONIA TOP"), deck, edge ('top' | 'base') }], top down, from its cloud layers (the newest layout). */
@@ -121,17 +136,21 @@ export function deckLines(body) {
   return L;
 }
 /**
- * The ladder at a height (km): ticks [{ km, off (km above you: + up), major, label }] every LADDER.tick km within LADDER.reach of you (labeled every LADDER.major ticks:
- * "0 KM" the 1-bar level, "-10 KM"), and the deck lines in reach [{ ...line, off }].
+ * The ladder at a height (km) and vertical speed (km/s): { reach (km), sets: [{ km (spacing), w (weight), ticks: [{ km, off (km above you: + up), major, label }] }]
+ * (the ticks within reach, labeled every LADDER.major: "0 KM" the 1-bar level, "-13 KM"), decks: the deck lines in reach [{ ...line, off }] }.
  */
-export function ladderAt(body, alt, o = LADDER) {
-  const ticks = [], lo = Math.ceil((alt - o.reach) / o.tick), hi = Math.floor((alt + o.reach) / o.tick);
-  for (let i = lo; i <= hi; i++) {
-    const km = i * o.tick, major = Math.abs(Math.round(km / o.tick) % o.major) === 0;
-    ticks.push({ km, off: km - alt, major, label: major ? `${Math.round(km)} KM` : null });
-  }
-  const decks = deckLines(body).filter((l) => Math.abs(l.km - alt) <= o.reach).map((l) => ({ ...l, off: l.km - alt }));
-  return { ticks, decks };
+export function ladderAt(body, alt, vs = 0, o = LADDER) {
+  const picked = spacingOf(vs, o.steps, o.pace), reach = o.span * 10 ** picked.reduce((a, s) => a + s.w * Math.log10(s.km), 0);
+  const sets = picked.map(({ km: tick, w }) => {
+    const ticks = [], lo = Math.ceil((alt - reach) / tick), hi = Math.floor((alt + reach) / tick);
+    for (let i = lo; i <= hi; i++) {
+      const km = i * tick, major = Math.abs(i % o.major) === 0, r = Math.round(km * 10) / 10;
+      ticks.push({ km, off: km - alt, major, label: major ? `${Number.isInteger(r) ? r : r.toFixed(1)} KM` : null });
+    }
+    return { km: tick, w, ticks };
+  });
+  const decks = deckLines(body).filter((l) => Math.abs(l.km - alt) <= reach).map((l) => ({ ...l, off: l.km - alt }));
+  return { reach, sets, decks };
 }
 
 // ── what the last frame drew, for the shot tools ──
