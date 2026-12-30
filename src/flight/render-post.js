@@ -141,6 +141,8 @@ function wxForced(search) {
   const m = /[?&]wx=([a-z]+)/.exec(search || '');
   return m && WX_FORCED[m[1]] ? WX_FORCED[m[1]] : null;
 }
+/** Whether the ships' shadows take the card's effects pass (which draws them over the card's sea too): in a race's effects (fxOn), and over the card's sea whenever the pass is there (unless the checks leave the shadows out). */
+export const shadowsByFx = (fxOn, cardSea, fxPass, skip = null) => !!(fxOn || (cardSea && fxPass && !(skip && skip.includes('shadows'))));
 /** The near rings made ahead of the eye: for where it will be this many seconds on, this many ms of a frame (groundAhead). */
 export const AHEAD_S = 0.5, AHEAD_MS = 1.2;
 export class GraphicsRenderer extends SpaceRenderer {
@@ -1687,7 +1689,9 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (this.fxOn(o) && !this.fxOn(o, 'shadows')) return;
     if (this.F && this.shadowsWould(o)) {
       // (the shadows darken the ground: on the card, a mask of each ship's cast triangles where the frame's depth is the ground's, then darkened there; over water, or more ships than the card's frame takes, the processor's, the frame brought back)
-      const X = this.G.X, fx = this.fxOn(o), water = !!this.seaSun, cardSea = water && this.seaSun === this.seaShareBuf;
+      const X = this.G.X, water = !!this.seaSun, cardSea = water && this.seaSun === this.seaShareBuf;
+      // (over the card's sea its effects' shadow pass takes them out of a race too: a floating ship's shadow brought the frame back every frame, the oceans rework)
+      const fx = shadowsByFx(this.fxOn(o), cardSea, !!(X && gpuFx()), o.post.fxSkip);
       // (the card's shadows: any number of racers, and over the water the card drew; the stage before took six, on the ground only)
       const casts = X && (fx ? !water || cardSea : !water) ? this.shadowCasts(o) : null;
       if (casts && (fx || casts.length <= 6)) {

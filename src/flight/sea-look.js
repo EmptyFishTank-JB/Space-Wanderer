@@ -51,6 +51,11 @@ export function seaMurk(wx, storm = 0) {
 }
 /** The factor on the processor's haze (hazeBeta's 20 km over the sea) for a murk: 1/3 on a clear day (60 km), all of it in murk. */
 export const hazeK = (murk) => { const m = clamp(murk, 0, 1); return SEA_LOOK.murkVisM / (SEA_LOOK.clearVisM + (SEA_LOOK.murkVisM - SEA_LOOK.clearVisM) * m); };
+/** The spray's share torn off a crest: none under 15 m/s of wind, all of it by 25; only on the water higher than a third of the sea's crest height (h, amax m) (the shader's spK). */
+export function sprayK(U, h, amax) {
+  const sm = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+  return sm((U - 15) / 10) * sm((h / Math.max(amax, 0.3) - 0.35) / 0.4);
+}
 /** A night eye's brightness for a moon whose light is `ratio` of the star's (0..1). */
 export const moonK = (ratio) => (ratio > 0 ? clamp((Math.log10(ratio) - SEA_LOOK.moonMin) / (SEA_LOOK.moonMax - SEA_LOOK.moonMin), 0, 1) : 0);
 

@@ -639,8 +639,8 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
   gStorm = 0.0;
   {
     vec4 PL0s = uS[SH_PL0], PL1s = uS[SH_PL1];
-    vec2 ds = vec2(PL0s.z * q.x + PL0s.w * q.y, PL1s.x * q.x + PL1s.y * q.y);
-    for (int ks = 0; ks < MAXA; ks++) { if (ks >= int(uS[SH_GRID2].z + 0.5)) break; if (anA(ks, AN_S).w > 0.5) gStorm = anStorm(ks, ds); }
+    vec2 d = vec2(PL0s.z * q.x + PL0s.w * q.y, PL1s.x * q.x + PL1s.y * q.y);
+    for (int ks = 0; ks < MAXA; ks++) { if (ks >= int(uS[SH_GRID2].z + 0.5)) break; if (anA(ks, AN_S).w > 0.5) gStorm = anStorm(ks, d); }
   }
   if (wFar < 1.0) {
     // ── the near sea: its waves, its sky, foam, the lamps ──
