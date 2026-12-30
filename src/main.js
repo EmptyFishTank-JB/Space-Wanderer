@@ -47,10 +47,15 @@ async function openJournal() {
   }
 }
 
+// (boot marks for tools/startup-perf.mjs: performance.mark is a no-op in cost terms)
+const mark = (n) => { try { performance.mark(n); } catch { /* old browser */ } };
+
 async function main() {
+  mark('sw:main'); // (every static module loaded and run)
   setReportPlatform(platform); // (the card's code reports to the desktop shell: the ANGLE backend, electron/backend.js)
   platform.start(); // (the offline cache and its updates; the install prompt is listened for from the moment platform.js loads)
   const [data, cameras] = await Promise.all([loadData(), fetchJson('cameras')]);
+  mark('sw:data');
   // the hull cameras draw the ship from its 3D layout (they fall back to sketches until it loads)
   const ship3d = await fetchJson('ship3d').catch(() => null);
   if (ship3d) setShipModel(ship3d);
@@ -75,6 +80,7 @@ async function main() {
   });
   status.classList.remove('shown');
   setTimeout(() => status.remove(), 2000);
+  mark('sw:sim');
   if (plan.simulate > 0) console.info(`terrarium: caught up ${(plan.simulate / 3600).toFixed(1)} h of ship life`);
 
   const listeners = new Set();
@@ -153,7 +159,9 @@ async function main() {
     addEventListener('keydown', skipKey, true);
     window.__loading = loading; // (the probe tools read its report: tools/first-use-probe.mjs)
   }
+  mark('sw:mounted');
   renderer.start();
+  mark('sw:started');
   const hint = (textContent, secs = 10) => {
     const el = Object.assign(document.createElement('div'), { className: 'boot-status hint', textContent });
     document.body.appendChild(el);
