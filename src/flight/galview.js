@@ -218,7 +218,7 @@ export function starField(seed, space) {
   let wantKey = '', want = [], chosen = [], dirty = true, pickedAt = -1e9, complete = false;
   // (each star's weight in the budget, easing in when chosen and out when dropped: what drawn() gives)
   const fade = new Map();
-  let fadeT = null;
+  let fadeT = null, drawnStamp = 0;
   const lumW = lumWeights(space.starClasses);
   const keyOf = (v, tier) => {
     const C = MW.cubeLy, q = (x, s) => Math.round(x / s);
@@ -235,12 +235,14 @@ export function starField(seed, space) {
     drawn(now = performance.now()) {
       const dt = fadeT == null ? 1 : Math.min(0.25, Math.max(0, (now - fadeT) / 1000)), k = Math.min(1, dt * 6), first = fade.size === 0;
       fadeT = now;
-      const inSet = new Set();
-      for (const st of chosen) { inSet.add(st.id); if (!fade.has(st.id)) fade.set(st.id, { st, w: first ? 1 : 0 }); }
+      // (which are chosen now: their entries stamped with this call's number, not a set of the ids made a frame: docs/engine/cpu-frame.md)
+      const stamp = ++drawnStamp;
+      for (const st of chosen) { let e = fade.get(st.id); if (!e) { e = { st, w: first ? 1 : 0, in: 0 }; fade.set(st.id, e); } e.in = stamp; }
       const out = [];
       for (const [id, e] of fade) {
-        e.w += ((inSet.has(id) ? 1 : 0) - e.w) * k;
-        if (!inSet.has(id) && e.w < 0.02) { fade.delete(id); continue; }
+        const on = e.in === stamp;
+        e.w += ((on ? 1 : 0) - e.w) * k;
+        if (!on && e.w < 0.02) { fade.delete(id); continue; }
         out.push(e);
       }
       return out;

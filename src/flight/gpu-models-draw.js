@@ -332,7 +332,7 @@ export class GpuModels {
     const same = plan.dyn.length && this.dyn && this.dynKey && this.dynKey.length === plan.dyn.length && plan.dyn.every((d, i) => idOf(d) && idOf(d) === this.dynKey[i].p && d.slot === this.dynKey[i].slot);
     if (plan.dyn.length && !same) {
       this.dynKey = plan.dyn.every((d) => idOf(d)) ? plan.dyn.map((d) => ({ p: idOf(d), slot: d.slot })) : null;
-      dyn = bakeDynamic(plan.dyn, S.env);
+      dyn = bakeDynamic(plan.dyn, S.env, { scratch: true }); // (its arrays kept between frames: sent up below, at once)
       this.sendAtlas(true); // (a posed polygon may bring a texture of its own: sent now, it is drawn this frame)
       { // (and the textures the posed polygons read that are still on their way, sent now: their rest polygons', a creature's mesh's; one without polygons to look at, all of them)
         const dp = []; let all = false;

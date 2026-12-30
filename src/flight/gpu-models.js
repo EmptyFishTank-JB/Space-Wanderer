@@ -161,6 +161,8 @@ export function rockPolys(sh) {
   });
 }
 
+/** writeRecord's numbers on their way into the record (doubles, as an array's were: out.set rounds them to float32 the same way). */
+const REC = new Float64Array(44);
 /** One polygon's poly record (PT texels of four floats), written into out at floats off. */
 function writeRecord(p, o, out, off, group, noXf = false) {
   let fl = 0;
@@ -191,20 +193,52 @@ function writeRecord(p, o, out, off, group, noXf = false) {
   const vn = p.vn;
   if (vn && p.pts.length === 3) fl |= FLAG.SMOOTH;
   const ln = p.ln || p.n || [0, 0, 1], sp = p.spin;
-  const r = [
-    n[0], n[1], n[2], p.n ? 1 : 0,
-    cull[0], cull[1], cull[2], KIND_OF(p.kind),
-    p.c[0], p.c[1], p.c[2], p.tag && TAG[p.tag] ? TAG[p.tag] : 0,
-    ln[0], ln[1], ln[2], p.sh || 1,
-    p.cen ? p.cen[0] : 0, p.cen ? p.cen[1] : 0, p.cen ? p.cen[2] : 0, p.rad || 0,
-    sp ? sp.c[0] : 0, sp ? sp.c[1] : 0, sp ? sp.c[2] : 0, sp ? sp.w : 0,
-    sp ? sp.ax[0] : 0, sp ? sp.ax[1] : 0, sp ? sp.ax[2] : 0, fl,
-    texIdx, levels, p.tone || 0, (p.i || 0) + 4096 * ((p.pad != null ? p.pad : -1) + 1),
-    typeof tex === 'string' ? TEX_M[tex] : (tex && tex.texM) || 0, group, xf || (texIdx >= 0 ? uv[0][0] : 0), texIdx >= 0 ? uv[0][1] : 0, // (an XF polygon has no texture: the texel origin's slot holds its part number) // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
-    // a wheel (the rover's): its middle, how it's steered (1: the front axle's own angle, 2: from its place by wheelAngle), where
-    p.wheel ? p.wheel.center[0] : 0, p.wheel ? p.wheel.center[1] : 0, p.wheel ? p.wheel.center[2] : 0, p.wheel ? (p.wheel.dx != null ? 2 : p.wheel.steer ? 1 : 0) + (p.wheel.nospin ? 4 : 0) : 0, // (+4: the part is steered but does not roll: the Beetle's knuckle)
-    p.wheel && p.wheel.dx != null ? p.wheel.dx : 0, p.wheel ? p.wheel.side || 0 : 0, p.wheel ? p.wheel.halfTrack ?? beetleStance.halfTrack : 0, p.wheel ? p.wheel.L ?? beetleStance.axles[2] - beetleStance.axles[1] : 0,
-  ];
+  const r = REC; // (one record's 44 numbers, written into a buffer kept for it: not an array made a polygon, docs/engine/cpu-frame.md)
+  r[0] = n[0];
+  r[1] = n[1];
+  r[2] = n[2];
+  r[3] = p.n ? 1 : 0;
+  r[4] = cull[0];
+  r[5] = cull[1];
+  r[6] = cull[2];
+  r[7] = KIND_OF(p.kind);
+  r[8] = p.c[0];
+  r[9] = p.c[1];
+  r[10] = p.c[2];
+  r[11] = p.tag && TAG[p.tag] ? TAG[p.tag] : 0;
+  r[12] = ln[0];
+  r[13] = ln[1];
+  r[14] = ln[2];
+  r[15] = p.sh || 1;
+  r[16] = p.cen ? p.cen[0] : 0;
+  r[17] = p.cen ? p.cen[1] : 0;
+  r[18] = p.cen ? p.cen[2] : 0;
+  r[19] = p.rad || 0;
+  r[20] = sp ? sp.c[0] : 0;
+  r[21] = sp ? sp.c[1] : 0;
+  r[22] = sp ? sp.c[2] : 0;
+  r[23] = sp ? sp.w : 0;
+  r[24] = sp ? sp.ax[0] : 0;
+  r[25] = sp ? sp.ax[1] : 0;
+  r[26] = sp ? sp.ax[2] : 0;
+  r[27] = fl;
+  r[28] = texIdx;
+  r[29] = levels;
+  r[30] = p.tone || 0;
+  r[31] = (p.i || 0) + 4096 * ((p.pad != null ? p.pad : -1) + 1);
+  r[32] = typeof tex === 'string' ? TEX_M[tex] : (tex && tex.texM) || 0;
+  r[33] = group;
+  r[34] = xf || (texIdx >= 0 ? uv[0][0] : 0); // (an XF polygon has no texture: the texel origin's slot holds its part number) // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
+  r[35] = texIdx >= 0 ? uv[0][1] : 0;
+  // a wheel (the rover's): its middle, how it's steered (1: the front axle's own angle, 2: from its place by wheelAngle), where
+  r[36] = p.wheel ? p.wheel.center[0] : 0;
+  r[37] = p.wheel ? p.wheel.center[1] : 0;
+  r[38] = p.wheel ? p.wheel.center[2] : 0;
+  r[39] = p.wheel ? (p.wheel.dx != null ? 2 : p.wheel.steer ? 1 : 0) + (p.wheel.nospin ? 4 : 0) : 0; // (+4: the part is steered but does not roll: the Beetle's knuckle)
+  r[40] = p.wheel && p.wheel.dx != null ? p.wheel.dx : 0;
+  r[41] = p.wheel ? p.wheel.side || 0 : 0;
+  r[42] = p.wheel ? p.wheel.halfTrack ?? beetleStance.halfTrack : 0;
+  r[43] = p.wheel ? p.wheel.L ?? beetleStance.axles[2] - beetleStance.axles[1] : 0;
   if (vn && p.pts.length === 3) {
     // (the vertex normals, octahedral, two floats each, in the texels a wheel and a posed creature use; a face with them is a triangle: its corners are the vertices 0, 1, 2 of its draw)
     const e = vn.map(octEncode);
@@ -565,7 +599,7 @@ const posedOk = (p) => !p.vn && !p.uv && !p.uvs && !p.tex; // (the polygons the 
  * block of them at a multiple of a row's polygons). With creatures in it the arrays are kept between frames and grown, not made new (the stream is
  * megabytes), and are views of what was used.
  */
-export function bakeDynamic(list, env) {
+export function bakeDynamic(list, env, { scratch: keep = false } = {}) { // (scratch: the arrays kept between calls and grown, always, not only with creatures in the stream: the draw layer sends them up at once; a caller that holds two results leaves it off)
   const polys = list.filter((d) => d.p || d.xf), skins = list.filter((d) => d.skin), per = Math.floor(ROW / PT);
   // (a posed polygon (xf: its rest shape and the map that poses it) is written straight into the stream; one with texels or vertex normals, or any other, the long way)
   const cuts = polys.map((d) => (d.xf && posedOk(d.xf.p) ? null : trianglesOf(d.xf ? d.xf.p : d.p))), nvP = polys.reduce((n, d, i) => n + (cuts[i] ? cuts[i].length : d.xf.p.pts.length - 2), 0) * 3;
@@ -573,11 +607,11 @@ export function bakeDynamic(list, env) {
   const bases = skins.map((d) => { nPolys = Math.ceil(nPolys / per) * per; const b = nPolys; nPolys += d.skin.entry.nPolys; return b; });
   const rows = Math.max(1, Math.ceil(nPolys / per)), nv = nvP + skins.reduce((n, d) => n + d.skin.entry.nVerts, 0);
   let rec, verts;
-  if (skins.length) {
+  if (skins.length || keep) {
     if (scratch.table.length < rows * ROW * 4) scratch.table = new Float32Array(Math.ceil(rows * 1.5) * ROW * 4);
     if (scratch.verts.length < nv * VERT) scratch.verts = new Float32Array(Math.ceil(nv * 1.5) * VERT);
     rec = scratch.table.subarray(0, rows * ROW * 4); verts = scratch.verts.subarray(0, nv * VERT);
-    rec.fill(0, 0, Math.ceil(polys.length / per) * ROW * 4);
+    rec.fill(0, 0, skins.length ? Math.ceil(polys.length / per) * ROW * 4 : rec.length); // (zeros where a fresh array would have them: the polygons' rows, all of them with no creatures; a creature's block is written whole)
   } else { rec = new Float32Array(rows * ROW * 4); verts = new Float32Array(nv * VERT); }
   let k = 0;
   polys.forEach((d, i) => {
