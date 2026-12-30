@@ -12,6 +12,12 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+
+## 2026-12-30: the giants' frame pacing: lightning grown off the main thread, its programs on the loading screen (Claude)
+
+- **What:** a flash's breakdown model is grown whole in a worker (`src/flight/lightning-worker.js`) and replayed on its own schedule, so the same tree shows at the same moments (steps owed only in a flash's first two frames, before anything of it shows; a late worker caught up 20 steps a frame); `boltGrow` faster to the bit; the 3D lightning's and the wisps' programs built by the loading screen ('giant-lightning'). The tool: `tools/giant-perf.mjs --realgpu` (`docs/engine/giant-perf.md`).
+- **Why:** the RTX showed every giant view under 6 ms but spikes when lightning grew (2 to 4 ms of processor a frame) and the first strike's program build (6.5 ms; 20 ms on SwiftShader). The old 3 ms card "post" and 2 to 3 ms processor "other" were the tool's reading (the wait for the card), not the game.
+- **Not done:** the march (1.4 to 3.3 ms on the RTX), every cheaper form of which changes pixels; generic world and plume spikes (the processor agent's).
 ## 2026-12-30: the oceans rework: the sea's look on the card, the storm's towers and rain, under the water (Claude)
 
 - **The look is the card's alone, over the shared physical light** (`src/flight/sea-look.js`, `gpu-sea-glsl.js` LOOK): the processor's sea draws as it did (the card leads; new visual work is card-only). The parity tool's sea pictures now differ by design.

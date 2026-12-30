@@ -313,22 +313,26 @@ export class GpuAir {
     F.commit();
     return true;
   }
+  /** The wisps' program, built the first time it is asked for (the loading screen asks: render/warm-list.js 'giant-lightning'), or null where it will not build here. */
+  wispProg() {
+    if (this.wisp_ || this.wispBroke) return this.wisp_;
+    const gl = this.gl;
+    try {
+      const p = build(gl, WISP_VS, WISP_FS, this.dev.zMode, 'air wisps');
+      gl.useProgram(p);
+      gl.uniform1i(gl.getUniformLocation(p, 'uSeg'), AU.seg);
+      gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), AU.baseZ);
+      this.wisp_ = { p, loc: {} };
+    } catch (e) { this.wispBroke = true; console.warn('The wisps\' shaders would not build here.', e); }
+    return this.wisp_;
+  }
   /**
    * The wisps round the eye (gpu-air.js packWisps: { data, n }), blended over the frame's color, each hidden behind anything drawn nearer. view { focal, cx, cy }, tint the
    * light on them (0..1 rgb). A card that will not build their shaders goes without them.
    */
   wisps(F, W, view, tint) {
     const gl = this.gl;
-    if (!W.n || this.wispBroke) return false;
-    if (!this.wisp_) {
-      try {
-        const p = build(gl, WISP_VS, WISP_FS, this.dev.zMode, 'air wisps');
-        gl.useProgram(p);
-        gl.uniform1i(gl.getUniformLocation(p, 'uSeg'), AU.seg);
-        gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), AU.baseZ);
-        this.wisp_ = { p, loc: {} };
-      } catch (e) { this.wispBroke = true; console.warn('The wisps\' shaders would not build here.', e); return false; }
-    }
+    if (!W.n || !this.wispProg()) return false;
     const P = this.wisp_, n = Math.min(W.n, MAX_WISPS);
     if (!this.wseg) this.wseg = this.tex2(AU.seg, gl.RGBA32F, MAX_WISPS, 2);
     this.wispRows = sendRows(gl, this.wseg, AU.seg, W.data, n, this.wispRows); // (only the n used)

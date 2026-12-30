@@ -28,6 +28,9 @@ function stateOf(GA) {
   return S;
 }
 
+/** The flashes' program and texture made now (the loading screen: render/warm-list.js 'giant-lightning'), so the first flash in a giant's air does not stop the frame to build them. */
+export function warmFlashes(GA) { return !!stateOf(GA); }
+
 /**
  * Draw the flashes' stretches (pack: { data, n }, lightning3d.js packFlashes) over the frame F with the air GA marched this frame. view { focal, cx, cy, scale (the picture's width
  * over 320) }. Returns how many were drawn. Throws on a card trouble (the caller falls back).
