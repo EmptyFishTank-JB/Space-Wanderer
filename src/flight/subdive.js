@@ -24,7 +24,7 @@ export const SUB = {
   compress: 0.002, // (the share of its volume the hull loses each 100 m: at 200 m about 40 kg of lift)
   cdA: [0.64, 9, 20], added: [0.1, 0.8, 1.0], // (Cd x area, m2, and the added mass's share: along, across, up and down)
   thrust: 47000, boostK: 1.7, boostSecs: 3, boostRecharge: 7, rev: 0.35, // (N; the burst's factor, how long a full meter lasts and refills)
-  yawMax: 0.42, yawLow: 0.12, pitchMax: 0.4, pitchLimit: 0.785, // (rad/s at speed and still; rad/s of pitch; the steepest dive or climb, 45 degrees)
+  yawMax: 0.3, yawLow: 0.1, pitchMax: 0.4, pitchLimit: 0.785, // (rad/s at speed and still; rad/s of pitch; the steepest dive or climb, 45 degrees)
   BG: 0.18, // (m the hull's middle of buoyancy sits over its weight's: what rights it under the water)
   flood: 0.08, blow: 0.25, emergency: 1.2, trim: 0.05, // (the tanks' share a second: flooding, blowing, the emergency blow, the trim pump in NEUTRAL)
   RATED: 250, CRUSH: 350, // (m)
@@ -199,7 +199,7 @@ function seabed(s, env, dt, ev) {
   const under = fl(s.x, s.y);
   s.floor = under; s.alt = s.z - S.H / 2 - under;
   const hx = Math.cos(s.psi), hy = Math.sin(s.psi);
-  s.ahead = Math.min(fl(s.x + hx * 25, s.y + hy * 25), fl(s.x + hx * 50, s.y + hy * 50));
+  s.ahead = Math.max(fl(s.x + hx * 25, s.y + hy * 25), fl(s.x + hx * 50, s.y + hy * 50)); // (the higher of the floor 25 and 50 m ahead: what it would hit)
   if (worst <= 0) return;
   // the floor's normal from its slope there
   const e = 1.5, nx = (fl(at[0] - e, at[1]) - fl(at[0] + e, at[1])) / (2 * e), ny = (fl(at[0], at[1] - e) - fl(at[0], at[1] + e)) / (2 * e);

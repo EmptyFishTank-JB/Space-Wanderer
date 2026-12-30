@@ -95,11 +95,12 @@ try {
   };
   await cruise(80, (s) => s.dist < 40);
   await shot('05-wreck', 'cruising over the floor at the wreck');
-  await p.evaluate(() => { window.__pilot.race.race.viewName = 'nose'; window.__pilot.race.race.camF = null; });
-  await until(() => true);
-  await p.waitForTimeout(400);
+  await tap('v'); await tap('v'); // (the camera button: chase, close, nose)
+  await until(() => window.__pilot.race.race.viewName === 'nose');
+  await until((t) => window.__pilot.race.race.t > t + 0.4, (await S()).t);
   await shot('06-wreck-nose', 'the same from the glass nose');
-  await p.evaluate(() => { window.__pilot.race.race.viewName = 'chase'; window.__pilot.race.race.camF = null; });
+  await tap('v');
+  await until(() => window.__pilot.race.race.viewName === 'chase');
   await tap('n');
   await cruise(90, (s) => s.dist < 60);
   await shot('07-vents', 'the vent field');
@@ -118,7 +119,7 @@ try {
   await until(() => window.__pilot.race.race.sub.out && window.__pilot.race.race.sub.z > 0.5); await shot('11-breach', 'the breach');
   await up('e'); await up('Shift'); await up('w');
   await until(() => !window.__pilot.race.race.sub.out); await shot('12-splash', 'the splash back down');
-  await until((t) => window.__pilot.race.race.t > t + 8, (await S()).t);
+  await until((t) => window.__pilot.race.race.t > t + 15, (await S()).t);
   await shot('13-afloat-end', 'afloat again');
 } catch (e) {
   console.log('run failed:', e.message.split('\n')[0]);

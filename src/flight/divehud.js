@@ -109,7 +109,8 @@ export function drawDiveHud(ctx, d, W = UW, H = UH, keys = null) {
     const ac = d.alt < 3 ? C.red : d.alt < 10 ? C.amber : C.white, as = d.alt >= 100 ? `${Math.round(d.alt)} M` : `${d.alt.toFixed(1)} M`;
     text(ctx, 'SEABED', L.sonar.x, L.sonar.y, C.dim);
     big(ctx, as, L.sonar.x, L.sonar.y + 7, ac, 1);
-    if (d.ahead != null) { const rise = d.ahead, s = `AHEAD ${rise >= 0 ? '+' : ''}${Math.round(rise)} M`, danger = d.alt - rise < 6 && rise > 1; text(ctx, danger ? 'TERRAIN AHEAD' : s, L.sonar.x, L.sonar.y + 15, danger ? C.red : C.dim); }
+    // (the floor ahead: TERRAIN AHEAD when it rises to within 4 m of the keel)
+    if (d.ahead != null) { const rise = d.ahead, s = `AHEAD ${rise >= 0 ? '+' : ''}${Math.round(rise)} M`, danger = rise > 1.5 && d.alt - rise < 4; text(ctx, danger ? 'TERRAIN AHEAD' : s, L.sonar.x, L.sonar.y + 15, danger ? C.red : C.dim); }
     // (the ping: a ring growing from the craft's mark to the floor's line, once every 1.6 s)
     const fx = L.sonar.x + 64, fy = L.sonar.y + 2, depthPx = 16, fl = clamp01(d.alt / 120) * depthPx;
     rect(ctx, C.bar, fx, fy, 14, 18, 0.8); rect(ctx, C.cyan, fx + 6, fy + 1, 2, 2); rect(ctx, [150, 130, 100], fx, Math.round(fy + 3 + fl), 14, 1);

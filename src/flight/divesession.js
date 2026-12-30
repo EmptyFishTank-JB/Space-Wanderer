@@ -145,8 +145,9 @@ export class DiveSession {
 
   // ───────── the bubbles and the spray ─────────
   spray(n, k) {
+    n *= 2;
     const s = this.sub, rnd = (i) => hash(Math.floor(this.t * 60), i, 91);
-    for (let i = 0; i < n; i++) this.bubbles.push({ x: s.x + (rnd(i) - 0.5) * 6, y: s.y + (rnd(i + 50) - 0.5) * 6, z: Math.max(s.z, s.eta) + 0.3, vx: s.vx * 0.3 + (rnd(i + 9) - 0.5) * 4, vy: s.vy * 0.3 + (rnd(i + 19) - 0.5) * 4, vz: 1 + rnd(i + 29) * k * 0.6, age: 0, life: 1.2 + rnd(i + 39), r: 0.5, spray: true });
+    for (let i = 0; i < n; i++) this.bubbles.push({ x: s.x + (rnd(i) - 0.5) * 6, y: s.y + (rnd(i + 50) - 0.5) * 6, z: Math.max(s.z, s.eta) + 0.3, vx: s.vx * 0.3 + (rnd(i + 9) - 0.5) * 4, vy: s.vy * 0.3 + (rnd(i + 19) - 0.5) * 4, vz: 1 + rnd(i + 29) * k * 0.6, age: 0, life: 1.2 + rnd(i + 39), r: 0.22, spray: true });
   }
   stepBubbles(dt) {
     const s = this.sub, B = this.bubbles;
@@ -180,8 +181,11 @@ export class DiveSession {
     const s = this.sub, F = this.frame, P = this.pose(), dt = this.lastDt;
     // the camera's axes lag the hull's a little (a chase camera on a spring); the look-around turns them
     const k = this.camLag === 0 ? 1 : Math.min(1, dt / (this.viewName === 'nose' ? 0.08 : 0.32));
-    this.camF = this.camF ? v3.norm(v3.add(this.camF, v3.mul(v3.sub(P.f, this.camF), k))) : P.f;
     const up0 = F.dir(s.x, s.y);
+    // (the chase camera takes a share of the hull's pitch: a third of it deep, none near the surface, so a craft climbing out of the water is seen from over it, the breach and the splash with it)
+    let fW = P.f;
+    if (this.viewName !== 'nose') { const share = 0.35 * clamp((s.depth - 3) / 9, 0, 1), vert = v3.dot(P.f, up0), hz = v3.sub(P.f, v3.mul(up0, vert)), hl = v3.len(hz); if (hl > 1e-3) fW = v3.norm(v3.add(v3.mul(hz, 1 / hl), v3.mul(up0, Math.tan(Math.asin(clamp(vert, -1, 1)) * share)))); }
+    this.camF = this.camF ? v3.norm(v3.add(this.camF, v3.mul(v3.sub(fW, this.camF), k))) : fW;
     this.camU = this.camU ? v3.norm(v3.add(this.camU, v3.mul(v3.sub(up0, this.camU), k))) : up0;
     const cr = v3.norm(v3.cross(this.camF, this.camU)), cu = v3.norm(v3.cross(cr, this.camF));
     const ly = this.look.yaw, lp = this.look.pitch;
@@ -278,7 +282,7 @@ export class DiveSession {
     const puffs = [];
     for (const b of this.bubbles) {
       const k = b.age / b.life;
-      puffs.push({ p: this.W3(b.x, b.y, b.z), r: b.r * (b.spray ? 1 + k * 2.5 : 1 + k * 0.6), c: b.spray ? [236, 244, 250] : [200, 228, 236], a: (b.spray ? 0.7 : 0.45) * (1 - k) });
+      puffs.push({ p: this.W3(b.x, b.y, b.z), r: b.r * (b.spray ? 1 + k * 1.5 : 1 + k * 0.6), c: b.spray ? [236, 244, 250] : [200, 228, 236], a: (b.spray ? 0.7 : 0.45) * (1 - k) });
     }
     const L = v3.norm(v3.mul(this.W3(this.sub.x, this.sub.y, 0), -1));
     return { lines: [], puffs, sun: { dir: L, k: 1 } };
