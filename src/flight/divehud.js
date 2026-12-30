@@ -28,7 +28,7 @@ export function diveLayout(W = UW, H = UH) {
   const m = 5, k = H >= 240 ? 3 : 2, cx = Math.round(W / 2);
   return {
     k, m,
-    depth: { x: m, y: m, w: 78, h: 40 },
+    depth: { x: m, y: m, w: 84, h: 40 },
     tape: { x: cx - 50, y: m, w: 100, h: 17 },
     mark: { x: W - m - 74, y: m, w: 74, h: 26 },
     vs: { x: m, y: m + 46, w: 44, h: 18 },

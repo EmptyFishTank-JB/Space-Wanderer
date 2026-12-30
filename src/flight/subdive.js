@@ -24,7 +24,7 @@ export const SUB = {
   compress: 0.002, // (the share of its volume the hull loses each 100 m: at 200 m about 40 kg of lift)
   cdA: [0.64, 9, 20], added: [0.1, 0.8, 1.0], // (Cd x area, m2, and the added mass's share: along, across, up and down)
   thrust: 47000, boostK: 1.7, boostSecs: 3, boostRecharge: 7, rev: 0.35, // (N; the burst's factor, how long a full meter lasts and refills)
-  yawMax: 0.42, yawLow: 0.12, pitchMax: 0.55, pitchLimit: 1.05, // (rad/s at speed and still; rad/s of pitch; the steepest dive or climb, 60 degrees)
+  yawMax: 0.42, yawLow: 0.12, pitchMax: 0.4, pitchLimit: 0.785, // (rad/s at speed and still; rad/s of pitch; the steepest dive or climb, 45 degrees)
   BG: 0.18, // (m the hull's middle of buoyancy sits over its weight's: what rights it under the water)
   flood: 0.08, blow: 0.25, emergency: 1.2, trim: 0.05, // (the tanks' share a second: flooding, blowing, the emergency blow, the trim pump in NEUTRAL)
   RATED: 250, CRUSH: 350, // (m)
@@ -60,7 +60,7 @@ export const neutralBallast = (S, depth) => clamp((RHO_W * volumeAt(S, depth) - 
 export const pressureAt = (depth, g = G0) => P_ATM + (RHO_W * g * Math.max(0, depth)) / 1e5;
 /** The hull's warning level at a depth: 0 none, 1 CAUTION (80% of its rating), 2 WARNING (past its rating: the hull stressed), 3 DANGER (within a tenth of crush). */
 export const warnOf = (S, depth) => (depth >= S.CRUSH * 0.9 ? 3 : depth >= S.RATED ? 2 : depth >= S.RATED * 0.8 ? 1 : 0);
-export const WARN_NAMES = ['', 'CAUTION', 'HULL STRESS', 'CRUSH DEPTH'];
+export const WARN_NAMES = ['', 'CAUTION', 'HULL STRESS: SURFACE', 'CRUSH DEPTH: SURFACE']; // (the giant's air's wording, craft.js: "Hull stress ... Climb", with Surface for Climb, as Grok Bot's oceans spec 4.6 asks)
 
 /**
  * A step (s) on the input { throttle 0..1, brake 0..1, steer -1..1 (right +), pitch -1..1 (nose up +), boost, ballastUp (a tap: a setting heavier), ballastDown (a tap: lighter),
