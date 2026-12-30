@@ -164,6 +164,15 @@ export class GpuFlora {
     for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(5 + k); gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, INST * 4, off + k * 16); gl.vertexAttribDivisor(5 + k, 1); }
   }
 
+  /**
+   * The instance attributes moved to byte offset off of the instance buffer, on a vertex array instAttribs set up (enabled, divisor 1: kept in the vertex array, so only the pointers change: a group's
+   * draw sets four pointers, not twelve calls and a bind). The instance buffer must be the bound ARRAY_BUFFER.
+   */
+  instPointers(off) {
+    const gl = this.gl;
+    for (let k = 0; k < 4; k++) gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, INST * 4, off + k * 16);
+  }
+
   /** Bake a few more species-variants' impostors (outside the frame's pass: it draws into its own framebuffer, then puts the frame's binding and viewport back). */
   bakeSome(n = BAKE_PER_FRAME) {
     const gl = this.gl, A = this.A;
@@ -274,9 +283,10 @@ export class GpuFlora {
       gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uAtlas); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
       gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uSV); gl.bindTexture(gl.TEXTURE_2D, this.svTex);
       let pack = -1;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
       for (const g of fr.N.groups) {
         if (g.pack !== pack) { pack = g.pack; gl.bindVertexArray(this.packs[pack].vao); }
-        this.instAttribs(this.inst, g.start * INST * 4);
+        this.instPointers(g.start * INST * 4);
         gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.first * 4, g.n);
         draws++; tris += (g.count / 3) * g.n;
       }
@@ -289,7 +299,7 @@ export class GpuFlora {
       gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uSV); gl.bindTexture(gl.TEXTURE_2D, this.svTex);
       gl.uniform4f(this.imp.U.uRange, fr.nearOn ? NEAR_REACH : 0, fr.nearOn ? NEAR_BAND : 1, fr.f1x, FAR_REACH);
       if (fr.N.nImp > 0) {
-        gl.bindVertexArray(this.instVao); this.instAttribs(this.inst, fr.N.imp * INST * 4);
+        gl.bindVertexArray(this.instVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); this.instPointers(fr.N.imp * INST * 4);
         gl.uniform4f(this.imp.U.uFar, 0, 0, 0, 0);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fr.N.nImp); draws++;
       }

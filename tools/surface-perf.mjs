@@ -4,7 +4,7 @@
 //
 //   node tools/surface-perf.mjs [--realgpu] [--views orbit,forest,...|sol|mavis] [--seconds 8] [--warm 4] [--viewport 960x540 (640x360 on SwiftShader)] [--scale 1] [--preset HIGH]
 //                               [--json out.json] [--shots DIR (a still picture of each view at its start, and the descent at four heights: for before/after diffs)]
-//                               [--profile DIR (a V8 sampling profile of each view, ranked by part)] [--realtime (SwiftShader: the views move by the clock, not 1/60 s a frame)] [--frames 90 (SwiftShader: frames measured a view; the descent is its 20 s at 20 frames a second)] [--cardsplit (diagnostic: the card finished at every part's edge, so the parts' times hold their card work)] [--root CHECKOUT (serve another tree: the "before")] [--query 'a=1&b=2']
+//                               [--profile DIR (a V8 sampling profile of each view, ranked by part)] [--realtime (SwiftShader: the views move by the clock, not 1/60 s a frame)] [--frames 90 (SwiftShader: frames measured a view; the descent is its 20 s at 20 frames a second)] [--pagejs 'code' (run in the page before the views)] [--serve-replace 'path|from|to' (a change in the served copy only)] [--glcalls (WebGL calls a frame by name, and the redundant binds)] [--cardsplit (diagnostic: the card finished at every part's edge, so the parts' times hold their card work)] [--root CHECKOUT (serve another tree: the "before")] [--query 'a=1&b=2']
 //
 // Per view it prints the frame interval (requestAnimationFrame to the next: what the player sees; on SwiftShader it is the software card's time) as median, p90, p99, worst and the
 // frames over 16.7 ms; the frame's JS (the callback less the calls that wait on the card: SwiftShader draws inside those, a real card does not); the card's own time where the
@@ -25,7 +25,7 @@ const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const ROOT = path.resolve(opt('--root', path.join(TOOLS, '..')));
 const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 8)), WARM = Number(opt('--warm', 4)), VP = opt('--viewport', REAL ? '960x540' : '640x360').split('x').map(Number), SCALE = opt('--scale', '1'), PRESET = opt('--preset', 'HIGH');
-const FRAMES = Number(opt('--frames', 90)), CARDSPLIT = flag('--cardsplit'), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
+const SERVE_REPLACE = args.flatMap((a, i) => (a === '--serve-replace' ? [args[i + 1]] : [])).map((x) => x.split('|')), PAGEJS = opt('--pagejs', ''), GLCALLS = flag('--glcalls'), FRAMES = Number(opt('--frames', 90)), CARDSPLIT = flag('--cardsplit'), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), PROFILE = opt('--profile', ''), EXTRA = opt('--query', '');
 let want = opt('--views', 'all').split(',').filter(Boolean);
 want = want.flatMap((v) => (v === 'all' ? Object.keys(VIEWS) : SYSTEMS[v] ? Object.keys(VIEWS).filter((k) => VIEWS[k].system === v) : [v]));
 for (const v of want) if (!VIEWS[v]) { console.log(`unknown view ${v}: ${Object.keys(VIEWS).join(', ')}, or sol, mavis, all`); process.exit(2); }
@@ -44,6 +44,8 @@ const srv = http.createServer((req, res) => {
     if (err) { res.writeHead(404); return res.end(); }
     // (a software card's slow frames would trip the frame watchdog and its warm-up limits on a busy machine: lifted there, as the shot tools lift them)
     if (!REAL && u === '/src/render/gpu/context.js') buf = Buffer.from(String(buf).replace('FRAME_STALL_MS = 1500', 'FRAME_STALL_MS = 1e9').replace('WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000', 'WARM_LIMIT_MS = 1e9, STEP_LIMIT_MS = 1e9, BUDGET_MS = 1e9'));
+    // (--serve-replace 'path|from|to': a diagnostic change made in the served copy only, the file on disk untouched: a fix tried in the picture before anyone edits the file)
+    for (const [fp, from, to] of SERVE_REPLACE) if (u === fp) { const t = String(buf); if (!t.includes(from)) console.log(`--serve-replace: "${from}" not in ${fp}`); buf = Buffer.from(t.split(from).join(to)); }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf);
   });
 });
@@ -85,6 +87,30 @@ async function runSystem(sysKey, views) {
       }
     });
   });
+  // --glcalls: every WebGL2 call counted by name, and the binds that set what was already set (the same texture on the same unit, the same program, framebuffer, vertex array, active unit)
+  if (GLCALLS) await ctx.addInitScript(() => {
+    const C = (window.__glc = { n: {}, redundant: {}, frames: 0 }), P = WebGL2RenderingContext.prototype;
+    for (const name of Object.getOwnPropertyNames(P)) {
+      const d = Object.getOwnPropertyDescriptor(P, name);
+      if (!d || typeof d.value !== 'function' || name === 'constructor') continue;
+      const f = d.value;
+      // (where the calls come from: one in 8 calls' caller, by the first frame of the stack outside this wrapper)
+      const site = /^(vertexAttribPointer|vertexAttribDivisor|enableVertexAttribArray|bindTexture|activeTexture|isContextLost|uniform\w+)$/.test(name);
+      P[name] = function (...a) {
+        const c = (C.n[name] = (C.n[name] || 0) + 1);
+        if (site && (c & 7) === 0) { const ln = (new Error().stack || '').split('\n').find((l) => /\/src\//.test(l)) || '', m = /\/(src\/[^:)]+:\d+)/.exec(ln), k = `${name} ${m ? m[1] : '?'}`; (C.sites ||= {})[k] = (C.sites[k] || 0) + 8; }
+        return f.apply(this, a);
+      };
+    }
+    const st = new WeakMap(), S = (gl) => { let s = st.get(gl); if (!s) st.set(gl, (s = { unit: 33984, tex: new Map(), prog: undefined, fb: new Map(), vao: undefined })); return s; };
+    const red = (k) => { C.redundant[k] = (C.redundant[k] || 0) + 1; };
+    const wrapS = (name, fn) => { const f = P[name]; P[name] = function (...a) { fn(S(this), ...a); return f.apply(this, a); }; };
+    wrapS('activeTexture', (s, u) => { if (s.unit === u) red('activeTexture'); s.unit = u; });
+    wrapS('bindTexture', (s, t, x) => { const k = `${s.unit}:${t}`; if (s.tex.has(k) && s.tex.get(k) === x) red('bindTexture'); s.tex.set(k, x); });
+    wrapS('useProgram', (s, p) => { if (s.prog === p) red('useProgram'); s.prog = p; });
+    wrapS('bindFramebuffer', (s, t, f) => { if (s.fb.has(t) && s.fb.get(t) === f) red('bindFramebuffer'); s.fb.set(t, f); if (t === 36160) { s.fb.set(36008, f); s.fb.set(36009, f); } });
+    wrapS('bindVertexArray', (s, v) => { if (s.vao === v) red('bindVertexArray'); s.vao = v; });
+  });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => { errors.push(e.message); console.log('page error:', e.message); });
@@ -107,6 +133,8 @@ async function runSystem(sysKey, views) {
     window.__sp.timer = T; window.__sp.prep = WP.prepStats; window.__sp.on = true;
     return { card: T.available, wrapped: done.length };
   }, CARDSPLIT);
+  // (--pagejs: page code run once before the views, e.g. a pass switched off for a comparison picture)
+  if (PAGEJS) console.log(`${sysKey}: --pagejs ->`, JSON.stringify(await ev(async (code) => { const f = new Function(`return (async () => { ${code} })()`); return f(); }, PAGEJS).catch((e) => `error: ${e.message}`)));
   const out = [];
   for (const name of views) {
     const t00 = Date.now();
@@ -134,6 +162,7 @@ async function runSystem(sysKey, views) {
     await sleep(WARM * 1000);
     if (isDescent) await ev(async () => { const V = await import('/tools/surface-perf-views.mjs'); V.hold(null); V.restart(); });
     else await ev(async () => { (await import('/tools/surface-perf-views.mjs')).restart(); });
+    if (GLCALLS) await ev(() => { const C = window.__glc; C.n = {}; C.redundant = {}; C.sites = {}; });
     const i0 = await ev(() => window.__sp.frames.length);
     let cdp = null;
     if (PROFILE) { cdp = await ctx.newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
@@ -148,14 +177,18 @@ async function runSystem(sysKey, views) {
     const st = await ev(async () => (await import('/tools/surface-perf-views.mjs')).state());
     if (SHOTS && VIEWS[name].kind !== 'cam' && !isDescent) await p.screenshot({ path: path.join(SHOTS, `${name}.png`) });
     const L = report(name, note, got, prof, st);
+    if (GLCALLS) { const C = await ev(() => window.__glc), nF = Math.max(1, got.fr.length), per = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round((v / nF) * 10) / 10]); L.glcalls = { total: Math.round(Object.values(C.n).reduce((a, b) => a + b, 0) / nF), byName: per(C.n).slice(0, 20), redundant: per(C.redundant), sites: per(C.sites || {}).slice(0, 25) }; }
     L.settleMs = settled.ms;
     L.seconds = Math.round((Date.now() - t00) / 1000);
     printView(L);
     out.push(L);
     await ev(async () => (await import('/tools/surface-perf-views.mjs')).pause(true));
   }
+  // (the game's own save, as it runs every 5 s inside a frame (pilot.js hooks.tick): its cost, five times)
+  const saveMs = await ev(() => { const pl = window.__pilot, out = []; if (!pl || !pl.saveGame) return null; for (let k = 0; k < 5; k++) { const t0 = performance.now(); pl.saveGame(); out.push(+(performance.now() - t0).toFixed(2)); } return out; }).catch(() => null);
+  if (saveMs) console.log(`\n${sysKey}: the game's save (every 5 s in a frame): ${saveMs.join(', ')} ms`);
   await ctx.close();
-  return { system: sysKey, card: avail.card, wrapped: avail.wrapped, off, views: out, errors };
+  return { system: sysKey, saveMs, card: avail.card, wrapped: avail.wrapped, off, views: out, errors };
 }
 
 function report(view, note, { fr, card }, prof, st) {
@@ -174,6 +207,7 @@ function printView(L) {
   console.log(`\n${L.view} (${L.note}; ${L.flying}${L.err ? `; motion error: ${L.err}` : ''}): ${L.frames} frames  interval median ${f.median} p90 ${f.p90} p99 ${f.p99} worst ${f.worst} ms, over 16.7 ms: ${f.over16}  |  JS median ${j.median} p90 ${j.p90} p99 ${j.p99} worst ${j.worst}, over 16.7: ${j.over16}  |  tiles ${L.tiles.mean} ms/frame (worst ${L.tiles.worst})${L.card ? `  |  card median ${L.card.median} p90 ${L.card.p90} worst ${L.card.worst}` : ''}  |  readbacks ${L.readbacks}${L.cardFrames < L.frames ? `  WARNING: ${L.frames - L.cardFrames} frames not the card's` : ''}`);
   console.log(`  parts (cpu mean / p95${L.card ? ' / card mean' : ''}): ${Object.entries(L.parts).sort((a, b) => (b[1].cpu + (b[1].card || 0)) - (a[1].cpu + (a[1].card || 0))).slice(0, 10).map(([k, v]) => `${k} ${v.cpu}/${v.cpuP95}${v.card != null ? `/${v.card}` : ''}`).join(', ')}`);
   console.log(`  worst frames: ${L.worstFrames.map((w) => `${w.gap} ms (js ${w.js}, tiles ${w.prep}: ${w.top})`).join(' | ')}`);
+  if (L.glcalls) console.log(`  GL calls a frame: ${L.glcalls.total}; ${L.glcalls.byName.map(([k, v]) => `${k} ${v}`).join(', ')}\n  redundant a frame: ${L.glcalls.redundant.map(([k, v]) => `${k} ${v}`).join(', ')}\n  by site a frame: ${L.glcalls.sites.map(([k, v]) => `${k} ${v}`).join(', ')}`);
   if (L.profile) for (const [k, v] of L.profile.parts.slice(0, 10)) console.log(`    ${k.padEnd(16)} ${v.ms.toFixed(0).padStart(6)} ms ${(v.share * 100).toFixed(1).padStart(5)}%   ${v.top.slice(0, 4).map(([n, ms]) => `${n} ${ms.toFixed(0)}`).join(', ')}`);
 }
 

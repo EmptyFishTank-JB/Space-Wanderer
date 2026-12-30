@@ -265,10 +265,17 @@ export class GpuCity {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
-    for (const d of dl.list) {
-      for (const [loc, off] of [[2, 0], [3, 16], [4, 32]]) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, S, d.off * S + off); gl.vertexAttribDivisor(loc, 1); }
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, d.n);
-      this.last.draws++; this.last.tris += 12 * d.n;
+    // (the instance attributes enabled and stepped once a frame (the vertex array keeps both); a tile's draw only points them at its run of records, and tiles whose runs follow one another
+    // in the buffer are one draw: the same instances in the same order, a few hundred calls fewer a frame)
+    for (let loc = 2; loc <= 4; loc++) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    const L = dl.list;
+    for (let q = 0; q < L.length;) {
+      const off = L[q].off;
+      let n = L[q].n;
+      for (q++; q < L.length && L[q].off === off + n; q++) n += L[q].n;
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, S, off * S); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, S, off * S + 16); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, S, off * S + 32);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
+      this.last.draws++; this.last.tris += 12 * n;
     }
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
