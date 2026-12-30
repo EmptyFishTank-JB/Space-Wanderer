@@ -1,13 +1,30 @@
 // Procedural sound sources. No samples: everything is noise, oscillators,
 // filters and envelopes. One-shot recipes take (ctx, out, when, opts).
 
+// (made once a context: the engine, the flight's sound and the scores all ask for the same few noises and rooms, and each was a few hundred thousand
+// samples worked out in the frame that first needed it, ~100 ms in all when the sound first came on: docs/engine/hitches.md. No one writes into a
+// buffer once made, so they are shared.)
+const made = new WeakMap();
+function once(ctx, key, make) {
+  if (!ctx || typeof ctx !== 'object') return make();
+  let m = made.get(ctx);
+  if (!m) { m = new Map(); made.set(ctx, m); }
+  let b = m.get(key);
+  if (!b) { b = make(); m.set(key, b); }
+  return b;
+}
+
+/** A looping noise (white, pink or brown), `seconds` long: one buffer a context for each kind and length (shared: read only). */
 export function noiseBuffer(ctx, kind = 'white', seconds = 4) {
+  return once(ctx, `noise|${kind}|${seconds}`, () => makeNoise(ctx, kind, seconds));
+}
+function makeNoise(ctx, kind, seconds) {
   const n = Math.floor(ctx.sampleRate * seconds);
   const buf = ctx.createBuffer(1, n, ctx.sampleRate);
   const d = buf.getChannelData(0);
   let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
   for (let i = 0; i < n; i++) {
-    const w = Math.random() * 2 - 1;
+    const w = noise() * 2 - 1; // (the xorshift below: Math.random was most of the time)
     if (kind === 'white') d[i] = w * 0.5;
     else if (kind === 'pink') {
       // Paul Kellet's refined pink filter
@@ -35,6 +52,9 @@ const noise = () => { noiseSeed ^= noiseSeed << 13; noiseSeed ^= noiseSeed >>> 1
 
 /** Synthetic room impulse response: decaying noise, darker for bigger spaces. (A score builds its room when its track first plays: the 8 s one took 70 ms, in the middle of a frame.) */
 export function impulse(ctx, seconds, damp = 0.5) {
+  return once(ctx, `impulse|${seconds}|${damp}`, () => makeImpulse(ctx, seconds, damp));
+}
+function makeImpulse(ctx, seconds, damp) {
   const n = Math.max(1, Math.floor(ctx.sampleRate * seconds));
   const buf = ctx.createBuffer(2, n, ctx.sampleRate), attack = ctx.sampleRate * 0.004, inv = 1 / n;
   for (let c = 0; c < 2; c++) {

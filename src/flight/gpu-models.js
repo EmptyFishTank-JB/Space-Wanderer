@@ -20,7 +20,7 @@ import { oceanStationMesh } from './oceanmesh.js';
 import { wpBeaconMesh } from './wpbeacon.js';
 import { TEX_M, stationTextures } from './stationtex.js';
 import { beetleStance } from './beetle-suspension.js';
-import { hullOf } from '../ships/index.js';
+import { hullOf, HULLS } from '../ships/index.js';
 import { TrackStore, TRACK_MESHES, planTrack } from './gpu-track.js';
 import { turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
 import { posePoly, groupMoves } from '../vehicles/cockpit.js';
@@ -689,6 +689,8 @@ export function planScene(store, o, env) {
     const use = card ? streamParts(parts, (l) => card.readyMesh(l), (q) => card.wantMesh(q), stationPrefetchParts(st.type), st.id || st.type, streamNow()) : parts; // (a LOD not on the card yet: a coarser one in its place, then crossfaded)
     for (const q of use) items.push({ I: q.t !== undefined ? { ...I, dither: q.fine ? q.t : -q.t } : I, entry: store.mesh(q.label, q.src, q.kind), blend: q.t !== undefined && !q.fine });
   }
+  // the built hulls the station's traffic flies (made ahead by world-prep.js, ships/index.js hullsAhead): baked and sent a slice a frame too, under the label meshOf gives them
+  if (card && env.stations && env.stations.length && env.M.npcMesh) for (const id of Object.keys(HULLS)) if (HULLS[id].hullMeshReady && HULLS[id].hullMeshReady()) card.wantMesh({ label: `npc:${id}`, src: env.M.npcMesh({ id }), kind: 'poly' });
   let gctx = null; // (the .glb sets' frame: their upload budget, preloads and numbers, src/models/glb/view.js)
   for (const m of env.models || []) {
     const I = modelInstance(m, o, env);

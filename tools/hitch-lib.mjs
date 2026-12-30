@@ -104,7 +104,7 @@ export function profileIndex(profile, offsetMs) {
   const lo = (x) => { let a = 0, b = ts.length; while (a < b) { const m = (a + b) >> 1; if (ts[m] < x) a = m + 1; else b = m; } return a; };
   return {
     at(t0, t1, max = 6) {
-      const self = new Map(), game = new Map(), js = new Map();
+      const self = new Map(), game = new Map(), js = new Map(), incl = new Map();
       let gcMs = 0, jsMs = 0;
       for (let i = lo(t0); i < ts.length && ts[i] <= t1; i++) {
         const id = profile.samples[i], n = nodes.get(id), k = nodeName(n), d = dts[i];
@@ -113,9 +113,12 @@ export function profileIndex(profile, offsetMs) {
         self.set(k, (self.get(k) || 0) + d);
         if (/\/src\//.test(n.callFrame.url || '')) { jsMs += d; js.set(k, (js.get(k) || 0) + d); } // (the game's own JavaScript, not a native call it made: what carries over from SwiftShader to a real card)
         const g = gameFn(id) || `(native) ${k}`; game.set(g, (game.get(g) || 0) + d);
+        // (inclusive: every game function on the stack, once a sample)
+        const seen = new Set();
+        for (let q = id; q != null; q = parent.get(q)) { const nq = nodes.get(q); if (!/\/src\//.test(nq.callFrame.url || '')) continue; const kq = nodeName(nq); if (!seen.has(kq)) { seen.add(kq); incl.set(kq, (incl.get(kq) || 0) + d); } }
       }
       const top = (m) => [...m].sort((a, b) => b[1] - a[1]).slice(0, max).map(([fn, ms]) => ({ fn, ms: +ms.toFixed(1) }));
-      return { self: top(self), game: top(game), js: top(js), jsMs: +jsMs.toFixed(1), gcMs: +gcMs.toFixed(1) };
+      return { self: top(self), game: top(game), js: top(js), incl: [...incl].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([fn, ms]) => ({ fn, ms: +ms.toFixed(1) })), jsMs: +jsMs.toFixed(1), gcMs: +gcMs.toFixed(1) };
     },
   };
 }
@@ -139,7 +142,7 @@ export function nameCause(f, prof = null) {
   if (f.sec) { const s = Object.entries(f.sec).sort((a, b) => b[1] - a[1]).slice(0, 3); if (s.length) causes.push(`sections ${s.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}`); }
   let hot = null;
   if (prof) { hot = prof.at(f.at, f.at + f.ms); if (hot.game.length) causes.push(`hot ${hot.game.slice(0, 3).map((x) => `${x.fn} ${x.ms}`).join('; ')}`); if (hot.jsMs >= 2) causes.push(`game JS ${hot.jsMs} ms: ${hot.js.slice(0, 3).map((x) => `${x.fn} ${x.ms}`).join('; ')}`); if (hot.gcMs >= 2) causes.push(`GC ${hot.gcMs} ms`); }
-  return { at: +f.at.toFixed(0), ms: r1(f.ms), cpu: r1(Math.max(0, f.ms - wait)), ...(hot ? { js: hot.jsMs, gc: hot.gcMs } : {}), gap: r1(f.gap || 0), phase: f.phase || undefined, causes, ...(f.card ? { card: f.card } : {}) };
+  return { ...(hot && nameCause.tree ? { tree: hot.incl } : {}), at: +f.at.toFixed(0), ms: r1(f.ms), cpu: r1(Math.max(0, f.ms - wait)), ...(hot ? { js: hot.jsMs, gc: hot.gcMs } : {}), gap: r1(f.gap || 0), phase: f.phase || undefined, causes, ...(f.card ? { card: f.card } : {}) };
 }
 
 /** The long tasks in a window that no rAF frame covers (timers, messages, input): [{ at, ms, hot }]. */

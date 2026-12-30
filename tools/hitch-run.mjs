@@ -16,6 +16,7 @@
 //   drop     gravitational cruise toward Mars, the drop and 12 s of the glide
 //   jump     a jump into a settled system 7 to 15 ly off (pilot.continuum.go), 5 s after the switch
 //   node tools/hitch-run.mjs [--realgpu] [--only cruise,map,...] [--skip jump,...] [--top 6] [--no-profile] [--interval 500] [--json out.json] [--root <checkout>] [--query k=v]
+// --tree: the two worst frames' game functions with their inclusive times (what called what).
 // One run of all of it is ~4 min on the RTX (longer here); --only splits it. --root serves another checkout (a worktree of main: the before numbers).
 // Here: SwiftShader with ?gpureal=1: `cb` times are SwiftShader's (the card's work runs in the waits); `cpu` (the callback less the waits on the card) is the
 // processor's share and carries over. --realgpu: the machine's Chrome on its card; judge by `cb` and `gap` there.
@@ -32,7 +33,7 @@ const ALL = ['cruise', 'audio', 'cam', 'sysmap', 'map', 'save', 'combat', 'dock'
 const SKIP = new Set(opt('--skip', '').split(',').filter(Boolean));
 const ONLY = opt('--only', ALL.join(',')).split(',').filter((e) => !SKIP.has(e));
 const ROOT = path.resolve(opt('--root', path.join(path.dirname(fileURLToPath(import.meta.url)), '..')));
-const REAL = realGpu(args), PROFILE = !args.includes('--no-profile'), TOP = Number(opt('--top', 6)), JSON_OUT = opt('--json', ''), INTERVAL = Number(opt('--interval', 500));
+const TREE = args.includes('--tree'), REAL = realGpu(args), PROFILE = !args.includes('--no-profile'), TOP = Number(opt('--top', 6)), JSON_OUT = opt('--json', ''), INTERVAL = Number(opt('--interval', 500));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -81,6 +82,7 @@ const press = (k, shift = false) => p.evaluate(([k, s]) => window.__pilot.press(
 const until = async (fn, ms, arg) => p.waitForFunction(fn, arg, { timeout: ms, polling: 250 }).then(() => true).catch(() => false);
 const atHelm = () => p.evaluate(() => { const P = window.__pilot; if (P.flying !== 'ship') P.takeHelm(); const S = P.session; S.comms.length = 0; S.noEncounters = true; });
 const phase = () => p.evaluate(() => { window.__arr.phase = () => { const S = window.__pilot.session, sh = S.ship; return `${S.systemId}|${sh.mode}|${S.jump ? S.jump.phase : '-'}|${window.__pilot.flying || '-'}`; }; });
+nameCause.tree = TREE;
 const report = { card: REAL ? 'real GPU' : 'SwiftShader (software)', budgetMs: BUDGET_MS, events: [] };
 
 /** One event: `go` (in Node, driving the page) run under the label `name`, the frames read back, their stats, and the slow frames' causes. */
@@ -104,6 +106,7 @@ async function event(name, go, pick = null) {
   const out = { event: name, ...st, slowFrames: slow.length, worstFrames: slow.slice(0, TOP).map((f) => nameCause(f, idx)), looseLongTasks: looseLongTasks(lts, fr, idx).slice(0, TOP), ...(err ? { error: err } : {}) };
   console.log(eventLine(name, st));
   for (const w of out.worstFrames) console.log(`   ${String(w.ms).padStart(6)} ms (cpu ${w.cpu}) ${w.causes.join(' | ')}`);
+  if (TREE) for (const w of out.worstFrames.slice(0, 2)) if (w.tree) console.log(`   inclusive, the ${w.ms} ms frame:\n${w.tree.slice(0, 28).map((x) => `      ${String(x.ms).padStart(6)}  ${x.fn}`).join('\n')}`);
   for (const t of out.looseLongTasks) console.log(`   long task outside a frame ${t.ms} ms ${(t.hot || []).map((x) => `${x.fn} ${x.ms}`).join('; ')}`);
   if (err) console.log(`   error: ${err}`);
   report.events.push(out);
@@ -121,7 +124,7 @@ const approach = () => p.evaluate(async () => {
 });
 async function dockRun() {
   await atHelm(); await approach(); await wait(300); await press('b');
-  await until(() => window.__pilot.session.ship.mode === 'docked', 40000);
+  await until(() => window.__pilot.session.ship.mode === 'docked', REAL ? 40000 : 120000);
   await wait(1500);
 }
 
