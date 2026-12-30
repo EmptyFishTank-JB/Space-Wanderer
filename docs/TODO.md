@@ -224,6 +224,20 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
   - **Water reflections of ships, stations and the shore:** the sea, lakes and rock pools mirror what stands over them, not only the sky. Planar reflection for the sea near you (one reflected pass at low resolution), screen-space reflection where cheaper; ripples bend the reflection; Fresnel kept.
   - **Color grading per place and mood:** one grading pass (a 3D lookup table or lift/gamma/gain), set per place: colder in ice giants, warmer at sunset, each station's own mood, underwater, the jump. Blends between places; works before the palette/dither options.
   - **Painted material maps on models:** normal, roughness, metalness and occlusion maps from Blender exports (the Sagan Spire first) read by the .glb loader (`src/models/glb/`) and lit by the sky lighting above; still in the pixel style at 1X, sharper at higher render scales.
+- **More effects, to be worked on gradually once the four above are done (owner, 2026-12-30).** Aimed at a high-fidelity 1080p mode: tie each to the render-scale and preset settings, so the 1X pixel look stays as it is. Card only. In rough order of value:
+  - **Temporal anti-aliasing and upscaling:** draw lower, rebuild a sharp 1080p picture from earlier frames; also smooths the ray-march and cloud noise. The enabler for 1080p at 60 fps.
+  - **Auto-exposure (eye adaptation):** the eye adjusting between a dark hangar and sunlight, a night side and the star.
+  - **Shadow maps:** soft shadows from every object onto every other (cascades outdoors, local lights' shadows in hangars and stations), plus contact shadows.
+  - **Ambient occlusion everywhere:** ships, stations and the ground, not just on foot.
+  - **Bounce lighting from light probes:** colored light off walls and the ground (a red-lit hangar tints the ship red).
+  - **Volumetric fog lit by local lights:** floodlight beams in hangars, headlights in a giant's haze, smoky interiors.
+  - **Heat haze and distortion:** behind engines, the Redline burn, over lava and deserts, jump space.
+  - **Lens glare:** soft glow round stars and bright lights, flares from the cockpit glass, star spikes.
+  - **Cockpit glass:** dust, scratches, frost in cold air, rain streaks, the dash reflected at night.
+  - **Decals:** scorch marks, hull damage, pad wear, bullet holes, the rover's tracks.
+  - **Ground parallax and displacement:** rocks and cracks with real depth on foot and in the rover.
+  - **Underwater light patterns (caustics), foam and spray.**
+  - **Aurora** on worlds with magnetic fields.
 
 - **Coast blur, part 2 (left open 2026-12-28, `docs/coast-blur/README.md` "Still open"):** the breakers on beach shelves are written but not yet seen in a shot; foam lines and wet-sand run-up on the land side are not done. Also seen there: a saguaro standing in shallow water off Tamsin's shore (plants seem to be placed by the land's height and not the sea mask).
 - **Cockpit HUD styles per ship (owner, 2026-12-22):** if the Beetle's hologram dash works, use it as one of several cockpit HUD designs. Some ships get physical panel readouts (screens in the dash), others hologram panels, others their own designs. Each ship type declares its style and its blocks' placement, from the same HUD data, so the content is shared and only the presentation differs.
