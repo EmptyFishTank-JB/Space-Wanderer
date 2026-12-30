@@ -87,6 +87,13 @@ export function loopsOf(body, consts = {}) {
     else { const p = body.indexOf('(', at), e = closeParen(body, p); header = body.slice(p + 1, e); bodyStart = e + 1; end = statementEnd(body, e + 1); }
     let count = null;
     if (kind === 'for') {
+      // (a condition with && whose one side is the counter against a constant: FXC can count it too, and unroll the loop with the other side as a break: `i < 4 && ok`)
+      const parts = header.split(';');
+      if (parts.length === 3 && /&&/.test(parts[1]) && !/\|\|/.test(parts[1])) {
+        const v = (/^\s*int\s+(\w+)/.exec(parts[0]) || [])[1];
+        const side = v && parts[1].split('&&').map((x) => x.trim().replace(/^\(+|\)+$/g, '')).find((x) => new RegExp(`^${v}\\s*(<=|<|>=|>)\\s*[^<>=]+$`).test(x) && val(x.replace(new RegExp(`^${v}\\s*(<=|<|>=|>)`), '')) !== null);
+        if (side) header = `${parts[0]}; ${side}; ${parts[2]}`;
+      }
       const f = /^\s*int\s+(\w+)\s*=\s*([^;]+);\s*\1\s*(<=|<|>=|>)\s*([^;]+);\s*(\+\+\1|\1\+\+|--\1|\1--|\1\s*\+=\s*(\w+)|\1\s*-=\s*(\w+))\s*$/.exec(header);
       if (f) {
         const a = val(f[2]), b = val(f[4]);

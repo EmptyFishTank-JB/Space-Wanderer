@@ -13,6 +13,7 @@
 // Anything wrong (no WebGL2, no float color buffers, a shader that won't build, an error) and the card does not take the frame: the walk fills the same triangles on the processor.
 // Importable in Node: nothing runs on load but the warm-up's registration.
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
+import { noUnroll } from '../render/gpu/frame.js';
 
 const MAX_FAILS = 3;
 /** Whether the pass times itself on the card (the check tool turns it on). */
@@ -209,7 +210,7 @@ void main() {
 function program(gl, vs, fs, what) {
   const sh = (type, src) => {
     const s = gl.createShader(type);
-    gl.shaderSource(s, src);
+    gl.shaderSource(s, noUnroll(src)); // (loops FXC cannot count: the sum's 8192-step walk and 16 x 16 grid were written out on Direct3D: docs/engine/d3d-shaders.md)
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the interior's ${what} shader: ${gl.getShaderInfoLog(s)}`);
     return s;
