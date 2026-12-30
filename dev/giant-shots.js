@@ -163,6 +163,7 @@ const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: tru
 const renderers = {};
 const cv = Object.assign(document.createElement('canvas'), { width: W0, height: H0 });
 document.body.appendChild(cv);
+const cvRun = Object.assign(document.createElement('canvas'), { width: W0, height: H0 }); // (run's: frame pacing on a canvas the card draws into, as in the game)
 
 /**
  * A 3D flash (lightning3d.js) put in front of the camera for a picture: fo { kind, dist (km, level), seed, age (s after its first stroke lands; negative: before, in its leader),
@@ -260,7 +261,7 @@ async function run(name, o = {}) {
   const decision = gpuDecide('gpu', location.search);
   if (decision.path !== 'gpu') return { error: decision.reason };
   const r = renderers[gid] || (renderers[gid] = new GraphicsRenderer());
-  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const ctx = cvRun.getContext('2d'); // (a card-backed canvas, as the game's own (card-picture.js): the shots' canvas reads back every pixel it is given)
   const post = { ...POST, ...o.post }, cam = camAt(G, V), warm = o.warm ?? 4, n = o.frames ?? 40, ms = [], js = [];
   const t0 = 40 + (o.t0 || 0), shotAt = o.shotAt ?? n - 1;
   let url = null;
@@ -273,11 +274,11 @@ async function run(name, o = {}) {
     const a = performance.now();
     r.render(ctx, { scene: G.scene, sky: G.sky, cam, t: tt, wt: G.wt + tt * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], beams: [], cockpit: null, orbits: false, halos: false, figures: false, rounds: [], impacts: [], booms: [], vel, post }, 1);
     const b = performance.now();
+    if (i >= 0 && o.hook) o.hook.end(i); // (the tool's timers end with render: the wait below is the card's, not the frame's processor work)
     ctx.getImageData(0, 0, 1, 1); // (waits for the card: the frame's whole time)
     const c = performance.now();
-    if (i >= 0 && o.hook) o.hook.end(i);
     if (i >= 0) { ms.push(c - a); js.push(b - a); }
-    if (i === shotAt) url = cv.toDataURL('image/png');
+    if (i === shotAt) url = cvRun.toDataURL('image/png');
     await new Promise((ok) => setTimeout(ok, 0));
   }
   const f = r.stats.gpuFrame;
