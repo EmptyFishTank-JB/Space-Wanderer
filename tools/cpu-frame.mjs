@@ -2,17 +2,18 @@
 // another (on foot, flight by a station with its traffic, the hangar, gravitational cruise, a fight, low over a rocky world, the galaxy and system maps), and in each:
 //   - every requestAnimationFrame callback timed, minus the calls that make the page wait for the card (drawImage, getError, finish, readPixels, ...: SwiftShader draws inside
 //     them, a real card does not; the same set tools/scene-perf.mjs and tools/golden-run.mjs leave out): median, p90, p99, worst, mean, frames over 16.7 ms;
-//   - the garbage collector, from a CDP trace (v8 gc events): minor and major collections, their pauses, and the heap allocated per second;
-//   - allocation sites (CDP HeapProfiler sampling, the objects later collected included): the top functions by bytes allocated per second;
+//   - the garbage collector, from a CDP trace (v8 gc events) over the same seconds: minor and major collections, their pauses, and the heap allocated per second;
+//   - then, on their own (the sampler makes the collector's work dearer, so never during the timing): allocation sites (CDP HeapProfiler sampling, the objects
+//     later collected included), the top functions by bytes allocated per second;
 //   - a V8 sampling profile (CDP, 0.25 ms) of the frame callback: the top functions by self time (the waits left out).
 //
-//   node tools/cpu-frame.mjs [--scene onfoot,station,combat,...|all] [--realgpu] [--seconds 6] [--profile-seconds 4] [--settle 4000] [--top 30] [--json out.json] [--keep dir]
+//   node tools/cpu-frame.mjs [--scene onfoot,station,combat,...|all] [--realgpu] [--seconds 6] [--heap-seconds 3] [--profile-seconds 4] [--settle 4000] [--top 30] [--json out.json] [--keep dir]
 //     scenes: onfoot (aboard the survey ship), concourse (on foot in the station), station (flight 2.5 km off the station's slot, its traffic coming and going),
 //             hangar (inside the station's hangar, traffic on the pads), cruise (gravitational cruise toward p4), combat (four pirates, guns firing),
 //             rocky (150 m/s, 300 m over p4's rock), galaxy (the galaxy map open), sysmap (the system map open)
 //     --realgpu   the machine's own Chrome on its own card (tools/browser-launch.mjs); SwiftShader otherwise (with ?gpureal=1)
 //     --keep dir  writes <scene>.cpuprofile and <scene>.heapprofile there
-//     --no-profile  timing and GC only (the quickest run)
+//     --no-profile  timing and GC only (the quickest run); --no-heap: no allocation sampling (its sites and its MB/s), the GC trace's numbers only
 //     --eval "expr"   a page expression printed (as JSON) after each scene's measuring, e.g. "window.__pilot.dev.stats().gpuFrame"
 // The whole default run (all scenes) is about 4 to 6 minutes; one scene about 40 s after the page loads.
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
@@ -25,8 +26,8 @@ import { frameStatsOf, gcStatsOf, selfTop, allocTop } from './cpu-frame-lib.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
-const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 6)), PSECONDS = Number(opt('--profile-seconds', 4)), SETTLE = Number(opt('--settle', 4000)), TOP = Number(opt('--top', 30));
-const EVAL = opt('--eval', ''), JSON_OUT = opt('--json', ''), KEEP = opt('--keep', ''), NOPROF = flag('--no-profile'), PRESET = opt('--preset', 'HIGH'), QUERY = opt('--query', '');
+const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 6)), PSECONDS = Number(opt('--profile-seconds', 4)), HSECONDS = Number(opt('--heap-seconds', 3)), SETTLE = Number(opt('--settle', 4000)), TOP = Number(opt('--top', 30));
+const EVAL = opt('--eval', ''), JSON_OUT = opt('--json', ''), KEEP = opt('--keep', ''), NOPROF = flag('--no-profile'), NOHEAP = flag('--no-heap'), PRESET = opt('--preset', 'HIGH'), QUERY = opt('--query', '');
 const ORDER = ['onfoot', 'concourse', 'station', 'hangar', 'cruise', 'combat', 'rocky', 'galaxy', 'sysmap'];
 const want = opt('--scene', 'all'), SCENES = want === 'all' ? ORDER : want.split(',').filter(Boolean);
 for (const s of SCENES) if (!ORDER.includes(s)) { console.log(`unknown scene ${s}; scenes: ${ORDER.join(', ')}`); process.exit(2); }
@@ -186,21 +187,29 @@ async function measure(p, cdp, id) {
   await S.setup(p);
   await p.waitForTimeout(SETTLE);
   if (S.again) await S.again(p);
-  // the trace: v8's gc events (their pause and the heap before and after)
+  // 1. the frames and the collector: a trace of v8's gc events (their pause and the heap before and after), nothing else listening (the allocation sampler
+  // makes the collector's work far dearer: it showed a 200 to 900 ms major collection in every scene that the game alone does not have)
   const events = [];
   const onData = (d) => { for (const e of d.value) if (/GC|gc/.test(e.name) && e.ph !== 'M') events.push(e); };
   cdp.on('Tracing.dataCollected', onData);
   await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['v8', 'devtools.timeline', 'disabled-by-default-v8.gc'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
-  await cdp.send('HeapProfiler.enable');
-  await cdp.send('HeapProfiler.startSampling', { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   const h0 = await p.evaluate(() => { window.__cf.js.length = 0; window.__cf.at.length = 0; window.__cf.resizes = 0; window.__cf.where = {}; window.__cf.on = true; return performance.now(); });
   await p.waitForTimeout(SECONDS * 1000);
   const fr = await p.evaluate(() => { window.__cf.on = false; return { js: window.__cf.js.slice(), at: window.__cf.at.slice(), resizes: window.__cf.resizes, where: window.__cf.where, t: performance.now() }; });
-  const { profile: heap } = await cdp.send('HeapProfiler.stopSampling');
   const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
   await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', onData);
   const sec = (fr.t - h0) / 1000;
-  const frame = { ...frameStatsOf(fr.js, fr.at), resizesPerFrame: fr.js.length ? fr.resizes / fr.js.length : 0, resizedAt: Object.entries(fr.where).sort((a, b) => b[1] - a[1]).slice(0, 4) }, gc = gcStatsOf(events, sec), alloc = allocTop(heap, sec, 15);
+  const frame = { ...frameStatsOf(fr.js, fr.at), resizesPerFrame: fr.js.length ? fr.resizes / fr.js.length : 0, resizedAt: Object.entries(fr.where).sort((a, b) => b[1] - a[1]).slice(0, 4) }, gc = gcStatsOf(events, sec);
+  // 2. where it allocates: the sampling heap profiler (the objects collected since included), on its own
+  let heap = null, alloc = { mbps: 0, top: [] };
+  if (!NOHEAP) {
+    if (S.again) await S.again(p);
+    await cdp.send('HeapProfiler.enable');
+    await cdp.send('HeapProfiler.startSampling', { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    const a0 = Date.now(); await p.waitForTimeout(HSECONDS * 1000);
+    heap = (await cdp.send('HeapProfiler.stopSampling')).profile;
+    alloc = allocTop(heap, (Date.now() - a0) / 1000, 15);
+  }
   let prof = null;
   if (!NOPROF) {
     if (S.again) await S.again(p);
@@ -210,7 +219,7 @@ async function measure(p, cdp, id) {
     prof = profile;
   }
   const state = await p.evaluate(() => { const pl = window.__pilot, s = pl.session; return { flying: pl.flying, view: s && pl.flying && s.views[pl.flying], panel: pl.panel && pl.panel.kind, place: pl.walkUI && pl.walkUI.place, mode: s && s.ship && s.ship.mode, traffic: s && s.traffic && s.traffic.length, fighters: s && s.fighters && s.fighters.length, frameOn: pl.dev.frameOn() }; });
-  if (KEEP) { fs.mkdirSync(KEEP, { recursive: true }); if (prof) fs.writeFileSync(path.join(KEEP, `${id}.cpuprofile`), JSON.stringify(prof)); fs.writeFileSync(path.join(KEEP, `${id}.heapprofile`), JSON.stringify(heap)); }
+  if (KEEP) { fs.mkdirSync(KEEP, { recursive: true }); if (prof) fs.writeFileSync(path.join(KEEP, `${id}.cpuprofile`), JSON.stringify(prof)); if (heap) fs.writeFileSync(path.join(KEEP, `${id}.heapprofile`), JSON.stringify(heap)); }
   const evaluated = EVAL ? await p.evaluate(EVAL).catch((e) => `eval failed: ${e.message.split('\n')[0]}`) : undefined;
   if (EVAL) console.log(`--eval ${id}: ${JSON.stringify(evaluated)}`);
   if (S.after) await S.after(p).catch(() => {});
@@ -231,7 +240,7 @@ try {
       const f = r.frame, g = r.gc;
       console.log(`\n=== ${id}: ${r.what}  ${JSON.stringify(r.state)}  (${Math.round((Date.now() - t0) / 1000)} s)`);
       console.log(`JS ms/frame: median ${fmt(f.median)} p90 ${fmt(f.p90)} p99 ${fmt(f.p99)} worst ${fmt(f.worst)} mean ${fmt(f.mean)}  frames ${f.n} (${fmt(f.fps, 1)} fps), over 16.7 ms: ${f.over16}, canvas resizes a frame ${fmt(f.resizesPerFrame, 2)}${f.resizedAt.length ? ' ' + JSON.stringify(f.resizedAt) : ''}`);
-      console.log(`GC: ${g.minor} minor + ${g.major} major in ${fmt(g.seconds, 1)} s, pauses ${fmt(g.pauseMs, 1)} ms total, worst ${fmt(g.worstMs, 2)} ms; allocated ${fmt(g.mbps, 2)} MB/s (gc trace), ${fmt(r.alloc.mbps, 2)} MB/s (sampling)`);
+      console.log(`GC: ${g.minor} minor + ${g.major} major in ${fmt(g.seconds, 1)} s, pauses ${fmt(g.pauseMs, 1)} ms total, worst ${fmt(g.worstMs, 2)} ms; allocated ${fmt(g.mbps, 2)} MB/s (gc trace; the sampler's own count, after: ${fmt(r.alloc.mbps, 2)})`);
       console.log('allocation sites (KB/s):'); for (const a of r.alloc.top) console.log(`  ${fmt(a.kbps, 1).padStart(8)}  ${a.key}`);
       if (r.self) { console.log(`self time, frame callback only (${fmt(r.self.totalMs, 0)} ms of JS in ${PSECONDS} s):`); for (const s of r.self.top) console.log(`  ${fmt(s.ms, 1).padStart(8)} ms ${fmt(s.pct, 1).padStart(5)}%  ${s.key}`); }
     } catch (e) {
@@ -241,6 +250,6 @@ try {
   }
 } finally { await browser.close(); srv.close(); }
 console.log(`\n| scene | JS median | p90 | p99 | worst | mean | over 16.7 | alloc MB/s | GCs (minor+major) | GC pause ms |\n|---|---|---|---|---|---|---|---|---|---|`);
-for (const r of results) console.log(r.error ? `| ${r.id} | ${r.error} |` : `| ${r.id} | ${fmt(r.frame.median)} | ${fmt(r.frame.p90)} | ${fmt(r.frame.p99)} | ${fmt(r.frame.worst)} | ${fmt(r.frame.mean)} | ${r.frame.over16}/${r.frame.n} | ${fmt(r.alloc.mbps)} | ${r.gc.minor}+${r.gc.major} | ${fmt(r.gc.pauseMs, 1)} |`);
+for (const r of results) console.log(r.error ? `| ${r.id} | ${r.error} |` : `| ${r.id} | ${fmt(r.frame.median)} | ${fmt(r.frame.p90)} | ${fmt(r.frame.p99)} | ${fmt(r.frame.worst)} | ${fmt(r.frame.mean)} | ${r.frame.over16}/${r.frame.n} | ${fmt(r.gc.mbps)} | ${r.gc.minor}+${r.gc.major} | ${fmt(r.gc.pauseMs, 1)} (worst ${fmt(r.gc.worstMs, 1)}) |`);
 console.log(REAL ? '(real GPU)' : '(SwiftShader: the JS-side times leave out the calls that wait for the card)');
 if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ card: REAL ? 'real GPU' : 'SwiftShader (?gpureal=1)', when: new Date().toISOString(), seconds: SECONDS, scenes: results }, null, 1) + '\n');
