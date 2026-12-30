@@ -1,0 +1,6539 @@
+// INITIAL HLSL BEGIN
+
+#pragma warning( disable: 3081 3556 3557 3571 )
+struct _sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(row_major)
+struct rm__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(column_major)
+struct std__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(row_major)
+struct std_rm__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(column_major)
+struct std_fp__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+    float pad_0;
+    float pad_1;
+    float pad_2;
+};
+#pragma pack_matrix(row_major)
+struct std_rm_fp__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+    float pad_3;
+    float pad_4;
+    float pad_5;
+};
+#pragma pack_matrix(column_major)
+struct _sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(row_major)
+struct rm__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(column_major)
+struct std__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_6;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(row_major)
+struct std_rm__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_7;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(column_major)
+struct std_fp__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_8;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float pad_9;
+    float3 _unv;
+    float pad_10;
+};
+#pragma pack_matrix(row_major)
+struct std_rm_fp__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_11;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float pad_12;
+    float3 _unv;
+    float pad_13;
+};
+#pragma pack_matrix(column_major)
+struct _sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(row_major)
+struct rm__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(column_major)
+struct std__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(row_major)
+struct std_rm__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(column_major)
+struct std_fp__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+    float pad_14;
+    float pad_15;
+};
+#pragma pack_matrix(row_major)
+struct std_rm_fp__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+    float pad_16;
+    float pad_17;
+};
+#pragma pack_matrix(column_major)
+float float_ctor_int(int x0)
+{
+    return float(x0);
+}
+float float_ctor_uint(uint x0)
+{
+    return float(x0);
+}
+float2 vec2_ctor(float x0)
+{
+    return float2(x0, x0);
+}
+float2 vec2_ctor(float x0, float x1)
+{
+    return float2(x0, x1);
+}
+float3 vec3_ctor(float x0, float x1, float x2)
+{
+    return float3(x0, x1, x2);
+}
+float3 vec3_ctor(float2 x0, float x1)
+{
+    return float3(x0, x1);
+}
+float3 vec3_ctor_int3(int3 x0)
+{
+    return float3(x0);
+}
+float4 vec4_ctor(float x0, float x1, float x2, float x3)
+{
+    return float4(x0, x1, x2, x3);
+}
+float4 vec4_ctor(float3 x0, float x1)
+{
+    return float4(x0, x1);
+}
+int int_ctor(float x0)
+{
+    return int(x0);
+}
+int2 ivec2_ctor_int_int(int x0, int x1)
+{
+    return int2(x0, x1);
+}
+int3 ivec3_ctor(float3 x0)
+{
+    return int3(x0);
+}
+int3 ivec3_ctor_int_int_int(int x0, int x1, int x2)
+{
+    return int3(x0, x1, x2);
+}
+uint uint_ctor_int(int x0)
+{
+    return uint(x0);
+}
+// Uniforms
+
+uniform int _uuNoUnroll : register(c0);
+uniform float4 _uuHiK : register(c1);
+static const uint _uuFace = 0;
+static const uint _uuAux = 1;
+static const uint _uuDepth = 2;
+static const uint _uuDetail = 3;
+static const uint _uuTab = 4;
+static const uint _uuStorm = 5;
+static const uint _uuHi = 6;
+uniform Texture2D<float4> textures2D[7] : register(t0);
+uniform SamplerState samplers2D[7] : register(s0);
+// Uniform Blocks
+
+cbuffer Ocean : register(b2)
+{
+    float4 _uuO[24];
+};
+
+struct pack_uSea { float4 _uuS;
+ };
+StructuredBuffer <pack_uSea> _uuS : register(t7);
+#ifdef ANGLE_ENABLE_LOOP_FLATTEN
+#define LOOP [loop]
+#define FLATTEN [flatten]
+#else
+#define LOOP
+#define FLATTEN
+#endif
+// Varyings
+
+static float4 out_oColor = {0, 0, 0, 0};
+static float4 out_oDepth = {0, 0, 0, 0};
+static float4 gl_FragCoord = float4(0, 0, 0, 0);
+
+cbuffer DriverConstants : register(b1)
+{
+    float4 dx_ViewCoords : packoffset(c1);
+    float2 dx_FragCoordOffset : packoffset(c3);
+    float3 dx_DepthFront : packoffset(c2);
+    float2 dx_ViewScale : packoffset(c3.z);
+    uint dx_Misc : packoffset(c2.w);
+    struct SamplerMetadata
+    {
+        int baseLevel;
+        int wrapModes;
+        int2 padding;
+        int4 intBorderColor;
+    };
+    SamplerMetadata samplerMetadata[7] : packoffset(c4);
+};
+
+float4 gl_texture2DLod(uint samplerIndex, float2 t, float lod)
+{
+    return textures2D[samplerIndex].SampleLevel(samplers2D[samplerIndex], float2(t.x, t.y), lod);
+}
+
+float4 gl_texture2DFetch(uint samplerIndex, int2 t, int mip)
+{
+    return textures2D[samplerIndex].Load(int3(t.x, t.y, mip));
+}
+
+#define GL_USES_FRAG_COORD
+float mod_emu(float x, float y)
+{
+    return x - y * floor(x / y);
+}
+
+
+float atan_emu(float y, float x)
+{
+    if(x == 0 && y == 0) x = 1;
+    return atan2(y, x);
+}
+
+
+float dyn_index_vec3_int(in float3 base, in int index)
+{
+switch (index) {
+case (0):
+return base[0];
+case (1):
+return base[1];
+case (2):
+return base[2];
+default:
+break;
+}
+if ((index < 0))
+{
+return base[0];
+}
+{
+return base[2];
+}
+}
+void dyn_index_write_vec3_int(inout float3 base, in int index, in float value)
+{
+switch (index) {
+case (0):
+(base[0] = value);
+return;
+case (1):
+(base[1] = value);
+return;
+case (2):
+(base[2] = value);
+return;
+default:
+break;
+}
+if ((index < 0))
+{
+(base[0] = value);
+return;
+}
+{
+(base[2] = value);
+}
+}
+;
+;
+;
+static int sbf9 = {0};
+static float sbfa = {0};
+static float sbfb = {0};
+static float sbfc = {0};
+static float sbfd = {0};
+static float sbfe = {0};
+static float sbff = {0};
+static float sc00 = {0};
+static float sc01 = {0};
+static float sc02 = {0};
+static float sce4 = {-1.0};
+static float sd9e[4] = {60.0, 420.0, 950.0, 1800.0};
+static float sd9f[4] = {300.0, 400.0, 700.0, 1100.0};
+float f_fsFwd(in float sbdf, in float sbe0)
+{
+float sbe1 = ((1.0 + (sbdf * sbdf)) - ((2.0 * sbdf) * min(sbe0, 1.0)));
+return max(0.0, (pow(((1.0 + (sbdf * sbdf)) / sbe1), 1.5) - 1.0));
+}
+float f_fsWin(in float sbe3, in float sbe4)
+{
+return clamp((1.0 + (sbe3 / sbe4)), 0.0, 1.0);
+}
+float f_fsSilver(in float sbe6, in float sbe7)
+{
+return ((0.000750000007 * f_fsFwd(0.850000024, sbe6)) * f_fsWin(sbe7, 0.150000006));
+}
+float f_lsSunSoft(in float sbe9)
+{
+float sbea = ((sbe9 * 1.04999995) + 0.0399999991);
+float sbeb = {0.300000012};
+if ((sbea <= 0.0))
+{
+return 0.0;
+}
+if ((sbea >= 1.0))
+{
+return 1.0;
+}
+if ((sbea < sbeb))
+{
+float sbec = (sbea / sbeb);
+return (((sbeb * sbec) * sbec) * (2.0 - sbec));
+}
+if ((sbea > (1.0 - sbeb)))
+{
+float sbed = ((1.0 - sbea) / sbeb);
+return (1.0 - (((sbeb * sbed) * sbed) * (2.0 - sbed)));
+}
+return sbea;
+}
+float f_hash3_int_int_int(in int sc04, in int sc05, in int sc06)
+{
+uint sc07 = (((uint_ctor_int(sc04) * 374761393) + (uint_ctor_int(sc05) * 668265263)) + (uint_ctor_int(sc06) * 2147483647));
+(sc07 = ((sc07 ^ (sc07 >> 13)) * 1274126177));
+return (float_ctor_uint((sc07 ^ (sc07 >> 16))) / 4294967296.0);
+}
+float f_corner_int3_int_int_int_int(in int3 sc09, in int sc0a, in int sc0b, in int sc0c, in int sc0d)
+{
+return f_hash3_int_int_int(((sc09.x + sc0a) + ((sc09.z + sc0c) * 7919)), (sc09.y + sc0b), sc0d);
+}
+float f_lerp(in float sc0f, in float sc10, in float sc11)
+{
+return (sc0f + ((sc10 - sc0f) * sc11));
+}
+float f_noise3_int(in float3 sc13, in int sc14)
+{
+float3 sc15 = floor(sc13);
+float3 sc16 = (sc13 - sc15);
+(sc16 = ((sc16 * sc16) * (3.0 - (2.0 * sc16))));
+int3 sc17 = ivec3_ctor(sc15);
+return f_lerp(f_lerp(f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 0, 0, sc14), f_corner_int3_int_int_int_int(sc17, 1, 0, 0, sc14), sc16.x), f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 1, 0, sc14), f_corner_int3_int_int_int_int(sc17, 1, 1, 0, sc14), sc16.x), sc16.y), f_lerp(f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 0, 1, sc14), f_corner_int3_int_int_int_int(sc17, 1, 0, 1, sc14), sc16.x), f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 1, 1, sc14), f_corner_int3_int_int_int_int(sc17, 1, 1, 1, sc14), sc16.x), sc16.y), sc16.z);
+}
+float f_cl01(in float sc19)
+{
+float sfaa = {0};
+if ((sc19 <= 0.0))
+{
+(sfaa = 0.0);
+}
+else
+{
+float sfab = {0};
+if ((sc19 >= 1.0))
+{
+(sfab = 1.0);
+}
+else
+{
+(sfab = sc19);
+}
+(sfaa = sfab);
+}
+return sfaa;
+}
+float f_bedOct(in float sc1b, in float sc1c, in float sc1d, in float sc1e)
+{
+float sc1f = clamp((0.5 + (sc1e * 2.5999999)), 0.0, 1.0);
+float sc20 = clamp(((sc1c / (sc1d * 3.0)) - 1.0), 0.0, 1.0);
+if ((sc20 <= 0.0))
+{
+return sc1f;
+}
+float sc21 = (clamp((sc1d / sc1c), 0.0199999996, 0.600000024) * 0.200000003);
+return (sc1f + ((smoothstep((-sc21), sc21, ((sc1b - 0.5) + sc1e)) - sc1f) * sc20));
+}
+float f_bedRockFar(in float3 sc23, in float sc24)
+{
+float sc25 = (_uuO[8].x * 1000.0);
+float sc26 = {0.104699999};
+int sc27 = (int_ctor((sbfc * 7.0)) + 4111);
+float sc28 = {2400.0};
+float sc29 = {0.419999987};
+{ for(int sc2a = {0}; (sc2a < (3 + _uuNoUnroll)); (sc2a++))
+{
+float3 sc2b = (sc23 * (sc25 / sc28));
+float sc2c = ((0.620000005 * f_noise3_int(sc2b, (sc27 + (sc2a * 13)))) + (0.379999995 * f_noise3_int(((sc2b * 3.0999999) + 17.0), ((sc27 + (sc2a * 13)) + 5))));
+(sc26 += (sc29 * f_bedOct(sc2c, sc28, sc24, -0.0799999982)));
+(sc28 *= 0.200000003);
+float sfac = {0};
+if ((sc2a == 0))
+{
+(sfac = 0.239999995);
+}
+else
+{
+(sfac = 0.180000007);
+}
+(sc29 = sfac);
+}
+}
+return clamp(sc26, 0.0, 1.0);
+}
+float f_detailN(in float sc2e, in float sc2f)
+{
+float sc30 = floor(sc2e);
+float sc31 = floor(sc2f);
+float sc32 = (sc2e - sc30);
+float sc33 = (sc2f - sc31);
+(sc32 = ((sc32 * sc32) * (3.0 - (2.0 * sc32))));
+(sc33 = ((sc33 * sc33) * (3.0 - (2.0 * sc33))));
+int sc34 = int_ctor(sc30);
+int sc35 = int_ctor(sc31);
+int sc36 = (sc34 & 255);
+int sc37 = ((sc34 + 1) & 255);
+int sc38 = (sc35 & 255);
+int sc39 = ((sc35 + 1) & 255);
+float sc3a = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc36, sc38), 0).x;
+float sc3b = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc37, sc38), 0).x;
+float sc3c = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc36, sc39), 0).x;
+float sc3d = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc37, sc39), 0).x;
+float sc3e = (sc3a + ((sc3b - sc3a) * sc32));
+float sc3f = (sc3c + ((sc3d - sc3c) * sc32));
+return (sc3e + ((sc3f - sc3e) * sc33));
+}
+float f_cosLat_int(in int sc41)
+{
+return max(0.0500000007, cos((((float_ctor_int(min(sc41, 191)) / 191.0) - 0.5) * 3.14159274)));
+}
+float f_cloudTex_int_int(in int sc43, in int sc44)
+{
+return floor(((gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(sc43, sc44), 0).x * 255.0) + 0.5));
+}
+float f_cloudCover_int(in float sc46, in float sc47, in float sc48, in int sc49)
+{
+bool sfad = (sc46 < 0.0);
+if ((!sfad))
+{
+(sfad = (sc46 >= 384.0));
+}
+if (sfad)
+{
+(sc46 -= (384.0 * floor((sc46 / 384.0))));
+}
+(sc47 = clamp(sc47, 0.0, 190.998993));
+int sc4a = min(int_ctor(sc46), 383);
+int sc4b = int_ctor(sc47);
+int sfae = {0};
+if (((sc4a + 1) < 384))
+{
+(sfae = (sc4a + 1));
+}
+else
+{
+(sfae = 0);
+}
+int sc4c = sfae;
+float sc4d = (sc46 - float_ctor_int(sc4a));
+float sc4e = (sc47 - float_ctor_int(sc4b));
+float sc4f = (((((f_cloudTex_int_int(sc4a, sc4b) * (1.0 - sc4d)) + (f_cloudTex_int_int(sc4c, sc4b) * sc4d)) * (1.0 - sc4e)) + (((f_cloudTex_int_int(sc4a, (sc4b + 1)) * (1.0 - sc4d)) + (f_cloudTex_int_int(sc4c, (sc4b + 1)) * sc4d)) * sc4e)) / 255.0);
+if ((sc4f <= 0.00200000009))
+{
+return 0.0;
+}
+float sc50 = (((3.20000005 * sc4f) * (1.0 - sc4f)) + 0.150000006);
+float sc51 = ((((3.14159274 * sbfb) / 191.0) / 0.666666687) * f_cosLat_int(sc4b));
+float sc52 = {0.666666687};
+float sc53 = {0.899999976};
+float sc54 = {0.0};
+float sc55 = ((sc48 / 1000.0) * 1.5);
+float sc56 = (sbfc * 5.30000019);
+{ for(int sc57 = {0}; (sc57 < (5 + _uuNoUnroll)); (sc57++))
+{
+if ((sc57 >= sc49))
+{
+break;
+}
+float sc58 = ((sc51 / sc55) - 1.0);
+if ((sc58 <= 0.0))
+{
+break;
+}
+float sfaf = {0};
+if ((sc58 < 1.0))
+{
+(sfaf = sc58);
+}
+else
+{
+(sfaf = 1.0);
+}
+(sc54 += ((sfaf * sc53) * (f_detailN((((sc46 * sc52) + sc56) + (float_ctor_int(sc57) * 137.300003)), (((sc47 * sc52) + sc56) + (float_ctor_int(sc57) * 71.9000015))) - 0.5)));
+(sc51 *= 0.25);
+(sc52 *= 4.0);
+(sc53 *= 0.620000005);
+}
+}
+return f_cl01((sc4f + (sc54 * sc50)));
+}
+float f_cuCells_int(in float sc5a, in float sc5b, in int sc5c, in float sc5d, in float sc5e)
+{
+int sc5f = int_ctor(floor(sc5a));
+int sc60 = int_ctor(floor(sc5b));
+float sc61 = {0.0};
+{ for(int sc62 = {-1}; (sc62 <= (1 + _uuNoUnroll)); (sc62++))
+{
+{ for(int sc63 = {-1}; (sc63 <= (1 + _uuNoUnroll)); (sc63++))
+{
+int sc64 = (sc5f + sc63);
+int sc65 = (sc60 + sc62);
+if ((f_hash3_int_int_int(sc64, sc65, sc5c) > sc00))
+{
+continue;
+}
+float sc66 = ((float_ctor_int(sc64) + 0.119999997) + (0.75999999 * f_hash3_int_int_int(sc64, sc65, (sc5c + 2))));
+float sc67 = ((float_ctor_int(sc65) + 0.119999997) + (0.75999999 * f_hash3_int_int_int(sc64, sc65, (sc5c + 4))));
+float sc68 = (0.159999996 + (0.25999999 * f_hash3_int_int_int(sc64, sc65, (sc5c + 6))));
+float sc69 = (sc5a - sc66);
+float sc6a = (sc5b - sc67);
+float sc6b = (sqrt(((sc69 * sc69) + (sc6a * sc6a))) / sc68);
+float sc6c = (((1.0 - sc6b) + (0.349999994 * sc5d)) / sc5e);
+if ((sc6c > 0.0))
+{
+float sfb0 = {0};
+if ((sc6c >= 1.0))
+{
+(sfb0 = (1.0 + 0.0));
+}
+else
+{
+(sfb0 = (((sc6c * sc6c) * (3.0 - (2.0 * sc6c))) + 0.0));
+}
+float sc6d = sfb0;
+if ((sc6d > sc61))
+{
+(sc61 = (sc6d + 0.0));
+}
+}
+}
+}
+}
+}
+return sc61;
+}
+float f_cumulusAt(in float sc6f, in float sc70, in float sc71)
+{
+float sc72 = (sc71 / 2.4000001);
+if ((sc72 >= 0.400000006))
+{
+return sc01;
+}
+float sc73 = (f_detailN(((sc6f / 0.449999988) + 13.1000004), ((sc70 / 0.449999988) + 7.69999981)) - 0.5);
+float sc74 = (0.140000001 + (sc72 * 0.800000012));
+float sc75 = f_cuCells_int((sc6f / 2.4000001), (sc70 / 2.4000001), 601, sc73, sc74);
+float sc76 = ((((0.800000012 * sc6f) - (0.600000024 * sc70)) / 1.704) + 17.2999992);
+float sc77 = ((((0.600000024 * sc6f) + (0.800000012 * sc70)) / 1.704) + 5.9000001);
+float sc78 = f_cuCells_int(sc76, sc77, 701, sc73, sc74);
+if ((sc78 > sc75))
+{
+(sc75 = sc78);
+}
+(sc75 *= 0.920000017);
+float sfb1 = {0};
+if ((sc72 > 0.119999997))
+{
+(sfb1 = (sc75 + ((sc01 - sc75) * ((sc72 - 0.119999997) / 0.280000001))));
+}
+else
+{
+(sfb1 = sc75);
+}
+return sfb1;
+}
+float f_stormAt0(in float sc7a, in float sc7b)
+{
+float sc7c = (sc7a / 15000.0);
+float sc7d = (sc7b / 12500.0);
+float sc7e = ((sc7c * sc7c) + (sc7d * sc7d));
+if ((sc7e > 2.20000005))
+{
+return 0.0;
+}
+float sc7f = (sqrt(sc7e) * ((1.0 + (0.280000001 * (f_detailN(((sc7a / 2600.0) + 51.7000008), ((sc7b / 2600.0) + 3.0999999)) - 0.5))) + (0.119999997 * (f_detailN(((sc7a / 900.0) + 7.69999981), ((sc7b / 900.0) + 33.2999992)) - 0.5))));
+float sc80 = ((1.12 - sc7f) / 0.300000012);
+float sfb2 = {0};
+if ((sc80 <= 0.0))
+{
+(sfb2 = 0.0);
+}
+else
+{
+float sfb3 = {0};
+if ((sc80 >= 1.0))
+{
+(sfb3 = 1.0);
+}
+else
+{
+(sfb3 = ((sc80 * sc80) * (3.0 - (2.0 * sc80))));
+}
+(sfb2 = sfb3);
+}
+return sfb2;
+}
+float f_stormAt(in float sc82, in float sc83)
+{
+float sc84 = (sc82 / 15000.0);
+float sc85 = (sc83 / 12500.0);
+if ((((sc84 * sc84) + (sc85 * sc85)) > 2.25))
+{
+return 0.0;
+}
+float4 sc86 = _uuO[19];
+float4 sc87 = _uuO[20];
+float sc88 = ((sc82 - sc87.x) / sc86.z);
+float sc89 = ((sc83 - sc87.y) / sc86.z);
+int sc8a = int_ctor(floor(sc88));
+int sc8b = int_ctor(floor(sc89));
+bool sfb6 = (sc8a < 0);
+if ((!sfb6))
+{
+(sfb6 = (sc8b < 0));
+}
+bool sfb5 = sfb6;
+if ((!sfb5))
+{
+(sfb5 = (sc8a >= (int_ctor(sc86.x) - 1)));
+}
+bool sfb4 = sfb5;
+if ((!sfb4))
+{
+(sfb4 = (sc8b >= (int_ctor(sc86.y) - 1)));
+}
+if (sfb4)
+{
+return f_stormAt0(sc82, sc83);
+}
+float sc8c = (sc88 - float_ctor_int(sc8a));
+float sc8d = (sc89 - float_ctor_int(sc8b));
+float sc8e = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int(sc8a, sc8b), 0).x;
+float sc8f = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int((sc8a + 1), sc8b), 0).x;
+float sc90 = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int(sc8a, (sc8b + 1)), 0).x;
+float sc91 = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int((sc8a + 1), (sc8b + 1)), 0).x;
+return ((((sc8e * (1.0 - sc8c)) + (sc8f * sc8c)) * (1.0 - sc8d)) + (((sc90 * (1.0 - sc8c)) + (sc91 * sc8c)) * sc8d));
+}
+float f_stormCover(in float3 sc93)
+{
+float4 sc94 = _uuO[16];
+float sc95 = dot(sc93, sc94.xyz);
+if ((sc95 < 0.995000005))
+{
+return 0.0;
+}
+float sc96 = (((sc94.w * dot(sc93, _uuO[17].xyz)) / sc95) - _uuO[20].z);
+float sc97 = (((sc94.w * dot(sc93, _uuO[18].xyz)) / sc95) - _uuO[20].w);
+return f_stormAt(sc96, sc97);
+}
+float f_cloudAt_int(in float sc99, in float sc9a, in float3 sc9b, in float sc9c, in int sc9d)
+{
+float sfb7 = {0};
+if (((sbf9 & 1) != 0))
+{
+(sfb7 = f_cloudCover_int((sc99 + sbfd), sc9a, sc9c, sc9d));
+}
+else
+{
+(sfb7 = 0.0);
+}
+float sc9e = sfb7;
+if (((sbf9 & 64) != 0))
+{
+int sfb8 = {0};
+if ((sc9a < 0.0))
+{
+(sfb8 = 0);
+}
+else
+{
+int sfb9 = {0};
+if ((sc9a > 191.0))
+{
+(sfb9 = 191);
+}
+else
+{
+(sfb9 = int_ctor(sc9a));
+}
+(sfb8 = sfb9);
+}
+int sc9f = sfb8;
+float sca0 = f_cosLat_int(sc9f);
+float sca1 = f_cumulusAt(((mod_emu((sc99 + sbfd), 384.0) * sc02) * sca0), (sc9a * sc02), (sc9c / 1000.0));
+(sc9e = ((sc9e + sca1) - (sc9e * sca1)));
+}
+if (((sbf9 & 128) != 0))
+{
+float sca2 = f_stormCover(sc9b);
+if ((sca2 > 0.0))
+{
+(sc9e = ((sc9e + sca2) - (sc9e * sca2)));
+}
+}
+return sc9e;
+}
+float2 f_offTexel(in float3 sca4, in float3 sca5)
+{
+float sca6 = ((sca4.x * sca4.x) + (sca4.y * sca4.y));
+if ((sca6 < 0.00249999994))
+{
+(sca6 = 0.00249999994);
+}
+float sca7 = sqrt(sca6);
+return vec2_ctor((((((-sca5.x) * sca4.y) + (sca5.y * sca4.x)) / (sca6 * sbfb)) * 61.1154976), (((((-((sca5.x * sca4.x) + (sca5.y * sca4.y))) * sca4.z) + (sca5.z * sca6)) / (sca7 * sbfb)) * 60.7971878));
+}
+float f_fresnelTab(in float scaf);
+;
+float f_fresnelOf(in float scab)
+{
+float scac = f_fresnelTab(scab);
+float scad = _uuO[22].w;
+return (scac + (((scad - 0.0200999994) * (1.0 - scac)) / 0.979900002));
+}
+float f_fresnelTab(in float scaf)
+{
+if ((!(scaf > 0.0)))
+{
+return 1.0;
+}
+if ((scaf >= 1.0))
+{
+return gl_texture2DFetch(_uuTab, int2(1024, 0), 0).x;
+}
+float scb0 = (scaf * 1024.0);
+int scb1 = int_ctor(scb0);
+float scb2 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scb1, 0), 0).x;
+float scb3 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((scb1 + 1), 0), 0).x;
+return (scb2 + ((scb3 - scb2) * (scb0 - float_ctor_int(scb1))));
+}
+float f_smithOf(in float scb5, in float scb6)
+{
+float scb7 = (scb5 / (sqrt(max(9.99999997e-07, (1.0 - (scb5 * scb5)))) * scb6));
+if ((scb7 >= 1.60000002))
+{
+return 1.0;
+}
+return (1.0 / (1.0 + (((1.0 - (1.25899994 * scb7)) + ((0.395999998 * scb7) * scb7)) / ((3.53500009 * scb7) + ((2.18099999 * scb7) * scb7)))));
+}
+float f_glintK(in float scb9)
+{
+float scba = ((scb9 / (1.0 + scb9)) * 1024.0);
+int scbb = int_ctor(scba);
+float scbc = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scbb, 0), 0).y;
+float scbd = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((scbb + 1), 0), 0).y;
+return (scbc + ((scbd - scbc) * (scba - float_ctor_int(scbb))));
+}
+float3 f_roughAt_int_int(in int scbf, in int scc0)
+{
+return gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scbf, (2 + scc0)), 0).xyz;
+}
+float3 f_roughRefl(in float scc2, in float scc3)
+{
+float sfba = {0};
+if ((scc2 > 0.00200000009))
+{
+float sfbb = {0};
+if ((scc2 < 1.0))
+{
+(sfbb = scc2);
+}
+else
+{
+(sfbb = 1.0);
+}
+(sfba = sfbb);
+}
+else
+{
+(sfba = 0.00200000009);
+}
+float scc4 = (sqrt(sfba) * 47.0);
+float sfbc = {0};
+if ((scc3 > 0.0))
+{
+float sfbd = {0};
+if ((scc3 < 0.600000024))
+{
+(sfbd = scc3);
+}
+else
+{
+(sfbd = 0.600000024);
+}
+(sfbc = sfbd);
+}
+else
+{
+(sfbc = 0.0);
+}
+float scc5 = ((sfbc / 0.600000024) * 23.0);
+int scc6 = int_ctor(scc4);
+int scc7 = int_ctor(scc5);
+if ((scc6 > 46))
+{
+(scc6 = 46);
+}
+if ((scc7 > 22))
+{
+(scc7 = 22);
+}
+float scc8 = (scc4 - float_ctor_int(scc6));
+float scc9 = (scc5 - float_ctor_int(scc7));
+return ((((f_roughAt_int_int(scc6, scc7) * (1.0 - scc8)) + (f_roughAt_int_int((scc6 + 1), scc7) * scc8)) * (1.0 - scc9)) + (((f_roughAt_int_int(scc6, (scc7 + 1)) * (1.0 - scc8)) + (f_roughAt_int_int((scc6 + 1), (scc7 + 1)) * scc8)) * scc9));
+}
+float3 f_skyLight(in float3 sccb, in float sccc, in float sccd, in float scce, in float sccf)
+{
+float sfbe = {0};
+if ((sccd > 0.0))
+{
+(sfbe = sccd);
+}
+else
+{
+(sfbe = 0.0);
+}
+float scd0 = (1.0 - sfbe);
+float scd1 = (scce * scce);
+float scd2 = (scd1 * scd1);
+float sfbf = {0};
+if ((scce > 0.0))
+{
+(sfbf = ((((sccc * scd2) * scd2) * scd2) * 0.800000012));
+}
+else
+{
+(sfbf = 0.0);
+}
+float sfc0 = {0};
+if ((sccf > 0.0))
+{
+(sfc0 = (((sccc * 0.00419999985) * sccf) * f_fsFwd(0.800000012, scce)));
+}
+else
+{
+(sfc0 = 0.0);
+}
+float scd3 = (((sccc * (0.400000006 + ((0.600000024 * scd0) * scd0))) + sfbf) + sfc0);
+return vec3_ctor((3.0 + (sccb.x * scd3)), (4.0 + (sccb.y * scd3)), (9.0 + (sccb.z * scd3)));
+}
+float f_expN(in float scd5)
+{
+float sfc1 = {0};
+if ((scd5 >= 16.0))
+{
+(sfc1 = 0.0);
+}
+else
+{
+float sfc2 = {0};
+if ((scd5 <= 0.0))
+{
+(sfc2 = 1.0);
+}
+else
+{
+(sfc2 = exp(((-float_ctor_int(int_ctor((scd5 * 256.0)))) / 256.0)));
+}
+(sfc1 = sfc2);
+}
+return sfc1;
+}
+float4 f_waterBody(in float scd7, in float scd8, in float scd9, in float scda)
+{
+if ((!(scd7 > 0.0199999996)))
+{
+(scd7 = 0.0199999996);
+}
+if ((scd8 < 0.300000012))
+{
+(scd8 = 0.300000012);
+}
+if ((scd9 < 0.300000012))
+{
+(scd9 = 0.300000012);
+}
+float scdb = (scd7 * ((1.0 / scd8) + (1.0 / scd9)));
+float3 scdc = {0, 0, 0};
+float scde = {0.0};
+float scdf = {0.0};
+{ for(int sce0 = {0}; (sce0 < (3 + _uuNoUnroll)); (sce0++))
+{
+float sce1 = f_expN((dyn_index_vec3_int(_uuO[22].xyz, int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) * scdb));
+float sce2 = (dyn_index_vec3_int(float3(0.660000026, 0.620000005, 0.5), int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) + ((dyn_index_vec3_int(float3(0.200000003, 0.25999999, 0.200000003), int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) - dyn_index_vec3_int(float3(0.660000026, 0.620000005, 0.5), int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0)))) * scda));
+float sce3 = ((318.75 * sce2) * sce1);
+int s1045 = int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0));
+float s1046 = dyn_index_vec3_int(scdc, s1045);
+(s1046 = ((dyn_index_vec3_int(_uuO[21].xyz, int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) * (1.0 - sce1)) + sce3));
+dyn_index_write_vec3_int(scdc, s1045, s1046);
+(scde += sce3);
+(scdf += dyn_index_vec3_int(scdc, int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))));
+}
+}
+float sfc3 = {0};
+if ((scdf > 0.0))
+{
+(sfc3 = (scde / scdf));
+}
+else
+{
+(sfc3 = 0.0);
+}
+return vec4_ctor(scdc, sfc3);
+}
+float f_depthAt(in float sce6, in float sce7)
+{
+bool sfc4 = (sce6 < 0.0);
+if ((!sfc4))
+{
+(sfc4 = (sce6 >= 384.0));
+}
+if (sfc4)
+{
+(sce6 -= (384.0 * floor((sce6 / 384.0))));
+}
+(sce7 = clamp(sce7, 0.0, 190.998993));
+int sce8 = min(int_ctor(sce6), 383);
+int sce9 = int_ctor(sce7);
+int sfc5 = {0};
+if (((sce8 + 1) < 384))
+{
+(sfc5 = (sce8 + 1));
+}
+else
+{
+(sfc5 = 0);
+}
+int scea = sfc5;
+float sceb = (sce6 - float_ctor_int(sce8));
+float scec = (sce7 - float_ctor_int(sce9));
+return ((((gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(sce8, sce9), 0).x * (1.0 - sceb)) + (gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(scea, sce9), 0).x * sceb)) * (1.0 - scec)) + (((gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(sce8, (sce9 + 1)), 0).x * (1.0 - sceb)) + (gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(scea, (sce9 + 1)), 0).x * sceb)) * scec));
+}
+float f_waterMottle(in float scee, in float scef, in float scf0)
+{
+int sfc6 = {0};
+if ((scef < 0.0))
+{
+(sfc6 = 0);
+}
+else
+{
+int sfc7 = {0};
+if ((scef > 191.0))
+{
+(sfc7 = 191);
+}
+else
+{
+(sfc7 = int_ctor(scef));
+}
+(sfc6 = sfc7);
+}
+int scf1 = sfc6;
+float scf2 = ((((3.14159274 * sbfb) / 191.0) / 0.666666687) * f_cosLat_int(scf1));
+float scf3 = {2.66666675};
+float scf4 = {0.0};
+float scf5 = {0.0900000036};
+(scf2 *= 0.25);
+float scf6 = ((scf0 / 1000.0) * 1.5);
+float scf7 = ((sbfc * 3.0999999) + 29.0);
+{ for(int scf8 = {0}; (scf8 < (2 + _uuNoUnroll)); (scf8++))
+{
+float scf9 = ((scf2 / scf6) - 1.0);
+if ((scf9 <= 0.0))
+{
+break;
+}
+float sfc8 = {0};
+if ((scf9 < 1.0))
+{
+(sfc8 = scf9);
+}
+else
+{
+(sfc8 = 1.0);
+}
+(scf4 += ((sfc8 * scf5) * (f_detailN(((scee * scf3) + scf7), ((scef * scf3) + scf7)) - 0.5)));
+(scf2 *= 0.25);
+(scf3 *= 4.0);
+(scf5 *= 0.600000024);
+}
+}
+float sfc9 = {0};
+if ((scf4 != 0.0))
+{
+(sfc9 = (1.0 + scf4));
+}
+else
+{
+(sfc9 = 1.0);
+}
+return sfc9;
+}
+float f_beltWind(in float scfb, in float scfc)
+{
+float scfd = min(90.0, abs(((scfb * 180.0) / 3.14159274)));
+int scfe = {1};
+{ for(int scff = {1}; (scff < (10 + _uuNoUnroll)); (scff++))
+{
+bool sfca = (scfe < 10);
+if (sfca)
+{
+(sfca = (gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scfe, 26), 0).x < scfd));
+}
+if (sfca)
+{
+(scfe++);
+}
+}
+}
+float3 sd00 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((scfe - 1), 26), 0).xyz;
+float3 sd01 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scfe, 26), 0).xyz;
+float sd02 = ((scfd - sd00.x) / (sd01.x - sd00.x));
+float sd03 = (sd00.y + ((sd01.y - sd00.y) * sd02));
+float sd04 = (sd00.z + ((sd01.z - sd00.z) * sd02));
+float sd05 = (sqrt(((sd03 * sd03) + (sd04 * sd04))) * scfc);
+float sfcb = {0};
+if ((sd05 > 0.5))
+{
+(sfcb = sd05);
+}
+else
+{
+(sfcb = 0.5);
+}
+return sfcb;
+}
+float3 f_seaLight(in float3 sd07, in float sd08, in float3 sd09, in float3 sd0a, in float3 sd0b, in float sd0c, in float3 sd0d, in float sd0e, in float sd0f, in float sd10)
+{
+float sd11 = (-dot(sd0a, sd09));
+if ((sd11 < 0.00100000005))
+{
+(sd11 = 0.00100000005);
+}
+float sd12 = dot(sd0b, sd09);
+float sd13 = sd12;
+float sd14 = (f_lsSunSoft(sd12) * sd0f);
+float sd15 = ((sd12 * 2.5) + 0.300000012);
+float sd16 = (sd0e * f_cl01(sd15));
+float sd17 = (0.0299999993 + (0.119999997 * sd16));
+float sd18 = (sd14 + sd17);
+float sfcc = {0};
+if ((sd0c > 0.0))
+{
+(sfcc = sd0c);
+}
+else
+{
+(sfcc = 0.0);
+}
+float sd19 = sqrt(sfcc);
+float3 sd1a = f_roughRefl(sd11, sd19);
+float3 sd1b = (sd0a + ((2.0 * sd11) * sd09));
+float sd1c = (dot(sd1b, sd09) + sd1a.z);
+float sfcd = {0};
+if ((sd1c < 0.0))
+{
+(sfcd = 0.0);
+}
+else
+{
+float sfce = {0};
+if ((sd1c > 1.0))
+{
+(sfce = 1.0);
+}
+else
+{
+(sfce = sd1c);
+}
+(sfcd = sfce);
+}
+(sd1c = sfcd);
+float3 sd1d = f_skyLight(sd0d, sd16, sd1c, dot(sd1b, sd0b), sbfa);
+float sd1e = sd1a.x;
+float sd1f = sd1a.y;
+float sd20 = (sd1e + sd1f);
+float sd21 = ((1.0 - sd20) * sd18);
+float sd22 = ((sd1f * sd18) * 0.5);
+float3 sd23 = ((sd07 * (sd21 + sd22)) + (sd1d * sd1e));
+bool sfcf = (sd12 > 0.0);
+if (sfcf)
+{
+(sfcf = (sd13 > 0.0));
+}
+if (sfcf)
+{
+float3 sd24 = (sd0b - sd0a);
+(sd24 /= length(sd24));
+float sd25 = dot(sd24, sd09);
+float sfd0 = {0};
+if ((sd0c > 0.00039999999))
+{
+(sfd0 = sd0c);
+}
+else
+{
+(sfd0 = 0.00039999999);
+}
+float sd26 = sfd0;
+if ((sd25 > 0.0500000007))
+{
+float sd27 = (sd25 * sd25);
+float sd28 = (((1.0 - sd27) / sd27) / sd26);
+if ((sd28 < 30.0))
+{
+float sd29 = (exp((-sd28)) / (3.14159274 * sd26));
+float sd2a = f_fresnelOf(dot(sd24, sd0b));
+float sd2b = sqrt(sd26);
+float sd2c = ((((((3.14159274 * sd2a) * sd29) / (((4.0 * sd11) * sd27) * sd27)) * f_smithOf(sd11, sd2b)) * f_smithOf(sd13, sd2b)) * sd0f);
+float sd2d = f_glintK(sd2c);
+float sfd1 = {0};
+if ((sd12 > 1.0))
+{
+(sfd1 = 1.0);
+}
+else
+{
+(sfd1 = sd12);
+}
+int sd2e = int_ctor((sfd1 * 255.0));
+float3 sd2f = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(sd2e, 1), 0).xyz;
+float sfd2 = {0};
+if ((sd2f.x > sd23.x))
+{
+(sfd2 = ((sd2f.x - sd23.x) * sd2d));
+}
+else
+{
+(sfd2 = 0.0);
+}
+float sfd3 = {0};
+if ((sd2f.y > sd23.y))
+{
+(sfd3 = ((sd2f.y - sd23.y) * sd2d));
+}
+else
+{
+(sfd3 = 0.0);
+}
+float sfd4 = {0};
+if ((sd2f.z > sd23.z))
+{
+(sfd4 = ((sd2f.z - sd23.z) * sd2d));
+}
+else
+{
+(sfd4 = 0.0);
+}
+(sd23 += vec3_ctor(sfd2, sfd3, sfd4));
+}
+}
+}
+if ((sd10 > 0.0))
+{
+float sd30 = (sd10 * 0.600000024);
+float sd31 = (((_uuO[23].w * 255.0) * sd18) + (0.100000001 * sd1d.z));
+(sd23 += (vec3_ctor((sd31 - sd23.x), (sd31 - sd23.y), ((sd31 * 1.01999998) - sd23.z)) * sd30));
+}
+return sd23;
+}
+float3 f_seaFar(in float3 sd33, in float sd34, in float sd35, in float3 sd36, in float3 sd37, in float sd38, in float sd39)
+{
+float sd3a = dot(sd37, sd33);
+float sd3b = (-dot(sd36, sd33));
+if ((sd3b < 0.00100000005))
+{
+(sd3b = 0.00100000005);
+}
+float sd3c = (_uuO[21].w * _uuO[21].w);
+float sd3d = sqrt(max(0.0, (1.0 - ((1.0 - (sd3b * sd3b)) / sd3c))));
+float sd3e = sqrt(max(0.0, (1.0 - ((1.0 - (sd3a * sd3a)) / sd3c))));
+float sd3f = f_depthAt(sd34, sd35);
+if ((sce4 >= 0.0))
+{
+(sd3f = min(sd3f, sce4));
+}
+float sfd5 = {0};
+if ((sd3f < 60.0))
+{
+(sfd5 = f_bedRockFar(sd33, sd38));
+}
+else
+{
+(sfd5 = 0.349999994);
+}
+float4 sd40 = f_waterBody(sd3f, sd3d, sd3e, sfd5);
+float3 sd41 = (sd40.xyz * f_waterMottle(sd34, sd35, sd38));
+float sd42 = {0.0};
+float sd43 = {1.0};
+if (((sbf9 & 193) != 0))
+{
+float sfd6 = {0};
+if (((sbf9 & 1) != 0))
+{
+(sfd6 = f_cloudCover_int((sd34 + sbfd), sd35, 1000000000.0, 5));
+}
+else
+{
+(sfd6 = 0.0);
+}
+(sd42 = sfd6);
+if ((sd3a > 0.0199999996))
+{
+float sd44 = min((2.0 / sd3a), 165.0);
+float2 sd45 = f_offTexel(sd33, (sd37 * sd44));
+float sfd7 = {0};
+if ((sd38 > 700.0))
+{
+(sfd7 = sd38);
+}
+else
+{
+(sfd7 = 700.0);
+}
+(sd43 = (1.0 - (0.720000029 * f_cloudAt_int((sd34 + sd45.x), (sd35 + sd45.y), (sd33 + (sd37 * (sd44 / sbfb))), sfd7, 2))));
+}
+}
+float sfd8 = {0};
+if ((_uuO[14].w > 0.5))
+{
+(sfd8 = (1.0 + sd42));
+}
+else
+{
+(sfd8 = 1.0);
+}
+float sd46 = (f_beltWind(asin(clamp(sd33.z, -1.0, 1.0)), sbfe) * sfd8);
+float3 sd47 = _uuO[13].xyz;
+float3 sd48 = f_seaLight(sd41, sd40.w, sd33, sd36, sd37, (0.00300000003 + (0.00511999987 * sd46)), sd47, _uuO[13].w, sd43, (3.83999986e-06 * pow(min(sd46, 28.0), 3.41000009)));
+if ((sd39 > 0.0))
+{
+float sd49 = ((0.0299999993 + f_lsSunSoft(sd3a)) + f_fsSilver(dot(sd36, sd37), sd3a));
+(sd48 += (((_uuO[9].xyz * sd49) - sd48) * sd39));
+}
+return sd48;
+}
+float f_hiHeight(in float2 sd4f)
+{
+return (((gl_texture2DLod(_uuHi, sd4f, 0.0).w * 255.0) - 128.0) / 1000.0);
+}
+float f_fbmg_int_int(in float3 sd51, in int sd52, in int sd53)
+{
+float sd54 = {0.5};
+float sd55 = {1.0};
+float sd56 = {0.0};
+float sd57 = {0.0};
+{ for(int sd58 = {0}; (sd58 < (3 + _uuNoUnroll)); (sd58++))
+{
+if ((sd58 >= sd53))
+{
+break;
+}
+(sd56 += (sd54 * f_noise3_int((sd51 * sd55), (sd52 + (sd58 * 31)))));
+(sd57 += sd54);
+(sd54 *= 0.5);
+(sd55 *= 2.02999997);
+}
+}
+return (sd56 / sd57);
+}
+float f_hiShelf(in float3 sd5a, in float sd5b, inout float3 sd5c)
+{
+float sd5d = asin(clamp(sd5a.z, -1.0, 1.0));
+float sd5e = atan_emu(sd5a.y, sd5a.x);
+float sd5f = (sd5e / 6.28318548);
+if ((sd5f < 0.0))
+{
+(sd5f += 1.0);
+}
+float2 sd60 = vec2_ctor((sd5f + 0.00048828125), (((((sd5d / 3.14159274) + 0.5) * 511.0) + 0.5) / 512.0));
+float sd61 = ((sd5b * 1024.0) / 6.28318548);
+float sd62 = max(0.0, log2(max((sd61 * 0.699999988), 1.0)));
+float4 sd63 = gl_texture2DLod(_uuHi, sd60, sd62);
+(sd5c = (sd63.xyz * 255.0));
+float sd64 = clamp((sd61 * 0.699999988), 0.0500000007, 1.5);
+float sd65 = (((sd63.w * 255.0) - 128.0) / 1000.0);
+float sd66 = f_hiHeight((sd60 + vec2_ctor((sd64 / 1024.0), 0.0)));
+float sd67 = f_hiHeight((sd60 + vec2_ctor(0.0, (sd64 / 512.0))));
+float sd68 = (abs((sd66 - sd65)) + abs((sd67 - sd65)));
+float sd69 = sd65;
+if ((abs(sd65) < 0.159999996))
+{
+float3 sd6a = vec3_ctor(sd5a.x, sd5a.z, sd5a.y);
+int sd6b = int_ctor(_uuHiK.y);
+float sd6c = clamp(((0.0250000004 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+float sd6d = clamp(((0.00333333341 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+float sd6e = clamp(((0.00039999999 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+float sd6f = ((f_fbmg_int_int((sd6a * 40.0), (sd6b + 5), 3) - 0.5) * sd6c);
+float sd70 = lerp(0.280000001, (0.5 - (abs((f_fbmg_int_int((sd6a * 300.0), (sd6b + 7), 3) - 0.5)) * 2.0)), sd6d);
+float sfd9 = {0};
+if ((sd6e > 0.0))
+{
+(sfd9 = ((f_fbmg_int_int((sd6a * 2500.0), (sd6b + 9), 2) - 0.5) * sd6e));
+}
+else
+{
+(sfd9 = 0.0);
+}
+float sd71 = sfd9;
+float sd72 = ((0.319999993 + (0.680000007 * clamp(((sd65 - 0.0199999996) / 0.5), 0.0, 1.0))) * _uuHiK.z);
+(sd69 += (sd72 * (((sd6f * 0.300000012) + ((sd70 * 0.239999995) * (0.5 + (max(0.0, sd6f) * 3.0)))) + (sd71 * 0.0799999982))));
+float sd73 = clamp(((3.33333337e-05 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+if ((sd73 > 0.0))
+{
+(sd69 += (((f_noise3_int((sd6a * 30000.0), (sd6b + 11)) - 0.5) * min((20.0 / _uuHiK.w), 0.00249999994)) * sd73));
+}
+}
+(sce4 = (max(0.0, (-sd69)) * _uuHiK.w));
+return clamp((0.5 - (sd65 / max(sd68, 0.00150000001))), 0.0, 1.0);
+}
+float f_shelfDepth(in float3 sd75, in float sd76)
+{
+if ((_uuHiK.x < 0.5))
+{
+(sce4 = -1.0);
+return -1.0;
+}
+float3 sd77 = {0, 0, 0};
+f_hiShelf(sd75, sd76, sd77);
+return sce4;
+}
+float f_hazeTauG(in float sd7d, in float sd7e, in float sd7f, in float sd80)
+{
+float sd81 = exp(((-max(sd7f, 0.0)) / 1200.0));
+float sd82 = (sd80 - sd7f);
+bool sfda = (sd82 > -1.0);
+if (sfda)
+{
+(sfda = (sd82 < 1.0));
+}
+if (sfda)
+{
+return ((sd7d * sd7e) * sd81);
+}
+float sd83 = exp(((-max(sd80, 0.0)) / 1200.0));
+return ((((sd7d * sd7e) * 1200.0) * (sd81 - sd83)) / sd82);
+}
+float2 f_texUVG(in float3 sd85)
+{
+float sd86 = asin(clamp(sd85.z, -1.0, 1.0));
+float sd87 = atan_emu(sd85.y, sd85.x);
+float sd88 = mod_emu(((sd87 / 6.28318548) * 384.0), 384.0);
+return vec2_ctor(sd88, clamp((((sd86 / 3.14159274) + 0.5) * 191.0), 0.0, 190.998993));
+}
+float3 f_toMap(in float3 sd8a)
+{
+return (((_uuS[6]._uuS.xyz * sd8a.x) + (_uuS[7]._uuS.xyz * sd8a.y)) + (_uuS[8]._uuS.xyz * sd8a.z));
+}
+float2 f_mapAtG(in float sd8c, in float sd8d, in float sd8e, inout float3 sd8f)
+{
+float sd90 = _uuS[1]._uuS.y;
+float3 sd91 = (((_uuS[8]._uuS.xyz * (sd90 + sd8e)) + (_uuS[6]._uuS.xyz * sd8c)) + (_uuS[7]._uuS.xyz * sd8d));
+(sd8f = (sd91 / length(sd91)));
+if ((sqrt(((sd8c * sd8c) + (sd8d * sd8d))) < 60000.0))
+{
+return vec2_ctor(((_uuS[11]._uuS.z + (_uuS[12]._uuS.x * sd8c)) + (_uuS[12]._uuS.y * sd8d)), ((_uuS[11]._uuS.w + (_uuS[12]._uuS.z * sd8c)) + (_uuS[12]._uuS.w * sd8d)));
+}
+return f_texUVG(sd8f);
+}
+float f_sinLat(in float3 sd93)
+{
+return clamp(dot(vec3_ctor(_uuS[6]._uuS.z, _uuS[7]._uuS.z, _uuS[8]._uuS.z), sd93), -1.0, 1.0);
+}
+float f_c3n3(in float3 sda1)
+{
+float sda2 = floor(sda1.z);
+float sda3 = (sda1.z - sda2);
+(sda3 = ((sda3 * sda3) * (3.0 - (2.0 * sda3))));
+return lerp(f_detailN((sda1.x + (sda2 * 37.7000008)), (sda1.y + (sda2 * 17.2999992))), f_detailN((sda1.x + ((sda2 + 1.0) * 37.7000008)), (sda1.y + ((sda2 + 1.0) * 17.2999992))), sda3);
+}
+_sC3Col_0 f_c3Col_int(in float3 sda6, in float sda7, in int sda8)
+{
+_sC3Col_0 sda9 = {0, 0, 0, 0, 0};
+(sda9._ua = 0.0);
+(sda9._uzB = 0.0);
+(sda9._uth = 1.0);
+(sda9._utau = 0.0);
+(sda9._ufc = 0.0);
+float2 sdaa = f_texUVG(sda6);
+float sdab = {0.0};
+float sdac = {0.0};
+float sdad = {0.0};
+if (((sbf9 & 1) != 0))
+{
+(sdab = f_cloudCover_int((sdaa.x + sbfd), sdaa.y, sda7, sda8));
+}
+if (((sbf9 & 64) != 0))
+{
+int sfdb = {0};
+if ((sdaa.y < 0.0))
+{
+(sfdb = 0);
+}
+else
+{
+int sfdc = {0};
+if ((sdaa.y > 191.0))
+{
+(sfdc = 191);
+}
+else
+{
+(sfdc = int_ctor(sdaa.y));
+}
+(sfdb = sfdc);
+}
+int sdae = sfdb;
+(sdac = f_cumulusAt(((mod_emu((sdaa.x + sbfd), 384.0) * sc02) * f_cosLat_int(sdae)), (sdaa.y * sc02), (sda7 / 1000.0)));
+}
+if (((sbf9 & 128) != 0))
+{
+(sdad = f_stormCover(sda6));
+}
+float sdaf = (1.0 - (((1.0 - sdab) * (1.0 - sdac)) * (1.0 - sdad)));
+if ((sdaf < 0.00400000019))
+{
+return sda9;
+}
+float4 sdb0 = _uuS[27]._uuS;
+float2 sdb1 = (sda6.xy * _uuS[1]._uuS.y);
+float sdb2 = f_detailN(((sdb1.x / 2400.0) + 3.0999999), ((sdb1.y / 2400.0) + 8.80000019));
+float sdb3 = f_detailN(((sdb1.x / 9000.0) + 41.0), ((sdb1.y / 9000.0) + 5.0));
+float sdb4 = {0.0};
+if ((sdab > 0.00400000019))
+{
+(sdb4 = (300.0 + (500.0 * pow(sdab, 0.600000024))));
+}
+if ((sdac > 0.00400000019))
+{
+(sdb4 = max(sdb4, (450.0 + (((2300.0 * sdb0.z) * pow(sdac, 0.600000024)) * (0.699999988 + (0.600000024 * sdb2))))));
+}
+if ((sdad > 0.00400000019))
+{
+(sdb4 = max(sdb4, (1500.0 * (0.600000024 + (0.400000006 * sdad)))));
+}
+(sda9._ua = sdaf);
+(sda9._uzB = (sdb0.x + ((140.0 * (sdb3 - 0.5)) * 2.0)));
+(sda9._uth = max(min((sdb4 * sdb0.y), 6000.0), 60.0));
+(sda9._utau = ((-log((1.0 - (0.985000014 * sdaf)))) * sdb0.w));
+(sda9._ufc = (sdac / ((sdab + sdac) + 0.00100000005)));
+return sda9;
+}
+float f_c3Bump(in float sdb6, in float sdb7)
+{
+bool sfdd = (sdb6 <= 0.0);
+if ((!sfdd))
+{
+(sfdd = (sdb6 >= 1.0));
+}
+if (sfdd)
+{
+return 0.0;
+}
+float sdb8 = (1.0 - sdb6);
+return (((((((1.0 - sdb7) * 30.0) * sdb6) * sdb6) * sdb8) * sdb8) + ((((sdb7 * 12.0) * sdb6) * sdb8) * sdb8));
+}
+float f_c3Dens0__sC3Col_0(in _sC3Col_0 sdba, in float sdbb)
+{
+return ((sdba._utau * f_c3Bump(((sdbb - sdba._uzB) / sdba._uth), sdba._ufc)) / sdba._uth);
+}
+float f_c3Erode(in float3 sdbd, in float sdbe, in float sdbf)
+{
+float sdc0 = ((0.649999976 * f_c3n3((sdbd / 650.0))) + (0.349999994 * f_c3n3(((sdbd / 190.0) + 7.69999981))));
+return smoothstep(0.0, 0.550000012, (((sdc0 - ((1.0 - sdbe) * 0.5)) + 0.150000006) - (0.219999999 * sdbf)));
+}
+float f_c3SunLit(in float3 sdc2, in float3 sdc3, in float sdc4)
+{
+float sdc5 = max(0.0599999987, sdc3.z);
+float sdc6 = {0.0};
+float sdc7 = _uuS[27]._uuS.x;
+{ for(int sdc8 = {0}; (sdc8 < (4 + _uuNoUnroll)); (sdc8++))
+{
+float sdc9 = (sdc7 + sd9e[int_ctor(clamp(float_ctor_int(sdc8), 0.0, 3.0))]);
+float sdca = min((sdc9 / sdc5), 165000.0);
+float3 sdcb = {0, 0, 0};
+f_mapAtG((sdc2.x + (sdc3.x * sdca)), (sdc2.y + (sdc3.y * sdca)), sdc9, sdcb);
+_sC3Col_0 sdcc = f_c3Col_int(sdcb, sdc4, 2);
+bool sfdf = (sdcc._ua > 0.00400000019);
+if (sfdf)
+{
+(sfdf = (sdc9 > sdcc._uzB));
+}
+bool sfde = sfdf;
+if (sfde)
+{
+(sfde = (sdc9 < (sdcc._uzB + sdcc._uth)));
+}
+if (sfde)
+{
+(sdc6 += ((f_c3Dens0__sC3Col_0(sdcc, sdc9) * sd9f[int_ctor(clamp(float_ctor_int(sdc8), 0.0, 3.0))]) / sdc5));
+}
+}
+}
+return (1.0 - (0.720000029 * (1.0 - exp(((-sdc6) * 1.14999998)))));
+}
+float f_wxSq(in float sdf0)
+{
+return (sdf0 * sdf0);
+}
+float f_wxSeq(in float sdf2, in float sdf3, in float sdf4, in float sdf5, in float sdf6, in float sdf7)
+{
+float sdf8 = smoothstep(sdf2, sdf3, sdf7);
+float sfe0 = {0};
+if ((sdf5 > 1.0))
+{
+(sfe0 = sdf8);
+}
+else
+{
+(sfe0 = (sdf8 * (1.0 - ((1.0 - sdf6) * smoothstep(sdf4, sdf5, sdf7)))));
+}
+return sfe0;
+}
+float2 f_wxWind(in float sdfa, in float sdfb)
+{
+float sdfc = abs(sdfa);
+float sdfd = smoothstep(0.349999994, 0.550000012, sdfc);
+float sfe1 = {0};
+if ((sdfa < 0.0))
+{
+(sfe1 = -1.0);
+}
+else
+{
+(sfe1 = 1.0);
+}
+float sdfe = sfe1;
+float sdff = ((0.899999976 * sdfd) - (0.699999988 * (1.0 - sdfd)));
+(sdff *= (1.0 - (smoothstep(0.879999995, 0.980000019, sdfc) * 1.60000002)));
+float se00 = ((0.219999999 * sin((sdfc * 6.28319979))) * sdfe);
+float sfe2 = {0};
+if ((sdfb > 1.5))
+{
+(sfe2 = 1.89999998);
+}
+else
+{
+float sfe3 = {0};
+if ((sdfb > 0.5))
+{
+(sfe3 = 1.29999995);
+}
+else
+{
+(sfe3 = 1.0);
+}
+(sfe2 = sfe3);
+}
+float se01 = sfe2;
+float sfe4 = {0};
+if ((sdfb > 1.5))
+{
+(sfe4 = 0.550000012);
+}
+else
+{
+float sfe5 = {0};
+if ((sdfb > 0.5))
+{
+(sfe5 = 0.25);
+}
+else
+{
+(sfe5 = 0.0);
+}
+(sfe4 = sfe5);
+}
+float se02 = (sfe4 * sdfe);
+(sdff *= se01);
+(se00 *= se01);
+float se03 = cos(se02);
+float se04 = sin(se02);
+return vec2_ctor(((sdff * se03) - (se00 * se04)), ((sdff * se04) + (se00 * se03)));
+}
+float f_wxTurn(in float se06)
+{
+float4 se07 = _uuS[30]._uuS;
+float sfe6 = {0};
+if ((se06 < 1.10000002))
+{
+(sfe6 = se07.x);
+}
+else
+{
+float sfe7 = {0};
+if ((se06 < 1.39999998))
+{
+(sfe7 = se07.y);
+}
+else
+{
+float sfe8 = {0};
+if ((se06 < 1.79999995))
+{
+(sfe8 = se07.z);
+}
+else
+{
+(sfe8 = se07.w);
+}
+(sfe7 = sfe8);
+}
+(sfe6 = sfe7);
+}
+return sfe6;
+}
+float3 f_wxDrift(in float3 se09, in float se0a)
+{
+float se0b = (f_wxTurn(se0a) * 6.28318548);
+float se0c = cos(se0b);
+float se0d = sin(se0b);
+return vec3_ctor(((se0c * se09.x) - (se0d * se09.y)), ((se0d * se09.x) + (se0c * se09.y)), se09.z);
+}
+float3 f_wxP(in float3 se0f, in float se10, in float se11, in float se12, in float se13)
+{
+return (f_wxDrift(se0f, se13) * ((_uuS[1]._uuS.y / se11) + (se10 / se12)));
+}
+float2 f_wxFib(in float3 se15, in float se16, in float se17, in float se18)
+{
+float se19 = (_uuS[1]._uuS.y / 1000.0);
+float se1a = frac(((atan_emu(se15.y, se15.x) / 6.28318548) + f_wxTurn(se16)));
+float se1b = (256.0 * max(1.0, floor(((((6.28318548 * se19) * 0.707000017) / (256.0 * se17)) + 0.5))));
+return vec2_ctor((se1a * se1b), ((clamp(se15.z, -1.0, 1.0) * se19) / se18));
+}
+float f_wxMask(in float se1d, in float se1e, in float se1f)
+{
+return smoothstep(0.0, 1.0, (((se1d - (1.0 - se1e)) + (0.5 * se1f)) / se1f));
+}
+float f_wxTrop(in float se21)
+{
+return lerp(12500.0, 8500.0, pow(smoothstep(0.0, 1.0, abs(se21)), 1.39999998));
+}
+float f_wxCoarse(in float2 se23)
+{
+float se24 = ((frac((se23.x / 384.0)) * 128.0) - 0.5);
+float se25 = clamp((((se23.y / 191.0) * 64.0) - 0.5), 0.0, 62.9990005);
+int se26 = ((int_ctor(floor(se24)) + 128) % 128);
+int se27 = int_ctor(se25);
+int se28 = ((se26 + 1) % 128);
+float se29 = frac(se24);
+float se2a = (se25 - float_ctor_int(se27));
+return lerp(lerp(gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se26, (27 + se27)), 0).x, gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se28, (27 + se27)), 0).x, se29), lerp(gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se26, ((27 + se27) + 1)), 0).x, gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se28, ((27 + se27) + 1)), 0).x, se29), se2a);
+}
+float2 f_wxGround(in float2 se2c)
+{
+float4 se2d = _uuS[31]._uuS;
+float se2e = f_wxCoarse(se2c);
+if ((se2d.z < 1.0))
+{
+return vec2_ctor(se2e);
+}
+float se2f = (6.28318548 / se2d.z);
+float se30 = mod_emu(((frac((se2c.x / 384.0)) * se2d.z) - se2d.x), se2d.z);
+float se31 = (((((se2c.y / 191.0) - 0.5) * 3.14159274) / se2f) - se2d.y);
+float se32 = {95.0};
+bool sfeb = (se30 <= 0.0);
+if ((!sfeb))
+{
+(sfeb = (se31 <= 0.0));
+}
+bool sfea = sfeb;
+if ((!sfea))
+{
+(sfea = (se30 >= se32));
+}
+bool sfe9 = sfea;
+if ((!sfe9))
+{
+(sfe9 = (se31 >= se32));
+}
+if (sfe9)
+{
+return vec2_ctor(se2e);
+}
+int se33 = min(int_ctor(se30), 94);
+int se34 = min(int_ctor(se31), 94);
+float se35 = (se30 - float_ctor_int(se33));
+float se36 = (se31 - float_ctor_int(se34));
+float se37 = clamp((min(min(se30, se31), min((se32 - se30), (se32 - se31))) / 8.0), 0.0, 1.0);
+float2 se38 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((160 + se33), (27 + se34)), 0).xy;
+float2 se39 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(((160 + se33) + 1), (27 + se34)), 0).xy;
+float2 se3a = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((160 + se33), ((27 + se34) + 1)), 0).xy;
+float2 se3b = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(((160 + se33) + 1), ((27 + se34) + 1)), 0).xy;
+return lerp(vec2_ctor(se2e), lerp(lerp(se38, se39, se35), lerp(se3a, se3b, se35), se36), se37);
+}
+void f_wxTerrain(in float2 se3d, inout float se3e, inout float2 se3f, inout float se40)
+{
+float se41 = (se3d.x - (384.0 * floor((se3d.x / 384.0))));
+float se42 = clamp(se3d.y, 0.0, 190.998993);
+int se43 = min(int_ctor(se41), 383);
+int se44 = int_ctor(se42);
+int sfec = {0};
+if (((se43 + 1) < 384))
+{
+(sfec = (se43 + 1));
+}
+else
+{
+(sfec = 0);
+}
+int se45 = sfec;
+float se46 = (se41 - float_ctor_int(se43));
+float se47 = (se42 - float_ctor_int(se44));
+float se48 = _uuS[1]._uuS.y;
+float se49 = {3.0};
+float se4a = {2.984375};
+(se3e = f_wxCoarse(se3d));
+float se4b = (((6.28318548 * se48) * f_cosLat_int(se44)) / 128.0);
+float se4c = ((3.14159274 * se48) / 64.0);
+(se3f = vec2_ctor(((f_wxCoarse((se3d + vec2_ctor((0.5 * se49), 0.0))) - f_wxCoarse((se3d - vec2_ctor((0.5 * se49), 0.0)))) / se4b), ((f_wxCoarse((se3d + vec2_ctor(0.0, (0.5 * se4a)))) - f_wxCoarse((se3d - vec2_ctor(0.0, (0.5 * se4a))))) / se4c)));
+(se40 = lerp(lerp(gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se43, se44), 0).z, gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se45, se44), 0).z, se46), lerp(gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se43, (se44 + 1)), 0).z, gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se45, (se44 + 1)), 0).z, se46), se47));
+}
+float f_wxSeaAt(in float2 se4e)
+{
+float se4f = (se4e.x - (384.0 * floor((se4e.x / 384.0))));
+float se50 = clamp(se4e.y, 0.0, 190.998993);
+return gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(min(int_ctor(se4f), 383), int_ctor(se50)), 0).z;
+}
+_sWx_0 f_wxBroad(in float3 se52, in float2 se53, in float se54, in float3 se55)
+{
+_sWx_0 se56 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+float4 se57 = _uuS[29]._uuS;
+float se58 = se52.z;
+float se59 = abs(se58);
+float se5a = _uuS[1]._uuS.y;
+(se56._upc = se55);
+float se5b = {0};
+float se5c = {0};
+float2 se5d = {0, 0};
+f_wxTerrain(se53, se5b, se5d, se5c);
+float se5e = f_wxGround(se53).x;
+float se5f = max(length(se52.xy), 0.0500000007);
+(se56._uev = (vec3_ctor((-se52.y), se52.x, 0.0) / se5f));
+(se56._unv = cross(se52, se56._uev));
+(se56._uwl = f_wxWind(se58, 0.0));
+(se56._uwm = f_wxWind(se58, 1.0));
+(se56._uwh = f_wxWind(se58, 2.0));
+float se60 = max(sqrt(max((1.0 - (se58 * se58)), 0.0)), 0.200000003);
+float se61 = f_wxCoarse((se53 - (vec2_ctor((se56._uwl.x / se60), se56._uwl.y) * 1.29999995)));
+float se62 = ((0.400000006 * se5c) + (0.150000006 * (((f_wxSeaAt((se53 + float2(2.5, 0.0))) + f_wxSeaAt((se53 - float2(2.5, 0.0)))) + f_wxSeaAt((se53 + float2(0.0, 2.5)))) + f_wxSeaAt((se53 - float2(0.0, 2.5))))));
+if ((_uuS[38]._uuS.x > 1.5))
+{
+(se5c = min((se5c * _uuS[38]._uuS.x), 1.0));
+(se62 = min((se62 * _uuS[38]._uuS.x), 1.0));
+}
+float3 se63 = gl_texture2DFetch(_uuFace, ivec2_ctor_int_int(min(int_ctor((se53.x - (384.0 * floor((se53.x / 384.0))))), 383), int_ctor(clamp(se53.y, 0.0, 190.998993))), 0).xyz;
+float se64 = (clamp(((((se63.x - se63.y) * 4.0) + ((se63.x - se63.z) * 0.899999976)) - 0.119999997), 0.0, 1.0) * (1.0 - se5c));
+float se65 = (smoothstep(0.779999971, 0.899999976, min(min(se63.x, se63.y), se63.z)) * (1.0 - se5c));
+float sfed = {0};
+if (((sbf9 & 1) != 0))
+{
+(sfed = f_cloudCover_int((se53.x + sbfd), se53.y, 1000000000.0, 1));
+}
+else
+{
+(sfed = 0.0);
+}
+float se66 = sfed;
+float se67 = se57.w;
+float se68 = se57.z;
+float se69 = _uuS[33]._uuS.w;
+float3 se6a = f_wxDrift((se52 * se5a), 1.25);
+float se6b = ((0.620000005 * f_c3n3(vec3_ctor((se6a.xy / 1900000.0), ((se6a.z / 1900000.0) + se69)))) + (0.379999995 * f_c3n3(vec3_ctor(((se6a.xy / 750000.0) + 5.0999999), ((se6a.z / 750000.0) + (se69 * 2.0))))));
+float se6c = f_c3n3(vec3_ctor(((se6a.xy / 1200000.0) + 9.30000019), (((se6a.z / 1200000.0) + 4.0) + (se69 * 0.699999988))));
+float se6d = f_c3n3(vec3_ctor(((se6a.xy / 400000.0) + 2.70000005), (((se6a.z / 400000.0) + 8.10000038) + (se69 * 1.39999998))));
+float se6e = exp((((-se58) * se58) / 0.0450000018));
+float se6f = exp((-f_wxSq(((se59 - 0.75) / 0.200000003))));
+float se70 = exp((-f_wxSq(((se59 - 0.449999988) / 0.140000001))));
+float se71 = clamp((dot(se5d, se56._uwl) * 70.0), -1.0, 1.0);
+float se72 = (clamp(((se61 - se5b) / 1800.0), 0.0, 1.0) * (1.0 - se5c));
+float se73 = (((((((((0.319999993 + (0.300000012 * se6e)) + (0.25 * se6f)) - (0.280000001 * se70)) + (0.319999993 * se62)) + (0.550000012 * (se66 - 0.300000012))) - (0.419999987 * se64)) + (0.449999988 * (se6c - 0.5))) + (0.280000001 * max(se71, 0.0))) - (0.400000006 * se72));
+(se73 += ((_uuS[36]._uuS.z + (_uuS[37]._uuS.x * (1.0 - smoothstep(0.200000003, 0.550000012, se59)))) + (_uuS[37]._uuS.y * smoothstep(0.600000024, 0.899999976, se59))));
+(se73 = clamp(se73, 0.0199999996, 1.0));
+float se74 = clamp(((se54 - 0.0399999991) * 1.79999995), 0.0, 1.0);
+float se75 = (clamp(((((((0.100000001 + (((0.550000012 * se74) * (1.0 - (0.550000012 * se62))) * (1.0 - (0.25 * se64)))) + ((0.300000012 * se6e) * se73)) + (0.300000012 * max(se71, 0.0))) + (0.25 * (se6d - 0.5))) - (0.25 * se65)) - (0.200000003 * se68)), 0.0, 1.0) * (0.349999994 + (0.649999976 * sqrt(se73))));
+float se76 = (((((se6b + (0.379999995 * (se66 - 0.300000012))) + (0.200000003 * se6f)) - (0.159999996 * se70)) + ((0.100000001 * se6e) * se73)) - (0.100000001 * se64));
+float se77 = smoothstep(0.360000014, 0.75999999, se76);
+if ((se67 > 0.5))
+{
+(se77 = 1.0);
+(se73 = 1.0);
+(se75 = 0.0500000007);
+}
+(se56._uzt = se5e);
+(se56._uzc = se5b);
+(se56._usea = se5c);
+(se56._uhum = se73);
+(se56._uins = se75);
+(se56._usys = se77);
+(se56._ulift = se71);
+(se56._ulee = se72);
+(se56._uheat = se74);
+(se56._udry = se64);
+float se78 = clamp((((250.0 + (2200.0 * pow((1.0 - se73), 1.29999995))) + ((400.0 * se74) * (1.0 - (se73 * 0.5)))) - (420.0 * max(se71, 0.0))), 120.0, 3800.0);
+float se79 = lerp(600.0, 350.0, (smoothstep(0.75, 0.899999976, se73) * smoothstep(0.0799999982, 0.300000012, se62)));
+(se56._ulcl = min(3800.0, max(se79, (se78 + min(500.0, (0.180000007 * max(0.0, (se5e - 800.0))))))));
+(se56._ulcl *= (1.0 + _uuS[36]._uuS.w));
+(se56._ufogF = ((smoothstep(0.550000012, 0.899999976, se73) * (1.0 - se74)) * (1.0 - se75)));
+(se56._ustTop = (max(0.0, se5b) + lerp(lerp(900.0, 500.0, clamp(se73, 0.0, 1.0)), 250.0, se56._ufogF)));
+(se56._ushSt = (pow((1.0 - se75), 1.29999995) * (1.0 - (0.699999988 * smoothstep(0.699999988, 0.920000017, se77)))));
+(se56._utropo = f_wxTrop(se58));
+(se56._uhz = (se56._utropo / 10500.0));
+float se7a = ((f_wxSeq(0.75999999, 0.930000007, 2.0, 3.0, 1.0, se77) * smoothstep(0.300000012, 0.600000024, se73)) + ((0.699999988 * max(se71, 0.0)) * smoothstep(0.550000012, 0.800000012, se73)));
+(se56._ucCi = clamp(((f_wxSeq(0.200000003, 0.460000008, 0.620000005, 0.920000017, 0.5, se77) * (1.0 + (0.800000012 * se68))) + ((0.119999997 * se75) * se73)), 0.0, 1.0));
+(se56._ucCs = (f_wxSeq(0.300000012, 0.460000008, 0.620000005, 0.800000012, 0.0, se77) * 0.949999988));
+(se56._ucAs = clamp(f_wxSeq(0.519999981, 0.699999988, 0.899999976, 1.0, 0.600000024, se77), 0.0, 1.0));
+(se56._ucNs = clamp(se7a, 0.0, 1.0));
+(se56._ucAc = clamp(((((smoothstep(0.100000001, 0.349999994, se77) * (1.0 - smoothstep(0.5, 0.75, se77))) * 0.899999976) + (0.800000012 * se72)) * smoothstep(0.200000003, 0.550000012, se73)), 0.0, 1.0));
+(se56._ucCc = clamp((((smoothstep(0.200000003, 0.5, se77) * (1.0 - smoothstep(0.550000012, 0.800000012, se77))) * 0.5) * (0.5 + se68)), 0.0, 1.0));
+(se56._ucCu = clamp(((se75 * (1.0 - se56._ucNs)) * smoothstep(0.150000006, 0.5, se73)), 0.0, 1.0));
+float sfee = {0};
+if ((se67 > 0.5))
+{
+(sfee = 0.0);
+}
+else
+{
+(sfee = (((0.5 * smoothstep(0.379999995, 0.620000005, se75)) * smoothstep(0.349999994, 0.649999976, se73)) * (1.0 - se56._ucNs)));
+}
+(se56._ucCg = sfee);
+float se7b = (1.0 - abs(((2.0 * f_c3n3(vec3_ctor(((se6a.xy / 550000.0) + 21.0), ((se6a.z / 550000.0) + (se69 * 1.60000002))))) - 1.0)));
+(se56._ucCb = clamp((max((((smoothstep(0.819999993, 0.949999988, se7b) * smoothstep(0.449999988, 0.699999988, se77)) * (1.0 - smoothstep(0.949999988, 1.0, se77))) * (0.349999994 + (0.649999976 * se75))), (((se6e * se73) * se75) * 0.899999976)) * smoothstep(0.25, 0.5, (se75 + (0.300000012 * se73)))), 0.0, 1.0));
+if ((se67 > 0.5))
+{
+(se56._ucCb = 0.0);
+}
+(se56._ucCi = clamp((se56._ucCi * (1.0 + _uuS[35]._uuS.w)), 0.0, 1.0));
+(se56._ucCs = clamp((se56._ucCs * (1.0 + _uuS[36]._uuS.y)), 0.0, 1.0));
+(se56._ucCc = clamp((se56._ucCc * (1.0 + _uuS[36]._uuS.x)), 0.0, 1.0));
+(se56._ucAs = clamp((se56._ucAs * (1.0 + _uuS[35]._uuS.y)), 0.0, 1.0));
+(se56._ucAc = clamp((se56._ucAc * (1.0 + _uuS[35]._uuS.x)), 0.0, 1.0));
+(se56._ucNs = clamp((se56._ucNs * (1.0 + _uuS[35]._uuS.z)), 0.0, 1.0));
+(se56._ucCu = clamp((se56._ucCu * (1.0 + _uuS[34]._uuS.z)), 0.0, 1.0));
+(se56._ucCg = clamp((se56._ucCg * (1.0 + _uuS[34]._uuS.z)), 0.0, 1.0));
+float sfef = {0};
+if ((_uuS[37]._uuS.w > 0.5))
+{
+(sfef = smoothstep(0.600000024, 0.850000024, se59));
+}
+else
+{
+(sfef = 1.0);
+}
+(se56._ucCb = clamp(((se56._ucCb * (1.0 + _uuS[34]._uuS.w)) * sfef), 0.0, 1.0));
+float se7c = se56._uhz;
+bool sff4 = (se66 > 0.00300000003);
+if ((!sff4))
+{
+(sff4 = (se56._ucCu > 0.0199999996));
+}
+bool sff3 = sff4;
+if ((!sff3))
+{
+(sff3 = (se56._ucCg > 0.0199999996));
+}
+bool sff2 = sff3;
+if ((!sff2))
+{
+(sff2 = (se56._ucCb > 0.0199999996));
+}
+bool sff1 = sff2;
+if ((!sff1))
+{
+(sff1 = (se56._ucNs > 0.0199999996));
+}
+bool sff0 = sff1;
+if ((!sff0))
+{
+(sff0 = ((sbf9 & 128) != 0));
+}
+bool se7d = sff0;
+float sff5 = {0};
+if ((!se7d))
+{
+(sff5 = -1000000000.0);
+}
+else
+{
+float sff6 = {0};
+if ((se66 > 0.00300000003))
+{
+(sff6 = max(800.0, ((se56._ulcl * 0.75) + 1400.0)));
+}
+else
+{
+(sff6 = 0.0);
+}
+float sff7 = {0};
+if ((se56._ucCu > 0.0199999996))
+{
+(sff7 = (se56._ulcl + 3200.0));
+}
+else
+{
+(sff7 = 0.0);
+}
+float sff8 = {0};
+if ((se56._ucCg > 0.0199999996))
+{
+(sff8 = (((se56._ulcl + 1500.0) + 2750.0) + 200.0));
+}
+else
+{
+(sff8 = 0.0);
+}
+float sff9 = {0};
+if ((se56._ucCb > 0.0199999996))
+{
+(sff9 = (se56._utropo - se5e));
+}
+else
+{
+(sff9 = 0.0);
+}
+float sffa = {0};
+if ((se56._ucNs > 0.0199999996))
+{
+(sffa = 4200.0);
+}
+else
+{
+(sffa = 0.0);
+}
+(sff5 = max(max(sff6, sff7), max(max(sff8, sff9), sffa)));
+}
+(se56._ulowTop = sff5);
+bool sffb = (se66 <= 0.00300000003);
+if ((!sffb))
+{
+(sffb = (se56._ushSt <= 0.00999999978));
+}
+if (sffb)
+{
+(se56._ustTop = -1000000000.0);
+}
+float sffc = {0};
+bool sffd = (se56._ucAc > 0.0199999996);
+if ((!sffd))
+{
+(sffd = (se56._ucAs > 0.0199999996));
+}
+if (sffd)
+{
+(sffc = (2900.0 * se7c));
+}
+else
+{
+(sffc = 1000000000.0);
+}
+(se56._umidLo = sffc);
+float sffe = {0};
+bool sfff = (se56._ucAc > 0.0199999996);
+if ((!sfff))
+{
+(sfff = (se56._ucAs > 0.0199999996));
+}
+if (sfff)
+{
+(sffe = (5100.0 * se7c));
+}
+else
+{
+(sffe = -1.0);
+}
+(se56._umidHi = sffe);
+float s1000 = {0};
+bool s1002 = (se56._ucCi > 0.0199999996);
+if ((!s1002))
+{
+(s1002 = (se56._ucCs > 0.0199999996));
+}
+bool s1001 = s1002;
+if ((!s1001))
+{
+(s1001 = (se56._ucCc > 0.0199999996));
+}
+if (s1001)
+{
+(s1000 = (6500.0 * se7c));
+}
+else
+{
+(s1000 = 1000000000.0);
+}
+(se56._uhiLo = s1000);
+float s1003 = {0};
+bool s1005 = (se56._ucCi > 0.0199999996);
+if ((!s1005))
+{
+(s1005 = (se56._ucCs > 0.0199999996));
+}
+bool s1004 = s1005;
+if ((!s1004))
+{
+(s1004 = (se56._ucCc > 0.0199999996));
+}
+if (s1004)
+{
+(s1003 = (10300.0 * se7c));
+}
+else
+{
+(s1003 = -1.0);
+}
+(se56._uhiHi = s1003);
+return se56;
+}
+float f_cbCellsId_int(in float se7f, in float se80, in int se81, in float se82, in float se83, in float se84, inout float se85)
+{
+int se86 = int_ctor(floor(se7f));
+int se87 = int_ctor(floor(se80));
+float se88 = {0.0};
+(se85 = 0.0);
+{ for(int se89 = {-1}; (se89 <= (1 + _uuNoUnroll)); (se89++))
+{
+{ for(int se8a = {-1}; (se8a <= (1 + _uuNoUnroll)); (se8a++))
+{
+int se8b = (se86 + se8a);
+int se8c = (se87 + se89);
+if ((f_hash3_int_int_int(se8b, se8c, se81) > se82))
+{
+continue;
+}
+float se8d = ((float_ctor_int(se8b) + 0.150000006) + (0.699999988 * f_hash3_int_int_int(se8b, se8c, (se81 + 2))));
+float se8e = ((float_ctor_int(se8c) + 0.150000006) + (0.699999988 * f_hash3_int_int_int(se8b, se8c, (se81 + 4))));
+float se8f = (0.200000003 + (0.25 * f_hash3_int_int_int(se8b, se8c, (se81 + 6))));
+float se90 = (se7f - se8d);
+float se91 = (se80 - se8e);
+float se92 = (sqrt(((se90 * se90) + (se91 * se91))) / se8f);
+float se93 = (((1.0 - se92) + (0.349999994 * se83)) / se84);
+if ((se93 > 0.0))
+{
+float s1006 = {0};
+if ((se93 >= 1.0))
+{
+(s1006 = (1.0 + 0.0));
+}
+else
+{
+(s1006 = (((se93 * se93) * (3.0 - (2.0 * se93))) + 0.0));
+}
+float se94 = s1006;
+if ((se94 > se88))
+{
+(se88 = (se94 + 0.0));
+(se85 = (f_hash3_int_int_int(se8b, se8c, (se81 + 8)) + 0.0));
+}
+}
+}
+}
+}
+}
+return se88;
+}
+float f_cbCells_int(in float se96, in float se97, in int se98, in float se99, in float se9a, in float se9b)
+{
+float se9c = {0};
+return f_cbCellsId_int(se96, se97, se98, se99, se9a, se9b, se9c);
+}
+_sWxF_0 f_wxFine_int__sWx_0(in float3 se9e, in float2 se9f, in float sea0, in int sea1, in _sWx_0 sea2, in float sea3)
+{
+_sWxF_0 sea4 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+(sea4._ump = 0.0);
+(sea4._ucu = 0.0);
+(sea4._ust = 0.0);
+(sea4._ucb = 0.0);
+(sea4._uanv = 0.0);
+(sea4._ucbid = 0.0);
+(sea4._ucg = 0.0);
+(sea4._ucgid = 0.0);
+int s1007 = {0};
+if ((se9f.y < 0.0))
+{
+(s1007 = 0);
+}
+else
+{
+int s1008 = {0};
+if ((se9f.y > 191.0))
+{
+(s1008 = 191);
+}
+else
+{
+(s1008 = int_ctor(se9f.y));
+}
+(s1007 = s1008);
+}
+int sea5 = s1007;
+(sea4._ucxy = vec2_ctor(((mod_emu((se9f.x + sbfd), 384.0) * sc02) * f_cosLat_int(sea5)), (se9f.y * sc02)));
+if ((sea3 >= 0.0))
+{
+(sea4._ump = sea3);
+}
+else
+{
+if (((sbf9 & 1) != 0))
+{
+(sea4._ump = f_cloudCover_int((se9f.x + sbfd), se9f.y, sea0, sea1));
+}
+}
+if (((sbf9 & 64) != 0))
+{
+(sea4._ucu = f_cumulusAt(sea4._ucxy.x, sea4._ucxy.y, (sea0 / 1000.0)));
+}
+if ((sea2._ucCu > 0.0199999996))
+{
+float sea6 = ((sea0 / 1000.0) / 2.4000001);
+float sea7 = (0.100000001 * sea2._ucCu);
+float sea8 = sea7;
+if ((sea6 < 0.400000006))
+{
+float sea9 = (f_detailN(((sea4._ucxy.x / 0.449999988) + 13.1000004), ((sea4._ucxy.y / 0.449999988) + 7.69999981)) - 0.5);
+float seaa = f_detailN(((sea4._ucxy.x / 34.0) + 2.29999995), ((sea4._ucxy.y / 34.0) + 9.10000038));
+(sea8 = (f_cbCells_int((sea4._ucxy.x / 2.4000001), (sea4._ucxy.y / 2.4000001), 601, ((0.600000024 * sea2._ucCu) * (0.400000006 + (1.20000005 * seaa))), sea9, (0.5 + (sea6 * 0.800000012))) * 0.920000017));
+if ((sea6 > 0.119999997))
+{
+(sea8 += ((sea7 - sea8) * ((sea6 - 0.119999997) / 0.280000001)));
+}
+}
+(sea4._ucu = max(sea4._ucu, sea8));
+}
+if (((sbf9 & 128) != 0))
+{
+(sea4._ust = f_stormCover(se9e));
+}
+if ((sea2._ucCg > 0.0199999996))
+{
+float seab = ((sea0 / 1000.0) / 7.5);
+float seac = f_detailN(((sea4._ucxy.x / 34.0) + 2.29999995), ((sea4._ucxy.y / 34.0) + 9.10000038));
+float sead = (f_detailN(((sea4._ucxy.x / 1.29999995) + 8.30000019), ((sea4._ucxy.y / 1.29999995) + 4.69999981)) - 0.5);
+if ((seab < 0.600000024))
+{
+(sea4._ucg = f_cbCellsId_int((sea4._ucxy.x / 7.5), (sea4._ucxy.y / 7.5), 933, ((sea2._ucCg * smoothstep(0.300000012, 0.75, seac)) * 2.0), sead, (0.800000012 + seab), sea4._ucgid));
+}
+}
+if ((sea2._ucCb > 0.0199999996))
+{
+float seae = (f_detailN(((sea4._ucxy.x / 0.899999976) + 3.29999995), ((sea4._ucxy.y / 0.899999976) + 1.70000005)) - 0.5);
+(sea4._ucb = f_cbCellsId_int((sea4._ucxy.x / 10.0799999), (sea4._ucxy.y / 10.0799999), 811, (0.419999987 * sea2._ucCb), seae, 1.14999998, sea4._ucbid));
+}
+return sea4;
+}
+float f_wxAnvil__sWxF_0__sWx_0(in _sWxF_0 seb0, in _sWx_0 seb1)
+{
+float seb2 = seb0._ucb;
+{ for(int seb3 = {1}; (seb3 < (4 + _uuNoUnroll)); (seb3++))
+{
+float seb4 = ((float_ctor_int(seb3) * 5.5) / 10.0799999);
+(seb2 = max(seb2, (f_cbCells_int(((seb0._ucxy.x / 10.0799999) - (seb1._uwh.x * seb4)), ((seb0._ucxy.y / 10.0799999) - (seb1._uwh.y * seb4)), 811, (0.419999987 * seb1._ucCb), 0.0, 1.14999998) * (1.0 - (0.239999995 * float_ctor_int(seb3))))));
+}
+}
+(seb2 = max(seb2, (f_cbCells_int(((seb0._ucxy.x / 10.0799999) + (((seb1._uwh.x * 0.5) * 5.5) / 10.0799999)), ((seb0._ucxy.y / 10.0799999) + (((seb1._uwh.y * 0.5) * 5.5) / 10.0799999)), 811, (0.419999987 * seb1._ucCb), 0.0, 1.14999998) * 0.550000012)));
+return seb2;
+}
+float f_wxH_int3(in int3 seb6)
+{
+uint seb7 = (((uint_ctor_int(seb6.x) * 374761393) + (uint_ctor_int(seb6.y) * 668265263)) + (uint_ctor_int(seb6.z) * 2147483647));
+(seb7 = ((seb7 ^ (seb7 >> 13)) * 1274126177));
+return (float_ctor_uint(((seb7 ^ (seb7 >> 16)) & 65535)) * 1.52587891e-05);
+}
+float f_wxN(in float3 seb9)
+{
+float3 seba = floor(seb9);
+float3 sebb = (seb9 - seba);
+(sebb = ((sebb * sebb) * (3.0 - (2.0 * sebb))));
+int3 sebc = ivec3_ctor(seba);
+float sebd = lerp(lerp(f_wxH_int3(sebc), f_wxH_int3((sebc + int3(1, 0, 0))), sebb.x), lerp(f_wxH_int3((sebc + int3(0, 1, 0))), f_wxH_int3((sebc + int3(1, 1, 0))), sebb.x), sebb.y);
+float sebe = lerp(lerp(f_wxH_int3((sebc + int3(0, 0, 1))), f_wxH_int3((sebc + int3(1, 0, 1))), sebb.x), lerp(f_wxH_int3((sebc + int3(0, 1, 1))), f_wxH_int3((sebc + int3(1, 1, 1))), sebb.x), sebb.y);
+return lerp(sebd, sebe, sebb.z);
+}
+float f_wxBil(in float3 sec0)
+{
+return abs(((2.0 * f_wxN(sec0)) - 1.0));
+}
+float4 f_wxWor_int(in float3 sec2, in int sec3)
+{
+int3 sec4 = ivec3_ctor(floor((sec2 - 0.5)));
+float sec5 = {9.0};
+float sec6 = {9.0};
+float sec7 = {0.0};
+float sec8 = {0.0};
+{ for(int sec9 = {0}; (sec9 < (2 + _uuNoUnroll)); (sec9++))
+{
+{ for(int seca = {0}; (seca < (2 + _uuNoUnroll)); (seca++))
+{
+{ for(int secb = {0}; (secb < (2 + _uuNoUnroll)); (secb++))
+{
+int3 secc = (sec4 + ivec3_ctor_int_int_int(secb, seca, sec9));
+float3 secd = ((vec3_ctor_int3(secc) + 0.150000006) + (0.699999988 * vec3_ctor(f_wxH_int3((secc + ivec3_ctor_int_int_int(sec3, 0, 0))), f_wxH_int3((secc + ivec3_ctor_int_int_int(0, (sec3 + 1), 0))), f_wxH_int3((secc + ivec3_ctor_int_int_int(0, 0, (sec3 + 2)))))));
+float3 sece = (secd - sec2);
+float secf = dot(sece, sece);
+if ((secf < sec5))
+{
+(sec6 = (sec5 + 0.0));
+(sec5 = (secf + 0.0));
+(sec7 = (f_wxH_int3((secc + ivec3_ctor_int_int_int((sec3 + 5), (sec3 + 3), (sec3 + 1)))) + 0.0));
+(sec8 = (f_wxH_int3((secc + ivec3_ctor_int_int_int((sec3 + 9), (sec3 + 7), (sec3 + 5)))) + 0.0));
+}
+else
+{
+if ((secf < sec6))
+{
+(sec6 = (secf + 0.0));
+}
+}
+}
+}
+}
+}
+}
+}
+return vec4_ctor(sqrt(sec5), sqrt(sec6), sec7, sec8);
+}
+float f_wxProf(in float sed1, in float sed2, in float sed3)
+{
+float s1009 = {0};
+bool s100a = (sed1 <= 0.0);
+if ((!s100a))
+{
+(s100a = (sed1 >= 1.0));
+}
+if (s100a)
+{
+(s1009 = 0.0);
+}
+else
+{
+(s1009 = (smoothstep(0.0, sed2, sed1) * (1.0 - smoothstep(sed3, 1.0, sed1))));
+}
+return s1009;
+}
+float4 f_wxDens__sWx_0__sWxF_0_int(in float3 sed5, in float3 sed6, in float sed7, in _sWx_0 sed8, in _sWxF_0 sed9, in int seda)
+{
+float sedb = {0.0};
+float sedc = {0.0};
+float sedd = {0.0};
+float sede = {0.0};
+float sedf = (sed7 - sed8._uzt);
+float see0 = sed8._uhz;
+float see1 = _uuS[27]._uuS.w;
+float see2 = _uuS[1]._uuS.y;
+float2 see3 = sed9._ucxy;
+bool s100b = (sedf > -800.0);
+if (s100b)
+{
+bool s100c = (sedf < sed8._ulowTop);
+if ((!s100c))
+{
+(s100c = (sed7 < sed8._ustTop));
+}
+(s100b = s100c);
+}
+if (s100b)
+{
+float see4 = sed9._ump;
+bool s100e = (see4 > 0.00999999978);
+if (s100e)
+{
+(s100e = (sed8._ushSt > 0.00999999978));
+}
+bool s100d = s100e;
+if (s100d)
+{
+(s100d = (sed7 < sed8._ustTop));
+}
+if (s100d)
+{
+float see5 = (260.0 + (420.0 * pow(see4, 0.600000024)));
+float see6 = max((sed8._ustTop - see5), (sed8._uzt + (250.0 * (1.0 - max(sed8._ufogF, sed8._usea)))));
+float see7 = ((sed7 - see6) / max((sed8._ustTop - see6), 1.0));
+(see7 = lerp(see7, max(see7, 0.400000006), sed8._ufogF));
+bool s1010 = ((sed8._ustTop - see6) > 60.0);
+if (s1010)
+{
+(s1010 = (see7 > 0.0));
+}
+bool s100f = s1010;
+if (s100f)
+{
+(s100f = (see7 < 1.0));
+}
+if (s100f)
+{
+float see8 = clamp((((see4 * sed8._ushSt) * 1.35000002) * (1.0 + _uuS[34]._uuS.x)), 0.0, 1.0);
+float see9 = ((0.699999988 * f_wxN(f_wxP(sed6, sed7, 3000.0, 450.0, 1.0))) + (0.300000012 * f_wxN((f_wxP(sed6, sed7, 700.0, 220.0, 1.0) + 3.70000005))));
+float s1011 = {0};
+if ((see8 > 0.00999999978))
+{
+(s1011 = (((5.5 / (0.620000005 * see5)) * f_wxProf(see7, 0.300000012, 0.899999976)) * f_wxMask(see9, see8, 0.550000012)));
+}
+else
+{
+(s1011 = 0.0);
+}
+(sedb += s1011);
+}
+}
+bool s1012 = (see4 > 0.00999999978);
+if (s1012)
+{
+(s1012 = (sed8._ushSt < 0.99000001));
+}
+if (s1012)
+{
+float seea = max(500.0, ((sed8._ulcl * 0.75) + 250.0));
+float seeb = (420.0 + (520.0 * pow(see4, 0.699999988)));
+float seec = ((sedf - seea) / seeb);
+bool s1013 = (seec > 0.0);
+if (s1013)
+{
+(s1013 = (seec < 1.0));
+}
+if (s1013)
+{
+float seed = clamp(((((see4 * (1.0 - sed8._ushSt)) * 1.29999995) + (0.100000001 * sed8._uins)) * (1.0 + _uuS[34]._uuS.y)), 0.0, 1.0);
+float3 seee = f_wxP(sed6, sed7, 3600.0, 2600.0, 1.0);
+float3 seef = (seee + (0.5 * vec3_ctor((f_wxN(((seee * 0.400000006) + 1.70000005)) - 0.5), (f_wxN(((seee * 0.400000006) + 8.30000019)) - 0.5), 0.0)));
+float4 sef0 = f_wxWor_int(seef, 51);
+float sef1 = (sef0.y - sef0.x);
+float sef2 = lerp(0.620000005, -0.180000007, seed);
+float sef3 = smoothstep(sef2, (sef2 + 0.200000003), (sef1 + (0.300000012 * (f_wxN((seee * 2.0999999)) - 0.5))));
+float sef4 = clamp(((0.5 + (0.899999976 * (0.5 - sef0.x))) + (0.349999994 * (sef0.z - 0.5))), 0.25, 1.0);
+float3 sef5 = f_wxP(sed6, sed7, 700.0, 500.0, 1.0);
+float sef6 = ((0.600000024 * f_wxBil(sef5)) + (0.400000006 * f_wxBil(((sef5 * 2.70000005) + 3.0999999))));
+float sef7 = (seec / sef4);
+float sef8 = (smoothstep(0.0, 0.0599999987, seec) * (1.0 - smoothstep(0.550000012, 1.0, (sef7 + ((0.5 * (0.5 - sef6)) * sef7)))));
+(sedb += ((((6.5 / (0.5 * seeb)) * sef8) * sef3) * smoothstep(0.119999997, 0.5, ((sef6 + (0.550000012 * sef3)) - 0.180000007))));
+}
+}
+if ((sed9._ucu > 0.00999999978))
+{
+float sef9 = f_c3n3((sed5 / 2400.0));
+float sefa = (((300.0 + (((1500.0 * _uuS[27]._uuS.z) * pow(sed9._ucu, 0.600000024)) * (0.699999988 + (0.600000024 * sef9)))) * (0.349999994 + (0.899999976 * sed8._uins))) * min(_uuS[27]._uuS.y, 1.20000005));
+float sefb = min(sefa, 6000.0);
+float sefc = ((sedf - sed8._ulcl) / sefb);
+bool s1014 = (sefc > 0.0);
+if (s1014)
+{
+(s1014 = (sefc < 1.0));
+}
+if (s1014)
+{
+float sefd = ((((-log((1.0 - (0.985000014 * sed9._ucu)))) * see1) * 9.0) / 4.0);
+float3 sefe = (f_wxDrift(sed6, 1.0) * (see2 + sed7));
+float seff = (((0.5 * f_wxBil((sefe / 900.0))) + (0.300000012 * f_wxBil(((sefe / 340.0) + 4.0999999)))) + (0.200000003 * f_wxBil(((sefe / 130.0) + 9.69999981))));
+float sf00 = pow(sed9._ucu, 0.449999988);
+float sf01 = (sefc / max((sf00 * (0.720000029 + (0.600000024 * (seff - 0.400000006)))), 0.100000001));
+float sf02 = (smoothstep(0.0, 0.0399999991, sefc) * (1.0 - smoothstep(0.600000024, 1.0, sf01)));
+float sf03 = smoothstep(0.200000003, 0.5, ((sed9._ucu + (0.850000024 * (seff - 0.419999987))) - (0.550000012 * sefc)));
+(sedb += (((((sefd / sefb) * 1.70000005) / (sf00 + 0.25)) * sf02) * sf03));
+}
+}
+if ((sed9._ust > 0.00999999978))
+{
+float sf04 = _uuS[27]._uuS.x;
+float sf05 = ((1500.0 * (0.600000024 + (0.400000006 * sed9._ust))) * _uuS[27]._uuS.y);
+float sf06 = ((sed7 - sf04) / sf05);
+bool s1015 = (sf06 > 0.0);
+if (s1015)
+{
+(s1015 = (sf06 < 1.0));
+}
+if (s1015)
+{
+float sf07 = ((((f_c3Bump(sf06, 0.0) * ((-log((1.0 - (0.985000014 * sed9._ust)))) * see1)) / sf05) * 1.14999998) * f_c3Erode(sed5, sed9._ust, sf06));
+(sedb += sf07);
+(sedc += sf07);
+}
+}
+if ((sed9._ucg > 0.0199999996))
+{
+float sf08 = (1500.0 + ((2200.0 * sed9._ucg) * (0.75 + (0.5 * frac((sed9._ucgid * 5.30000019))))));
+float sf09 = ((sedf - sed8._ulcl) / sf08);
+bool s1016 = (sf09 > 0.0);
+if (s1016)
+{
+(s1016 = (sf09 < 1.0));
+}
+if (s1016)
+{
+float3 sf0a = (f_wxDrift(sed6, 1.0) * (see2 + sed7));
+float sf0b = (((0.5 * f_wxBil((sf0a / 1400.0))) + (0.300000012 * f_wxBil(((sf0a / 500.0) + 2.29999995)))) + (0.200000003 * f_wxBil(((sf0a / 190.0) + 7.0999999))));
+float sf0c = ((sed9._ucg * (1.25 - (0.449999988 * sf09))) * (1.0 - ((((0.449999988 * sf09) * sf09) * sf09) * sf09)));
+float sf0d = smoothstep(0.119999997, 0.340000004, ((sf0c + (0.800000012 * (sf0b - 0.419999987))) + (0.0799999982 * (1.0 - sf09))));
+float sf0e = (((((22.0 / sf08) * 1.60000002) * smoothstep(0.0, 0.0299999993, sf09)) * (1.0 - smoothstep(0.899999976, 1.0, sf09))) * sf0d);
+(sedb += sf0e);
+(sedc += ((sf0e * 0.550000012) * (1.0 - smoothstep(0.0, 0.180000007, sf09))));
+}
+}
+bool s1017 = (sed8._ucCb > 0.0199999996);
+if (s1017)
+{
+(s1017 = (sed9._ucb > 0.0199999996));
+}
+if (s1017)
+{
+float sf0f = ((sed8._ulcl * 0.899999976) + 250.0);
+float sf10 = (sf0f + (((sed8._utropo - sed8._uzt) - sf0f) * (0.449999988 + ((0.550000012 * pow(sed9._ucb, 0.550000012)) * (0.600000024 + (0.400000006 * sed8._ucCb))))));
+float sf11 = ((sedf - sf0f) / (sf10 - sf0f));
+bool s1018 = (sf11 > 0.0);
+if (s1018)
+{
+(s1018 = (sf11 < 1.0));
+}
+if (s1018)
+{
+float3 sf12 = (f_wxDrift(sed6, 1.0) * (see2 + sed7));
+float sf13 = (((0.5 * f_wxBil((sf12 / 2300.0))) + (0.300000012 * f_wxBil(((sf12 / 820.0) + 6.0999999)))) + (0.200000003 * f_wxBil(((sf12 / 300.0) + 2.70000005))));
+float s1047 = sf11;
+float sf14 = ((sed9._ucb * (1.22000003 - (0.300000012 * sf11))) * (1.0 - (0.550000012 * ((((s1047 * s1047) * s1047) * s1047) * s1047))));
+float sf15 = smoothstep(0.140000001, 0.360000014, ((sf14 + (0.850000024 * (sf13 - 0.419999987))) + (0.100000001 * (1.0 - sf11))));
+float sf16 = (((((40.0 / (sf10 - sf0f)) * 1.60000002) * (0.25 + (0.75 * smoothstep(0.0, 0.0500000007, sf11)))) * (1.0 - smoothstep(0.930000007, 1.0, sf11))) * sf15);
+(sedb += sf16);
+(sedc += ((sf16 * (1.0 - (smoothstep(0.0, 0.699999988, sf11) * 0.600000024))) * (1.0 - (0.699999988 * smoothstep(0.0, 0.100000001, sf11)))));
+(sedc += ((sf16 * 0.699999988) * (1.0 - smoothstep(0.0, 0.0900000036, sf11))));
+}
+bool s1019 = (sedf < (sf0f + 200.0));
+if (s1019)
+{
+(s1019 = (sedf > 0.0));
+}
+if (s1019)
+{
+float sf17 = (smoothstep(0.349999994, 0.800000012, sed9._ucb) * (1.0 - smoothstep(0.0, sf0f, sedf)));
+float sf18 = ((sf17 * 0.00109999999) * smoothstep(0.349999994, 0.75, f_wxN((f_wxP(sed6, sed7, 140.0, 4000.0, 1.0) + 9.89999962))));
+(sedb += sf18);
+(sede += sf18);
+}
+}
+bool s101a = (sed8._ucNs > 0.0199999996);
+if (s101a)
+{
+(s101a = (sedf < 4800.0));
+}
+if (s101a)
+{
+float sf19 = ((sed8._uzt + 250.0) + (250.0 * (1.0 - sed8._uhum)));
+float sf1a = (sed8._uzt + ((4200.0 * (0.699999988 + (0.300000012 * sed8._usys))) * see0));
+float sf1b = ((sed7 - sf19) / (sf1a - sf19));
+float sf1c = ((0.649999976 * f_wxN(f_wxP(sed6, sed7, 2800.0, 900.0, 1.25))) + (0.349999994 * f_wxN((f_wxP(sed6, sed7, 800.0, 360.0, 1.25) + 4.4000001))));
+bool s101b = (sf1b > 0.0);
+if (s101b)
+{
+(s101b = (sf1b < 1.0));
+}
+if (s101b)
+{
+float sf1d = (((16.0 / (0.699999988 * (sf1a - sf19))) * f_wxProf(sf1b, 0.200000003, 0.600000024)) * f_wxMask(sf1c, sed8._ucNs, 0.699999988));
+(sedb += sf1d);
+(sedc += sf1d);
+}
+bool s101c = (sed7 > sed8._uzt);
+if (s101c)
+{
+(s101c = (sed7 < sf19));
+}
+if (s101c)
+{
+float sf1e = (((sed8._ucNs * 0.000500000024) * smoothstep(0.300000012, 0.699999988, f_wxN((f_wxP(sed6, sed7, 200.0, 3000.0, 1.0) + 1.29999995)))) * (1.0 - smoothstep((sed8._uzt + 40.0), sf19, sed7)));
+(sedb += sf1e);
+(sede += sf1e);
+(sedc += (sf1e * 0.5));
+}
+}
+}
+bool s101d = (sed8._ucCb > 0.0199999996);
+if (s101d)
+{
+(s101d = (sedf > ((sed8._utropo - sed8._uzt) - 2040.00012)));
+}
+if (s101d)
+{
+float sf1f = (sed8._utropo - sed8._uzt);
+float sf20 = ((sedf - (sf1f - 1700.0)) / 1700.0);
+bool s101e = (sf20 > 0.0);
+if (s101e)
+{
+(s101e = (sf20 < 1.0));
+}
+if (s101e)
+{
+float sf21 = f_wxAnvil__sWxF_0__sWx_0(sed9, sed8);
+if ((sf21 > 0.0199999996))
+{
+float2 sf22 = f_wxFib(sed6, 2.0, 4.0, 1.10000002);
+float sf23 = ((0.550000012 * f_wxN(vec3_ctor(sf22, (sed7 / 400.0)))) + (0.449999988 * f_wxN((f_wxP(sed6, sed7, 600.0, 320.0, 2.0) + 3.0999999))));
+float sf24 = smoothstep(0.0, 0.449999988, ((sf20 + (0.5 * (sf21 - 0.550000012))) + (0.300000012 * (sf23 - 0.5))));
+float sf25 = (1.0 - smoothstep(0.800000012, 0.959999979, sf20));
+float sf26 = (((0.00376470597 * sf24) * sf25) * f_wxMask(sf23, sf21, 0.5));
+(sedb += sf26);
+(sedd += sf26);
+}
+}
+}
+bool s101f = (sed7 > sed8._umidLo);
+if (s101f)
+{
+(s101f = (sed7 < sed8._umidHi));
+}
+if (s101f)
+{
+if ((sed8._ucAc > 0.0199999996))
+{
+float sf27 = ((140.0 * sin((dot(see3, vec2_ctor(sed8._uwm.y, (-sed8._uwm.x))) * 0.800000012))) * (1.0 - (sed8._ulee * 0.600000024)));
+float sf28 = ((sed7 - ((3700.0 * see0) + sf27)) / 480.0);
+bool s1020 = (sf28 > 0.0);
+if (s1020)
+{
+(s1020 = (sf28 < 1.0));
+}
+if (s1020)
+{
+float3 sf29 = f_wxP(sed6, sed7, 520.0, 380.0, 1.5);
+float4 sf2a = f_wxWor_int(sf29, 71);
+float2 sf2b = f_wxFib(sed6, 1.5, 1.0, 1.0);
+float2 sf2c = normalize((vec2_ctor((-sed8._uwm.y), sed8._uwm.x) + 9.99999975e-05));
+float sf2d = (0.5 + (0.5 * sin((((6.28319979 * dot(sf2b, sf2c)) / 2.4000001) + (5.0 * (f_wxN(vec3_ctor((sf2b / 6.0), 1.0)) - 0.5))))));
+float sf2e = f_wxN((f_wxP(sed6, sed7, 14000.0, 14000.0, 1.5) + 8.80000019));
+float sf2f = clamp((1.0 - (sf2a.x / 0.779999971)), 0.0, 1.0);
+float sf30 = clamp((sed8._ucAc * (0.349999994 + (1.10000002 * sf2e))), 0.0, 1.0);
+float sf31 = f_wxN(vec3_ctor((sf2b / 3.0), (sed7 / 300.0)));
+float sf32 = smoothstep(0.100000001, 0.5, (((sf2f * lerp(1.0, (0.449999988 + (0.899999976 * sf2d)), 0.699999988)) - ((1.0 - sf30) * 0.699999988)) + (0.25 * (f_wxBil((sf29 * 3.0999999)) - 0.400000006))));
+float sf33 = lerp(sf32, f_wxMask(sf31, sf30, 0.300000012), (sed8._ulee * 0.649999976));
+float sf34 = (sf28 / (0.400000006 + (0.600000024 * sf2f)));
+float sf35 = (smoothstep(0.0, 0.100000001, sf28) * (1.0 - smoothstep(0.5, 1.0, sf34)));
+(sedb += (((0.0128968256 * sf35) * sf33) * (0.449999988 + (0.899999976 * sf2f))));
+}
+}
+if ((sed8._ucAs > 0.0199999996))
+{
+float sf36 = ((sed7 - (3300.0 * see0)) / (1500.0 * see0));
+bool s1021 = (sf36 > 0.0);
+if (s1021)
+{
+(s1021 = (sf36 < 1.0));
+}
+if (s1021)
+{
+float sf37 = (((0.600000024 * f_wxN((f_wxP(sed6, sed7, 7500.0, 1800.0, 1.5) + 2.20000005))) + (0.280000001 * f_wxN(f_wxP(sed6, sed7, 1900.0, 700.0, 1.5)))) + (0.119999997 * f_wxN((f_wxP(sed6, sed7, 520.0, 300.0, 1.5) + 5.0))));
+float sf38 = smoothstep(0.0, 1.0, ((((((sf37 - 0.5) * 3.4000001) + 0.5) - ((1.0 - sed8._ucAs) * 0.949999988)) + 0.0599999987) / 0.620000005));
+float sf39 = (((3.4000001 / (930.0 * see0)) * f_wxProf(sf36, 0.300000012, 0.5)) * (0.0399999991 + ((1.10000002 * sf38) * sf38)));
+(sedb += sf39);
+(sedc += (sf39 * 0.349999994));
+}
+}
+}
+bool s1022 = (sed7 > sed8._uhiLo);
+if (s1022)
+{
+(s1022 = (sed7 < sed8._uhiHi));
+}
+if (s1022)
+{
+if ((sed8._ucCi > 0.0199999996))
+{
+float sf3a = ((sed7 - (8600.0 * see0)) / (1300.0 * see0));
+bool s1023 = (sf3a > 0.0);
+if (s1023)
+{
+(s1023 = (sf3a < 1.0));
+}
+if (s1023)
+{
+float2 sf3b = f_wxFib(sed6, 2.0, 7.0, 0.200000003);
+float sf3c = smoothstep(0.349999994, 0.75, f_wxN(vec3_ctor(((sf3b.x / 9.0) + 7.0), (sf3b.y / 160.0), 3.0)));
+float sf3d = ((((3.20000005 * (f_wxN(vec3_ctor((sf3b.x / 4.0), (sf3b.y / 50.0), (sed7 / 9000.0))) - 0.5)) * sf3c) * 4.0) + (6.0 * (f_wxN(vec3_ctor((sf3b.x / 14.0), (sf3b.y / 70.0), 5.0)) - 0.5)));
+float sf3e = (1.0 - abs(((2.0 * f_wxN(vec3_ctor((sf3b.x / 4.5), ((sf3b.y / 1.60000002) + sf3d), (sed7 / 6000.0)))) - 1.0)));
+float sf3f = (1.0 - abs(((2.0 * f_wxN(vec3_ctor(((sf3b.x / 1.79999995) + 9.0), ((sf3b.y * 1.70000005) + (sf3d * 2.20000005)), (sed7 / 3500.0)))) - 1.0)));
+float sf40 = (((((0.699999988 * sf3e) * sf3e) * sf3e) * sf3e) + (((0.300000012 * sf3f) * sf3f) * sf3f));
+float sf41 = f_wxN(vec3_ctor(((sf3b.x / 22.0) + 5.0), (sf3b.y / 250.0), (sed7 / 20000.0)));
+float sf42 = clamp((sed8._ucCi * (0.400000006 + (1.0 * sf41))), 0.0, 1.0);
+float sf43 = (((0.699999988 / (780.000061 * see0)) * f_wxProf(sf3a, 0.300000012, 0.5)) * smoothstep(0.100000001, 0.5, ((sf40 * (0.349999994 + (1.20000005 * sf42))) - ((1.0 - sf42) * 0.300000012))));
+(sedb += sf43);
+(sedd += sf43);
+}
+}
+if ((sed8._ucCc > 0.0199999996))
+{
+float sf44 = ((sed7 - (6900.0 * see0)) / (420.0 * see0));
+bool s1024 = (sf44 > 0.0);
+if (s1024)
+{
+(s1024 = (sf44 < 1.0));
+}
+if (s1024)
+{
+float3 sf45 = f_wxP(sed6, sed7, 520.0, 300.0, 2.0);
+float4 sf46 = f_wxWor_int(sf45, 91);
+float2 sf47 = f_wxFib(sed6, 2.0, 1.0, 1.0);
+float2 sf48 = normalize((vec2_ctor((-sed8._uwh.y), sed8._uwh.x) + 9.99999975e-05));
+float sf49 = (0.5 + (0.5 * sin((((6.28319979 * dot(sf47, sf48)) / 1.60000002) + (6.0 * (f_wxN(vec3_ctor((sf47 / 5.0), 2.0)) - 0.5))))));
+float sf4a = f_wxN((f_wxP(sed6, sed7, 9000.0, 9000.0, 2.0) + 11.0));
+float sf4b = clamp((sed8._ucCc * (0.5 + (1.79999995 * sf4a))), 0.0, 1.0);
+float sf4c = clamp((1.0 - (sf46.x / 0.75)), 0.0, 1.0);
+float sf4d = (((1.29999995 / (210.0 * see0)) * f_wxProf(sf44, 0.300000012, 0.600000024)) * smoothstep(0.200000003, 0.550000012, ((sf4c * (0.349999994 + (0.899999976 * sf49))) - ((1.0 - sf4b) * 0.550000012))));
+(sedb += sf4d);
+(sedd += sf4d);
+}
+}
+if ((sed8._ucCs > 0.0199999996))
+{
+float sf4e = ((sed7 - (7500.0 * see0)) / (1100.0 * see0));
+bool s1025 = (sf4e > 0.0);
+if (s1025)
+{
+(s1025 = (sf4e < 1.0));
+}
+if (s1025)
+{
+float sf4f = ((0.800000012 * f_wxN((f_wxP(sed6, sed7, 12000.0, 2200.0, 2.0) + 6.0))) + (0.200000003 * f_wxN(f_wxP(sed6, sed7, 2600.0, 900.0, 2.0))));
+float sf50 = ((((0.800000012 / (682.0 * see0)) * f_wxProf(sf4e, 0.349999994, 0.5)) * (0.300000012 + (0.699999988 * smoothstep(0.200000003, 0.800000012, (((sf4f - 0.5) * 2.0) + 0.5))))) * smoothstep(0.0, 0.5, sed8._ucCs));
+(sedb += sf50);
+(sedd += sf50);
+}
+}
+}
+return vec4_ctor(sedb, sedc, sedd, sede);
+}
+float f_c3SunLitG(in float3 sf52, in float3 sf53, in float sf54, in float sf55)
+{
+float sf56 = max(0.0599999987, sf53.z);
+float sf57 = {0.0};
+float3 sf58 = {0, 0, 0};
+f_mapAtG(sf52.x, sf52.y, sf55, sf58);
+float2 sf59 = f_texUVG(sf58);
+float sf5a = (f_wxTrop(f_toMap(sf58).z) / 10500.0);
+float sf5b = sf55;
+if ((sf55 > 0.5))
+{
+(sf5b = f_wxGround(sf59).x);
+}
+{ for(int sf5c = {0}; (sf5c < (7 + _uuNoUnroll)); (sf5c++))
+{
+float s1026 = {0};
+if ((sf5c == 0))
+{
+(s1026 = (sf5b + 350.0));
+}
+else
+{
+float s1027 = {0};
+if ((sf5c == 1))
+{
+(s1027 = (sf5b + 1100.0));
+}
+else
+{
+float s1028 = {0};
+if ((sf5c == 2))
+{
+(s1028 = (sf5b + 2400.0));
+}
+else
+{
+float s1029 = {0};
+if ((sf5c == 3))
+{
+(s1029 = (4050.0 * sf5a));
+}
+else
+{
+float s102a = {0};
+if ((sf5c == 4))
+{
+(s102a = (7110.0 * sf5a));
+}
+else
+{
+float s102b = {0};
+if ((sf5c == 5))
+{
+(s102b = (8050.0 * sf5a));
+}
+else
+{
+(s102b = (9250.0 * sf5a));
+}
+(s102a = s102b);
+}
+(s1029 = s102a);
+}
+(s1028 = s1029);
+}
+(s1027 = s1028);
+}
+(s1026 = s1027);
+}
+float sf5d = s1026;
+float s102c = {0};
+if ((sf5c == 0))
+{
+(s102c = 500.0);
+}
+else
+{
+float s102d = {0};
+if ((sf5c == 1))
+{
+(s102d = 900.0);
+}
+else
+{
+float s102e = {0};
+if ((sf5c == 2))
+{
+(s102e = 1700.0);
+}
+else
+{
+float s102f = {0};
+if ((sf5c == 3))
+{
+(s102f = (1100.0 * sf5a));
+}
+else
+{
+float s1030 = {0};
+if ((sf5c == 4))
+{
+(s1030 = (300.0 * sf5a));
+}
+else
+{
+float s1031 = {0};
+if ((sf5c == 5))
+{
+(s1031 = (700.0 * sf5a));
+}
+else
+{
+(s1031 = (780.0 * sf5a));
+}
+(s1030 = s1031);
+}
+(s102f = s1030);
+}
+(s102e = s102f);
+}
+(s102d = s102e);
+}
+(s102c = s102d);
+}
+float sf5e = s102c;
+float sf5f = min((max((sf5d - sf5b), 60.0) / sf56), 165000.0);
+float3 sf60 = {0, 0, 0};
+f_mapAtG((sf52.x + (sf53.x * sf5f)), (sf52.y + (sf53.y * sf5f)), sf5d, sf60);
+float2 sf61 = f_texUVG(sf60);
+float3 sf62 = f_toMap(sf60);
+_sWx_0 sf63 = f_wxBroad(sf62, sf61, dot(sf53, sf60), sf60);
+_sWxF_0 sf64 = f_wxFine_int__sWx_0(sf62, sf61, sf54, 2, sf63, -1.0);
+float4 sf65 = f_wxDens__sWx_0__sWxF_0_int((sf62 * (_uuS[1]._uuS.y + sf5d)), sf62, sf5d, sf63, sf64, 2);
+float s1032 = {0};
+if ((sf5c >= 4))
+{
+(s1032 = 0.25);
+}
+else
+{
+(s1032 = 1.0);
+}
+float sf66 = (((sf65.x * sf5e) / sf56) * s1032);
+float s1033 = {0};
+bool s1034 = (sf66 >= 0.0);
+if (s1034)
+{
+(s1034 = (sf66 < 60.0));
+}
+if (s1034)
+{
+(s1033 = sf66);
+}
+else
+{
+(s1033 = 0.0);
+}
+(sf57 += s1033);
+}
+}
+return (1.0 - (0.720000029 * (1.0 - exp(((-min(sf57, 60.0)) * 1.14999998)))));
+}
+float f_c3SunLitL(in float3 sf68, in float3 sf69, in float sf6a)
+{
+return f_c3SunLitG(sf68, sf69, sf6a, 0.0);
+}
+float f_c3SunLitX(in float3 sf6c, in float3 sf6d, in float sf6e)
+{
+float s1035 = {0};
+if ((_uuS[29]._uuS.x > 0.5))
+{
+(s1035 = f_c3SunLitL(sf6c, sf6d, sf6e));
+}
+else
+{
+(s1035 = f_c3SunLit(sf6c, sf6d, sf6e));
+}
+return s1035;
+}
+float4 f_nearClouds(in float3 sf70, in float sf71, in float3 sf72, in float3 sf73, in float sf74, in float sf75, in float2 sf76)
+{
+float3 sf77 = _uuS[5]._uuS.xyz;
+float sf79 = _uuS[17]._uuS.w;
+int sf7a = int_ctor((_uuS[18]._uuS.x + 0.5));
+float s1036 = {0};
+if (((sbf9 & 1) != 0))
+{
+(s1036 = f_cloudCover_int((sf76.x + sbfd), sf76.y, 1000000000.0, 5));
+}
+else
+{
+(s1036 = 0.0);
+}
+float sf7b = s1036;
+float s1037 = {0};
+if ((_uuO[14].w > 0.5))
+{
+(s1037 = (1.0 + sf7b));
+}
+else
+{
+(s1037 = 1.0);
+}
+float sf7c = (f_beltWind(asin(f_sinLat(sf73)), sbfe) * s1037);
+float sf7d = f_waterMottle(sf76.x, sf76.y, sf75);
+if (((sf7a & 2) == 0))
+{
+return vec4_ctor(1.0, 0.0, sf7c, sf7d);
+}
+float sf7e = {1.0};
+float sf7f = {0.0};
+if ((sf77.z > 0.0199999996))
+{
+float sf80 = min((2000.0 / sf77.z), 165000.0);
+float3 sf81 = {0, 0, 0};
+float2 sf82 = f_mapAtG((sf70.x + (sf77.x * sf80)), (sf70.y + (sf77.y * sf80)), 2000.0, sf81);
+float s1038 = {0};
+if (((sf7a & 256) != 0))
+{
+(s1038 = f_c3SunLitX(sf70, sf77, max(sf75, 700.0)));
+}
+else
+{
+(s1038 = (1.0 - (0.720000029 * f_cloudAt_int(sf82.x, sf82.y, sf81, max(sf75, 700.0), 3))));
+}
+(sf7e = s1038);
+}
+float sf83 = (sf72.z + ((2.0 * sf74) * sf73.z));
+bool s1039 = (sf83 > 0.0199999996);
+if (s1039)
+{
+(s1039 = ((sf7a & 1) == 0));
+}
+if (s1039)
+{
+float sf84 = min((2000.0 / sf83), 120000.0);
+float sf85 = (sf84 + sf71);
+float3 sf86 = (sf72 + ((2.0 * sf74) * sf73));
+float3 sf87 = {0, 0, 0};
+float2 sf88 = f_mapAtG((sf70.x + (sf86.x * sf84)), (sf70.y + (sf86.y * sf84)), 2000.0, sf87);
+(sf7f = ((f_cloudAt_int(sf88.x, sf88.y, sf87, max(sf75, (sf85 / 400.0)), 3) * exp((-f_hazeTauG(_uuS[17]._uuS.z, sf84, 0.0, 2000.0)))) * sf79));
+}
+return vec4_ctor(sf7e, sf7f, sf7c, sf7d);
+}
+void f_seaInit()
+{
+(sbf9 = int_ctor(_uuO[11].w));
+(sbfb = _uuO[8].y);
+(sbfc = _uuO[8].z);
+(sbfe = _uuO[14].y);
+(sbfd = _uuO[14].z);
+(sbfa = _uuO[12].w);
+(sbff = _uuO[15].x);
+(sc00 = _uuO[15].y);
+(sc01 = _uuO[15].z);
+(sc02 = _uuO[15].w);
+}
+@@ PIXEL OUTPUT @@
+
+PS_OUTPUT main(@@ PIXEL MAIN PARAMETERS @@){
+@@ MAIN PROLOGUE @@
+f_seaInit();
+float sf8b = floor(gl_FragCoord.x);
+float sf8c = floor(gl_FragCoord.y);
+float sf8d = _uuS[0]._uuS.w;
+float sf8e = (((4.0 * sf8b) - 160.0) / sf8d);
+float sf8f = ((-((4.0 * sf8c) - 90.0)) / sf8d);
+float3 sf90 = _uuS[2]._uuS.xyz;
+float3 sf91 = _uuS[3]._uuS.xyz;
+float3 sf92 = _uuS[4]._uuS.xyz;
+float3 sf93 = ((sf90 + (sf91 * sf8e)) + (sf92 * sf8f));
+float sf94 = _uuS[1]._uuS.x;
+float sf95 = _uuS[1]._uuS.y;
+float sf96 = dot(sf93, sf93);
+float sf97 = (sf93.z * (sf95 + sf94));
+float sf98 = (sf94 * ((2.0 * sf95) + sf94));
+float sf99 = ((sf97 * sf97) - (sf96 * sf98));
+(out_oColor = float4(0.0, 0.0, 0.0, 0.0));
+(out_oDepth = float4(0.0, 0.0, 0.0, 0.0));
+bool s103a = (sf99 < 0.0);
+if ((!s103a))
+{
+(s103a = (sf97 >= 0.0));
+}
+if (s103a)
+{
+return generateOutput();
+}
+float sf9a = (sf98 / ((-sf97) + sqrt(sf99)));
+float sf9b = sqrt(sf96);
+float3 sf9c = (sf93 / sf9b);
+float3 sf9d = vec3_ctor((sf93.x * sf9a), (sf93.y * sf9a), (sf94 + (sf93.z * sf9a)));
+float sf9e = sqrt((((sf9d.x * sf9d.x) + (sf9d.y * sf9d.y)) + ((sf95 + sf9d.z) * (sf95 + sf9d.z))));
+float3 sf9f = (vec3_ctor(sf9d.x, sf9d.y, (sf95 + sf9d.z)) / sf9e);
+float sfa0 = max((-dot(sf9c, sf9f)), 0.000500000024);
+float sfa1 = ((sf9a * sf9b) / sf8d);
+float2 sfa2 = vec2_ctor(((_uuS[11]._uuS.z + (_uuS[12]._uuS.x * sf9d.x)) + (_uuS[12]._uuS.y * sf9d.y)), ((_uuS[11]._uuS.w + (_uuS[12]._uuS.z * sf9d.x)) + (_uuS[12]._uuS.w * sf9d.y)));
+(out_oColor = f_nearClouds(sf9d, sf9a, sf9c, sf9f, sfa0, sfa1, sfa2));
+float3 sfa3 = f_toMap(sf9f);
+float3 sfa4 = f_toMap(sf9c);
+float2 sfa5 = f_texUVG(sfa3);
+float sfa6 = f_shelfDepth(sfa3, ((sf9a * sf9b) / (_uuS[0]._uuS.z * sf95)));
+float s103b = {0};
+bool s103d = (sfa6 >= 0.0);
+if (s103d)
+{
+(s103d = (sfa6 < 100.0));
+}
+bool s103c = s103d;
+if ((!s103c))
+{
+(s103c = (f_depthAt(sfa5.x, sfa5.y) < 100.0));
+}
+if (s103c)
+{
+(s103b = 2.0);
+}
+else
+{
+(s103b = 1.0);
+}
+(out_oDepth = vec4_ctor(f_seaFar(sfa3, sfa5.x, sfa5.y, sfa4, _uuS[9]._uuS.xyz, sfa1, 0.0), s103b));
+return generateOutput();
+}
+
+// INITIAL HLSL END
+
+
+// COMPILER INPUT HLSL BEGIN
+
+struct PS_INPUT
+{
+    float4 dx_Position : SV_Position;
+    float4 gl_Position : TEXCOORD0;
+    float4 gl_FragCoord : TEXCOORD1;
+};
+
+#pragma warning( disable: 3081 3556 3557 3571 )
+struct _sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(row_major)
+struct rm__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(column_major)
+struct std__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(row_major)
+struct std_rm__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+};
+#pragma pack_matrix(column_major)
+struct std_fp__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+    float pad_0;
+    float pad_1;
+    float pad_2;
+};
+#pragma pack_matrix(row_major)
+struct std_rm_fp__sC3Col_0
+{
+    float _ua;
+    float _uzB;
+    float _uth;
+    float _utau;
+    float _ufc;
+    float pad_3;
+    float pad_4;
+    float pad_5;
+};
+#pragma pack_matrix(column_major)
+struct _sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(row_major)
+struct rm__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(column_major)
+struct std__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_6;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(row_major)
+struct std_rm__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_7;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float3 _unv;
+};
+#pragma pack_matrix(column_major)
+struct std_fp__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_8;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float pad_9;
+    float3 _unv;
+    float pad_10;
+};
+#pragma pack_matrix(row_major)
+struct std_rm_fp__sWx_0
+{
+    float3 _upc;
+    float _uzt;
+    float _uzc;
+    float _usea;
+    float _uhum;
+    float _uins;
+    float _usys;
+    float _ulift;
+    float _ulee;
+    float _ulcl;
+    float _uheat;
+    float _utropo;
+    float _uhz;
+    float _ushSt;
+    float _ustTop;
+    float _ufogF;
+    float _udry;
+    float _ucCi;
+    float _ucCc;
+    float _ucCs;
+    float _ucAc;
+    float _ucAs;
+    float _ucNs;
+    float _ucCb;
+    float _ucCu;
+    float _ucCg;
+    float _ulowTop;
+    float _umidLo;
+    float _umidHi;
+    float _uhiLo;
+    float _uhiHi;
+    float pad_11;
+    float2 _uwl;
+    float2 _uwm;
+    float2 _uwh;
+    float3 _uev;
+    float pad_12;
+    float3 _unv;
+    float pad_13;
+};
+#pragma pack_matrix(column_major)
+struct _sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(row_major)
+struct rm__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(column_major)
+struct std__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(row_major)
+struct std_rm__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+};
+#pragma pack_matrix(column_major)
+struct std_fp__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+    float pad_14;
+    float pad_15;
+};
+#pragma pack_matrix(row_major)
+struct std_rm_fp__sWxF_0
+{
+    float _ump;
+    float _ucu;
+    float _ust;
+    float _ucb;
+    float _uanv;
+    float _ucbid;
+    float _ucg;
+    float _ucgid;
+    float2 _ucxy;
+    float pad_16;
+    float pad_17;
+};
+#pragma pack_matrix(column_major)
+float float_ctor_int(int x0)
+{
+    return float(x0);
+}
+float float_ctor_uint(uint x0)
+{
+    return float(x0);
+}
+float2 vec2_ctor(float x0)
+{
+    return float2(x0, x0);
+}
+float2 vec2_ctor(float x0, float x1)
+{
+    return float2(x0, x1);
+}
+float3 vec3_ctor(float x0, float x1, float x2)
+{
+    return float3(x0, x1, x2);
+}
+float3 vec3_ctor(float2 x0, float x1)
+{
+    return float3(x0, x1);
+}
+float3 vec3_ctor_int3(int3 x0)
+{
+    return float3(x0);
+}
+float4 vec4_ctor(float x0, float x1, float x2, float x3)
+{
+    return float4(x0, x1, x2, x3);
+}
+float4 vec4_ctor(float3 x0, float x1)
+{
+    return float4(x0, x1);
+}
+int int_ctor(float x0)
+{
+    return int(x0);
+}
+int2 ivec2_ctor_int_int(int x0, int x1)
+{
+    return int2(x0, x1);
+}
+int3 ivec3_ctor(float3 x0)
+{
+    return int3(x0);
+}
+int3 ivec3_ctor_int_int_int(int x0, int x1, int x2)
+{
+    return int3(x0, x1, x2);
+}
+uint uint_ctor_int(int x0)
+{
+    return uint(x0);
+}
+// Uniforms
+
+uniform int _uuNoUnroll : register(c0);
+uniform float4 _uuHiK : register(c1);
+static const uint _uuFace = 0;
+static const uint _uuAux = 1;
+static const uint _uuDepth = 2;
+static const uint _uuDetail = 3;
+static const uint _uuTab = 4;
+static const uint _uuStorm = 5;
+static const uint _uuHi = 6;
+uniform Texture2D<float4> textures2D[7] : register(t0);
+uniform SamplerState samplers2D[7] : register(s0);
+// Uniform Blocks
+
+cbuffer Ocean : register(b2)
+{
+    float4 _uuO[24];
+};
+
+struct pack_uSea { float4 _uuS;
+ };
+StructuredBuffer <pack_uSea> _uuS : register(t7);
+#ifdef ANGLE_ENABLE_LOOP_FLATTEN
+#define LOOP [loop]
+#define FLATTEN [flatten]
+#else
+#define LOOP
+#define FLATTEN
+#endif
+// Varyings
+
+static float4 out_oColor = {0, 0, 0, 0};
+static float4 out_oDepth = {0, 0, 0, 0};
+static float4 gl_FragCoord = float4(0, 0, 0, 0);
+
+cbuffer DriverConstants : register(b1)
+{
+    float4 dx_ViewCoords : packoffset(c1);
+    float2 dx_FragCoordOffset : packoffset(c3);
+    float3 dx_DepthFront : packoffset(c2);
+    float2 dx_ViewScale : packoffset(c3.z);
+    uint dx_Misc : packoffset(c2.w);
+    struct SamplerMetadata
+    {
+        int baseLevel;
+        int wrapModes;
+        int2 padding;
+        int4 intBorderColor;
+    };
+    SamplerMetadata samplerMetadata[7] : packoffset(c4);
+};
+
+float4 gl_texture2DLod(uint samplerIndex, float2 t, float lod)
+{
+    return textures2D[samplerIndex].SampleLevel(samplers2D[samplerIndex], float2(t.x, t.y), lod);
+}
+
+float4 gl_texture2DFetch(uint samplerIndex, int2 t, int mip)
+{
+    return textures2D[samplerIndex].Load(int3(t.x, t.y, mip));
+}
+
+#define GL_USES_FRAG_COORD
+float mod_emu(float x, float y)
+{
+    return x - y * floor(x / y);
+}
+
+
+float atan_emu(float y, float x)
+{
+    if(x == 0 && y == 0) x = 1;
+    return atan2(y, x);
+}
+
+
+float dyn_index_vec3_int(in float3 base, in int index)
+{
+switch (index) {
+case (0):
+return base[0];
+case (1):
+return base[1];
+case (2):
+return base[2];
+default:
+break;
+}
+if ((index < 0))
+{
+return base[0];
+}
+{
+return base[2];
+}
+}
+void dyn_index_write_vec3_int(inout float3 base, in int index, in float value)
+{
+switch (index) {
+case (0):
+(base[0] = value);
+return;
+case (1):
+(base[1] = value);
+return;
+case (2):
+(base[2] = value);
+return;
+default:
+break;
+}
+if ((index < 0))
+{
+(base[0] = value);
+return;
+}
+{
+(base[2] = value);
+}
+}
+;
+;
+;
+static int sbf9 = {0};
+static float sbfa = {0};
+static float sbfb = {0};
+static float sbfc = {0};
+static float sbfd = {0};
+static float sbfe = {0};
+static float sbff = {0};
+static float sc00 = {0};
+static float sc01 = {0};
+static float sc02 = {0};
+static float sce4 = {-1.0};
+static float sd9e[4] = {60.0, 420.0, 950.0, 1800.0};
+static float sd9f[4] = {300.0, 400.0, 700.0, 1100.0};
+float f_fsFwd(in float sbdf, in float sbe0)
+{
+float sbe1 = ((1.0 + (sbdf * sbdf)) - ((2.0 * sbdf) * min(sbe0, 1.0)));
+return max(0.0, (pow(((1.0 + (sbdf * sbdf)) / sbe1), 1.5) - 1.0));
+}
+float f_fsWin(in float sbe3, in float sbe4)
+{
+return clamp((1.0 + (sbe3 / sbe4)), 0.0, 1.0);
+}
+float f_fsSilver(in float sbe6, in float sbe7)
+{
+return ((0.000750000007 * f_fsFwd(0.850000024, sbe6)) * f_fsWin(sbe7, 0.150000006));
+}
+float f_lsSunSoft(in float sbe9)
+{
+float sbea = ((sbe9 * 1.04999995) + 0.0399999991);
+float sbeb = {0.300000012};
+if ((sbea <= 0.0))
+{
+return 0.0;
+}
+if ((sbea >= 1.0))
+{
+return 1.0;
+}
+if ((sbea < sbeb))
+{
+float sbec = (sbea / sbeb);
+return (((sbeb * sbec) * sbec) * (2.0 - sbec));
+}
+if ((sbea > (1.0 - sbeb)))
+{
+float sbed = ((1.0 - sbea) / sbeb);
+return (1.0 - (((sbeb * sbed) * sbed) * (2.0 - sbed)));
+}
+return sbea;
+}
+float f_hash3_int_int_int(in int sc04, in int sc05, in int sc06)
+{
+uint sc07 = (((uint_ctor_int(sc04) * 374761393) + (uint_ctor_int(sc05) * 668265263)) + (uint_ctor_int(sc06) * 2147483647));
+(sc07 = ((sc07 ^ (sc07 >> 13)) * 1274126177));
+return (float_ctor_uint((sc07 ^ (sc07 >> 16))) / 4294967296.0);
+}
+float f_corner_int3_int_int_int_int(in int3 sc09, in int sc0a, in int sc0b, in int sc0c, in int sc0d)
+{
+return f_hash3_int_int_int(((sc09.x + sc0a) + ((sc09.z + sc0c) * 7919)), (sc09.y + sc0b), sc0d);
+}
+float f_lerp(in float sc0f, in float sc10, in float sc11)
+{
+return (sc0f + ((sc10 - sc0f) * sc11));
+}
+float f_noise3_int(in float3 sc13, in int sc14)
+{
+float3 sc15 = floor(sc13);
+float3 sc16 = (sc13 - sc15);
+(sc16 = ((sc16 * sc16) * (3.0 - (2.0 * sc16))));
+int3 sc17 = ivec3_ctor(sc15);
+return f_lerp(f_lerp(f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 0, 0, sc14), f_corner_int3_int_int_int_int(sc17, 1, 0, 0, sc14), sc16.x), f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 1, 0, sc14), f_corner_int3_int_int_int_int(sc17, 1, 1, 0, sc14), sc16.x), sc16.y), f_lerp(f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 0, 1, sc14), f_corner_int3_int_int_int_int(sc17, 1, 0, 1, sc14), sc16.x), f_lerp(f_corner_int3_int_int_int_int(sc17, 0, 1, 1, sc14), f_corner_int3_int_int_int_int(sc17, 1, 1, 1, sc14), sc16.x), sc16.y), sc16.z);
+}
+float f_cl01(in float sc19)
+{
+float sfaa = {0};
+if ((sc19 <= 0.0))
+{
+(sfaa = 0.0);
+}
+else
+{
+float sfab = {0};
+if ((sc19 >= 1.0))
+{
+(sfab = 1.0);
+}
+else
+{
+(sfab = sc19);
+}
+(sfaa = sfab);
+}
+return sfaa;
+}
+float f_bedOct(in float sc1b, in float sc1c, in float sc1d, in float sc1e)
+{
+float sc1f = clamp((0.5 + (sc1e * 2.5999999)), 0.0, 1.0);
+float sc20 = clamp(((sc1c / (sc1d * 3.0)) - 1.0), 0.0, 1.0);
+if ((sc20 <= 0.0))
+{
+return sc1f;
+}
+float sc21 = (clamp((sc1d / sc1c), 0.0199999996, 0.600000024) * 0.200000003);
+return (sc1f + ((smoothstep((-sc21), sc21, ((sc1b - 0.5) + sc1e)) - sc1f) * sc20));
+}
+float f_bedRockFar(in float3 sc23, in float sc24)
+{
+float sc25 = (_uuO[8].x * 1000.0);
+float sc26 = {0.104699999};
+int sc27 = (int_ctor((sbfc * 7.0)) + 4111);
+float sc28 = {2400.0};
+float sc29 = {0.419999987};
+{ for(int sc2a = {0}; (sc2a < (3 + _uuNoUnroll)); (sc2a++))
+{
+float3 sc2b = (sc23 * (sc25 / sc28));
+float sc2c = ((0.620000005 * f_noise3_int(sc2b, (sc27 + (sc2a * 13)))) + (0.379999995 * f_noise3_int(((sc2b * 3.0999999) + 17.0), ((sc27 + (sc2a * 13)) + 5))));
+(sc26 += (sc29 * f_bedOct(sc2c, sc28, sc24, -0.0799999982)));
+(sc28 *= 0.200000003);
+float sfac = {0};
+if ((sc2a == 0))
+{
+(sfac = 0.239999995);
+}
+else
+{
+(sfac = 0.180000007);
+}
+(sc29 = sfac);
+}
+}
+return clamp(sc26, 0.0, 1.0);
+}
+float f_detailN(in float sc2e, in float sc2f)
+{
+float sc30 = floor(sc2e);
+float sc31 = floor(sc2f);
+float sc32 = (sc2e - sc30);
+float sc33 = (sc2f - sc31);
+(sc32 = ((sc32 * sc32) * (3.0 - (2.0 * sc32))));
+(sc33 = ((sc33 * sc33) * (3.0 - (2.0 * sc33))));
+int sc34 = int_ctor(sc30);
+int sc35 = int_ctor(sc31);
+int sc36 = (sc34 & 255);
+int sc37 = ((sc34 + 1) & 255);
+int sc38 = (sc35 & 255);
+int sc39 = ((sc35 + 1) & 255);
+float sc3a = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc36, sc38), 0).x;
+float sc3b = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc37, sc38), 0).x;
+float sc3c = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc36, sc39), 0).x;
+float sc3d = gl_texture2DFetch(_uuDetail, ivec2_ctor_int_int(sc37, sc39), 0).x;
+float sc3e = (sc3a + ((sc3b - sc3a) * sc32));
+float sc3f = (sc3c + ((sc3d - sc3c) * sc32));
+return (sc3e + ((sc3f - sc3e) * sc33));
+}
+float f_cosLat_int(in int sc41)
+{
+return max(0.0500000007, cos((((float_ctor_int(min(sc41, 191)) / 191.0) - 0.5) * 3.14159274)));
+}
+float f_cloudTex_int_int(in int sc43, in int sc44)
+{
+return floor(((gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(sc43, sc44), 0).x * 255.0) + 0.5));
+}
+float f_cloudCover_int(in float sc46, in float sc47, in float sc48, in int sc49)
+{
+bool sfad = (sc46 < 0.0);
+if ((!sfad))
+{
+(sfad = (sc46 >= 384.0));
+}
+if (sfad)
+{
+(sc46 -= (384.0 * floor((sc46 / 384.0))));
+}
+(sc47 = clamp(sc47, 0.0, 190.998993));
+int sc4a = min(int_ctor(sc46), 383);
+int sc4b = int_ctor(sc47);
+int sfae = {0};
+if (((sc4a + 1) < 384))
+{
+(sfae = (sc4a + 1));
+}
+else
+{
+(sfae = 0);
+}
+int sc4c = sfae;
+float sc4d = (sc46 - float_ctor_int(sc4a));
+float sc4e = (sc47 - float_ctor_int(sc4b));
+float sc4f = (((((f_cloudTex_int_int(sc4a, sc4b) * (1.0 - sc4d)) + (f_cloudTex_int_int(sc4c, sc4b) * sc4d)) * (1.0 - sc4e)) + (((f_cloudTex_int_int(sc4a, (sc4b + 1)) * (1.0 - sc4d)) + (f_cloudTex_int_int(sc4c, (sc4b + 1)) * sc4d)) * sc4e)) / 255.0);
+if ((sc4f <= 0.00200000009))
+{
+return 0.0;
+}
+float sc50 = (((3.20000005 * sc4f) * (1.0 - sc4f)) + 0.150000006);
+float sc51 = ((((3.14159274 * sbfb) / 191.0) / 0.666666687) * f_cosLat_int(sc4b));
+float sc52 = {0.666666687};
+float sc53 = {0.899999976};
+float sc54 = {0.0};
+float sc55 = ((sc48 / 1000.0) * 1.5);
+float sc56 = (sbfc * 5.30000019);
+{ for(int sc57 = {0}; (sc57 < (5 + _uuNoUnroll)); (sc57++))
+{
+if ((sc57 >= sc49))
+{
+break;
+}
+float sc58 = ((sc51 / sc55) - 1.0);
+if ((sc58 <= 0.0))
+{
+break;
+}
+float sfaf = {0};
+if ((sc58 < 1.0))
+{
+(sfaf = sc58);
+}
+else
+{
+(sfaf = 1.0);
+}
+(sc54 += ((sfaf * sc53) * (f_detailN((((sc46 * sc52) + sc56) + (float_ctor_int(sc57) * 137.300003)), (((sc47 * sc52) + sc56) + (float_ctor_int(sc57) * 71.9000015))) - 0.5)));
+(sc51 *= 0.25);
+(sc52 *= 4.0);
+(sc53 *= 0.620000005);
+}
+}
+return f_cl01((sc4f + (sc54 * sc50)));
+}
+float f_cuCells_int(in float sc5a, in float sc5b, in int sc5c, in float sc5d, in float sc5e)
+{
+int sc5f = int_ctor(floor(sc5a));
+int sc60 = int_ctor(floor(sc5b));
+float sc61 = {0.0};
+{ for(int sc62 = {-1}; (sc62 <= (1 + _uuNoUnroll)); (sc62++))
+{
+{ for(int sc63 = {-1}; (sc63 <= (1 + _uuNoUnroll)); (sc63++))
+{
+int sc64 = (sc5f + sc63);
+int sc65 = (sc60 + sc62);
+if ((f_hash3_int_int_int(sc64, sc65, sc5c) > sc00))
+{
+continue;
+}
+float sc66 = ((float_ctor_int(sc64) + 0.119999997) + (0.75999999 * f_hash3_int_int_int(sc64, sc65, (sc5c + 2))));
+float sc67 = ((float_ctor_int(sc65) + 0.119999997) + (0.75999999 * f_hash3_int_int_int(sc64, sc65, (sc5c + 4))));
+float sc68 = (0.159999996 + (0.25999999 * f_hash3_int_int_int(sc64, sc65, (sc5c + 6))));
+float sc69 = (sc5a - sc66);
+float sc6a = (sc5b - sc67);
+float sc6b = (sqrt(((sc69 * sc69) + (sc6a * sc6a))) / sc68);
+float sc6c = (((1.0 - sc6b) + (0.349999994 * sc5d)) / sc5e);
+if ((sc6c > 0.0))
+{
+float sfb0 = {0};
+if ((sc6c >= 1.0))
+{
+(sfb0 = (1.0 + 0.0));
+}
+else
+{
+(sfb0 = (((sc6c * sc6c) * (3.0 - (2.0 * sc6c))) + 0.0));
+}
+float sc6d = sfb0;
+if ((sc6d > sc61))
+{
+(sc61 = (sc6d + 0.0));
+}
+}
+}
+}
+}
+}
+return sc61;
+}
+float f_cumulusAt(in float sc6f, in float sc70, in float sc71)
+{
+float sc72 = (sc71 / 2.4000001);
+if ((sc72 >= 0.400000006))
+{
+return sc01;
+}
+float sc73 = (f_detailN(((sc6f / 0.449999988) + 13.1000004), ((sc70 / 0.449999988) + 7.69999981)) - 0.5);
+float sc74 = (0.140000001 + (sc72 * 0.800000012));
+float sc75 = f_cuCells_int((sc6f / 2.4000001), (sc70 / 2.4000001), 601, sc73, sc74);
+float sc76 = ((((0.800000012 * sc6f) - (0.600000024 * sc70)) / 1.704) + 17.2999992);
+float sc77 = ((((0.600000024 * sc6f) + (0.800000012 * sc70)) / 1.704) + 5.9000001);
+float sc78 = f_cuCells_int(sc76, sc77, 701, sc73, sc74);
+if ((sc78 > sc75))
+{
+(sc75 = sc78);
+}
+(sc75 *= 0.920000017);
+float sfb1 = {0};
+if ((sc72 > 0.119999997))
+{
+(sfb1 = (sc75 + ((sc01 - sc75) * ((sc72 - 0.119999997) / 0.280000001))));
+}
+else
+{
+(sfb1 = sc75);
+}
+return sfb1;
+}
+float f_stormAt0(in float sc7a, in float sc7b)
+{
+float sc7c = (sc7a / 15000.0);
+float sc7d = (sc7b / 12500.0);
+float sc7e = ((sc7c * sc7c) + (sc7d * sc7d));
+if ((sc7e > 2.20000005))
+{
+return 0.0;
+}
+float sc7f = (sqrt(sc7e) * ((1.0 + (0.280000001 * (f_detailN(((sc7a / 2600.0) + 51.7000008), ((sc7b / 2600.0) + 3.0999999)) - 0.5))) + (0.119999997 * (f_detailN(((sc7a / 900.0) + 7.69999981), ((sc7b / 900.0) + 33.2999992)) - 0.5))));
+float sc80 = ((1.12 - sc7f) / 0.300000012);
+float sfb2 = {0};
+if ((sc80 <= 0.0))
+{
+(sfb2 = 0.0);
+}
+else
+{
+float sfb3 = {0};
+if ((sc80 >= 1.0))
+{
+(sfb3 = 1.0);
+}
+else
+{
+(sfb3 = ((sc80 * sc80) * (3.0 - (2.0 * sc80))));
+}
+(sfb2 = sfb3);
+}
+return sfb2;
+}
+float f_stormAt(in float sc82, in float sc83)
+{
+float sc84 = (sc82 / 15000.0);
+float sc85 = (sc83 / 12500.0);
+if ((((sc84 * sc84) + (sc85 * sc85)) > 2.25))
+{
+return 0.0;
+}
+float4 sc86 = _uuO[19];
+float4 sc87 = _uuO[20];
+float sc88 = ((sc82 - sc87.x) / sc86.z);
+float sc89 = ((sc83 - sc87.y) / sc86.z);
+int sc8a = int_ctor(floor(sc88));
+int sc8b = int_ctor(floor(sc89));
+bool sfb6 = (sc8a < 0);
+if ((!sfb6))
+{
+(sfb6 = (sc8b < 0));
+}
+bool sfb5 = sfb6;
+if ((!sfb5))
+{
+(sfb5 = (sc8a >= (int_ctor(sc86.x) - 1)));
+}
+bool sfb4 = sfb5;
+if ((!sfb4))
+{
+(sfb4 = (sc8b >= (int_ctor(sc86.y) - 1)));
+}
+if (sfb4)
+{
+return f_stormAt0(sc82, sc83);
+}
+float sc8c = (sc88 - float_ctor_int(sc8a));
+float sc8d = (sc89 - float_ctor_int(sc8b));
+float sc8e = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int(sc8a, sc8b), 0).x;
+float sc8f = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int((sc8a + 1), sc8b), 0).x;
+float sc90 = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int(sc8a, (sc8b + 1)), 0).x;
+float sc91 = gl_texture2DFetch(_uuStorm, ivec2_ctor_int_int((sc8a + 1), (sc8b + 1)), 0).x;
+return ((((sc8e * (1.0 - sc8c)) + (sc8f * sc8c)) * (1.0 - sc8d)) + (((sc90 * (1.0 - sc8c)) + (sc91 * sc8c)) * sc8d));
+}
+float f_stormCover(in float3 sc93)
+{
+float4 sc94 = _uuO[16];
+float sc95 = dot(sc93, sc94.xyz);
+if ((sc95 < 0.995000005))
+{
+return 0.0;
+}
+float sc96 = (((sc94.w * dot(sc93, _uuO[17].xyz)) / sc95) - _uuO[20].z);
+float sc97 = (((sc94.w * dot(sc93, _uuO[18].xyz)) / sc95) - _uuO[20].w);
+return f_stormAt(sc96, sc97);
+}
+float f_cloudAt_int(in float sc99, in float sc9a, in float3 sc9b, in float sc9c, in int sc9d)
+{
+float sfb7 = {0};
+if (((sbf9 & 1) != 0))
+{
+(sfb7 = f_cloudCover_int((sc99 + sbfd), sc9a, sc9c, sc9d));
+}
+else
+{
+(sfb7 = 0.0);
+}
+float sc9e = sfb7;
+if (((sbf9 & 64) != 0))
+{
+int sfb8 = {0};
+if ((sc9a < 0.0))
+{
+(sfb8 = 0);
+}
+else
+{
+int sfb9 = {0};
+if ((sc9a > 191.0))
+{
+(sfb9 = 191);
+}
+else
+{
+(sfb9 = int_ctor(sc9a));
+}
+(sfb8 = sfb9);
+}
+int sc9f = sfb8;
+float sca0 = f_cosLat_int(sc9f);
+float sca1 = f_cumulusAt(((mod_emu((sc99 + sbfd), 384.0) * sc02) * sca0), (sc9a * sc02), (sc9c / 1000.0));
+(sc9e = ((sc9e + sca1) - (sc9e * sca1)));
+}
+if (((sbf9 & 128) != 0))
+{
+float sca2 = f_stormCover(sc9b);
+if ((sca2 > 0.0))
+{
+(sc9e = ((sc9e + sca2) - (sc9e * sca2)));
+}
+}
+return sc9e;
+}
+float2 f_offTexel(in float3 sca4, in float3 sca5)
+{
+float sca6 = ((sca4.x * sca4.x) + (sca4.y * sca4.y));
+if ((sca6 < 0.00249999994))
+{
+(sca6 = 0.00249999994);
+}
+float sca7 = sqrt(sca6);
+return vec2_ctor((((((-sca5.x) * sca4.y) + (sca5.y * sca4.x)) / (sca6 * sbfb)) * 61.1154976), (((((-((sca5.x * sca4.x) + (sca5.y * sca4.y))) * sca4.z) + (sca5.z * sca6)) / (sca7 * sbfb)) * 60.7971878));
+}
+float f_fresnelTab(in float scaf);
+;
+float f_fresnelOf(in float scab)
+{
+float scac = f_fresnelTab(scab);
+float scad = _uuO[22].w;
+return (scac + (((scad - 0.0200999994) * (1.0 - scac)) / 0.979900002));
+}
+float f_fresnelTab(in float scaf)
+{
+if ((!(scaf > 0.0)))
+{
+return 1.0;
+}
+if ((scaf >= 1.0))
+{
+return gl_texture2DFetch(_uuTab, int2(1024, 0), 0).x;
+}
+float scb0 = (scaf * 1024.0);
+int scb1 = int_ctor(scb0);
+float scb2 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scb1, 0), 0).x;
+float scb3 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((scb1 + 1), 0), 0).x;
+return (scb2 + ((scb3 - scb2) * (scb0 - float_ctor_int(scb1))));
+}
+float f_smithOf(in float scb5, in float scb6)
+{
+float scb7 = (scb5 / (sqrt(max(9.99999997e-07, (1.0 - (scb5 * scb5)))) * scb6));
+if ((scb7 >= 1.60000002))
+{
+return 1.0;
+}
+return (1.0 / (1.0 + (((1.0 - (1.25899994 * scb7)) + ((0.395999998 * scb7) * scb7)) / ((3.53500009 * scb7) + ((2.18099999 * scb7) * scb7)))));
+}
+float f_glintK(in float scb9)
+{
+float scba = ((scb9 / (1.0 + scb9)) * 1024.0);
+int scbb = int_ctor(scba);
+float scbc = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scbb, 0), 0).y;
+float scbd = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((scbb + 1), 0), 0).y;
+return (scbc + ((scbd - scbc) * (scba - float_ctor_int(scbb))));
+}
+float3 f_roughAt_int_int(in int scbf, in int scc0)
+{
+return gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scbf, (2 + scc0)), 0).xyz;
+}
+float3 f_roughRefl(in float scc2, in float scc3)
+{
+float sfba = {0};
+if ((scc2 > 0.00200000009))
+{
+float sfbb = {0};
+if ((scc2 < 1.0))
+{
+(sfbb = scc2);
+}
+else
+{
+(sfbb = 1.0);
+}
+(sfba = sfbb);
+}
+else
+{
+(sfba = 0.00200000009);
+}
+float scc4 = (sqrt(sfba) * 47.0);
+float sfbc = {0};
+if ((scc3 > 0.0))
+{
+float sfbd = {0};
+if ((scc3 < 0.600000024))
+{
+(sfbd = scc3);
+}
+else
+{
+(sfbd = 0.600000024);
+}
+(sfbc = sfbd);
+}
+else
+{
+(sfbc = 0.0);
+}
+float scc5 = ((sfbc / 0.600000024) * 23.0);
+int scc6 = int_ctor(scc4);
+int scc7 = int_ctor(scc5);
+if ((scc6 > 46))
+{
+(scc6 = 46);
+}
+if ((scc7 > 22))
+{
+(scc7 = 22);
+}
+float scc8 = (scc4 - float_ctor_int(scc6));
+float scc9 = (scc5 - float_ctor_int(scc7));
+return ((((f_roughAt_int_int(scc6, scc7) * (1.0 - scc8)) + (f_roughAt_int_int((scc6 + 1), scc7) * scc8)) * (1.0 - scc9)) + (((f_roughAt_int_int(scc6, (scc7 + 1)) * (1.0 - scc8)) + (f_roughAt_int_int((scc6 + 1), (scc7 + 1)) * scc8)) * scc9));
+}
+float3 f_skyLight(in float3 sccb, in float sccc, in float sccd, in float scce, in float sccf)
+{
+float sfbe = {0};
+if ((sccd > 0.0))
+{
+(sfbe = sccd);
+}
+else
+{
+(sfbe = 0.0);
+}
+float scd0 = (1.0 - sfbe);
+float scd1 = (scce * scce);
+float scd2 = (scd1 * scd1);
+float sfbf = {0};
+if ((scce > 0.0))
+{
+(sfbf = ((((sccc * scd2) * scd2) * scd2) * 0.800000012));
+}
+else
+{
+(sfbf = 0.0);
+}
+float sfc0 = {0};
+if ((sccf > 0.0))
+{
+(sfc0 = (((sccc * 0.00419999985) * sccf) * f_fsFwd(0.800000012, scce)));
+}
+else
+{
+(sfc0 = 0.0);
+}
+float scd3 = (((sccc * (0.400000006 + ((0.600000024 * scd0) * scd0))) + sfbf) + sfc0);
+return vec3_ctor((3.0 + (sccb.x * scd3)), (4.0 + (sccb.y * scd3)), (9.0 + (sccb.z * scd3)));
+}
+float f_expN(in float scd5)
+{
+float sfc1 = {0};
+if ((scd5 >= 16.0))
+{
+(sfc1 = 0.0);
+}
+else
+{
+float sfc2 = {0};
+if ((scd5 <= 0.0))
+{
+(sfc2 = 1.0);
+}
+else
+{
+(sfc2 = exp(((-float_ctor_int(int_ctor((scd5 * 256.0)))) / 256.0)));
+}
+(sfc1 = sfc2);
+}
+return sfc1;
+}
+float4 f_waterBody(in float scd7, in float scd8, in float scd9, in float scda)
+{
+if ((!(scd7 > 0.0199999996)))
+{
+(scd7 = 0.0199999996);
+}
+if ((scd8 < 0.300000012))
+{
+(scd8 = 0.300000012);
+}
+if ((scd9 < 0.300000012))
+{
+(scd9 = 0.300000012);
+}
+float scdb = (scd7 * ((1.0 / scd8) + (1.0 / scd9)));
+float3 scdc = {0, 0, 0};
+float scde = {0.0};
+float scdf = {0.0};
+{ for(int sce0 = {0}; (sce0 < (3 + _uuNoUnroll)); (sce0++))
+{
+float sce1 = f_expN((dyn_index_vec3_int(_uuO[22].xyz, int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) * scdb));
+float sce2 = (dyn_index_vec3_int(float3(0.660000026, 0.620000005, 0.5), int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) + ((dyn_index_vec3_int(float3(0.200000003, 0.25999999, 0.200000003), int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) - dyn_index_vec3_int(float3(0.660000026, 0.620000005, 0.5), int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0)))) * scda));
+float sce3 = ((318.75 * sce2) * sce1);
+int s1045 = int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0));
+float s1046 = dyn_index_vec3_int(scdc, s1045);
+(s1046 = ((dyn_index_vec3_int(_uuO[21].xyz, int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))) * (1.0 - sce1)) + sce3));
+dyn_index_write_vec3_int(scdc, s1045, s1046);
+(scde += sce3);
+(scdf += dyn_index_vec3_int(scdc, int_ctor(clamp(float_ctor_int(sce0), 0.0, 2.0))));
+}
+}
+float sfc3 = {0};
+if ((scdf > 0.0))
+{
+(sfc3 = (scde / scdf));
+}
+else
+{
+(sfc3 = 0.0);
+}
+return vec4_ctor(scdc, sfc3);
+}
+float f_depthAt(in float sce6, in float sce7)
+{
+bool sfc4 = (sce6 < 0.0);
+if ((!sfc4))
+{
+(sfc4 = (sce6 >= 384.0));
+}
+if (sfc4)
+{
+(sce6 -= (384.0 * floor((sce6 / 384.0))));
+}
+(sce7 = clamp(sce7, 0.0, 190.998993));
+int sce8 = min(int_ctor(sce6), 383);
+int sce9 = int_ctor(sce7);
+int sfc5 = {0};
+if (((sce8 + 1) < 384))
+{
+(sfc5 = (sce8 + 1));
+}
+else
+{
+(sfc5 = 0);
+}
+int scea = sfc5;
+float sceb = (sce6 - float_ctor_int(sce8));
+float scec = (sce7 - float_ctor_int(sce9));
+return ((((gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(sce8, sce9), 0).x * (1.0 - sceb)) + (gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(scea, sce9), 0).x * sceb)) * (1.0 - scec)) + (((gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(sce8, (sce9 + 1)), 0).x * (1.0 - sceb)) + (gl_texture2DFetch(_uuDepth, ivec2_ctor_int_int(scea, (sce9 + 1)), 0).x * sceb)) * scec));
+}
+float f_waterMottle(in float scee, in float scef, in float scf0)
+{
+int sfc6 = {0};
+if ((scef < 0.0))
+{
+(sfc6 = 0);
+}
+else
+{
+int sfc7 = {0};
+if ((scef > 191.0))
+{
+(sfc7 = 191);
+}
+else
+{
+(sfc7 = int_ctor(scef));
+}
+(sfc6 = sfc7);
+}
+int scf1 = sfc6;
+float scf2 = ((((3.14159274 * sbfb) / 191.0) / 0.666666687) * f_cosLat_int(scf1));
+float scf3 = {2.66666675};
+float scf4 = {0.0};
+float scf5 = {0.0900000036};
+(scf2 *= 0.25);
+float scf6 = ((scf0 / 1000.0) * 1.5);
+float scf7 = ((sbfc * 3.0999999) + 29.0);
+{ for(int scf8 = {0}; (scf8 < (2 + _uuNoUnroll)); (scf8++))
+{
+float scf9 = ((scf2 / scf6) - 1.0);
+if ((scf9 <= 0.0))
+{
+break;
+}
+float sfc8 = {0};
+if ((scf9 < 1.0))
+{
+(sfc8 = scf9);
+}
+else
+{
+(sfc8 = 1.0);
+}
+(scf4 += ((sfc8 * scf5) * (f_detailN(((scee * scf3) + scf7), ((scef * scf3) + scf7)) - 0.5)));
+(scf2 *= 0.25);
+(scf3 *= 4.0);
+(scf5 *= 0.600000024);
+}
+}
+float sfc9 = {0};
+if ((scf4 != 0.0))
+{
+(sfc9 = (1.0 + scf4));
+}
+else
+{
+(sfc9 = 1.0);
+}
+return sfc9;
+}
+float f_beltWind(in float scfb, in float scfc)
+{
+float scfd = min(90.0, abs(((scfb * 180.0) / 3.14159274)));
+int scfe = {1};
+{ for(int scff = {1}; (scff < (10 + _uuNoUnroll)); (scff++))
+{
+bool sfca = (scfe < 10);
+if (sfca)
+{
+(sfca = (gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scfe, 26), 0).x < scfd));
+}
+if (sfca)
+{
+(scfe++);
+}
+}
+}
+float3 sd00 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((scfe - 1), 26), 0).xyz;
+float3 sd01 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(scfe, 26), 0).xyz;
+float sd02 = ((scfd - sd00.x) / (sd01.x - sd00.x));
+float sd03 = (sd00.y + ((sd01.y - sd00.y) * sd02));
+float sd04 = (sd00.z + ((sd01.z - sd00.z) * sd02));
+float sd05 = (sqrt(((sd03 * sd03) + (sd04 * sd04))) * scfc);
+float sfcb = {0};
+if ((sd05 > 0.5))
+{
+(sfcb = sd05);
+}
+else
+{
+(sfcb = 0.5);
+}
+return sfcb;
+}
+float3 f_seaLight(in float3 sd07, in float sd08, in float3 sd09, in float3 sd0a, in float3 sd0b, in float sd0c, in float3 sd0d, in float sd0e, in float sd0f, in float sd10)
+{
+float sd11 = (-dot(sd0a, sd09));
+if ((sd11 < 0.00100000005))
+{
+(sd11 = 0.00100000005);
+}
+float sd12 = dot(sd0b, sd09);
+float sd13 = sd12;
+float sd14 = (f_lsSunSoft(sd12) * sd0f);
+float sd15 = ((sd12 * 2.5) + 0.300000012);
+float sd16 = (sd0e * f_cl01(sd15));
+float sd17 = (0.0299999993 + (0.119999997 * sd16));
+float sd18 = (sd14 + sd17);
+float sfcc = {0};
+if ((sd0c > 0.0))
+{
+(sfcc = sd0c);
+}
+else
+{
+(sfcc = 0.0);
+}
+float sd19 = sqrt(sfcc);
+float3 sd1a = f_roughRefl(sd11, sd19);
+float3 sd1b = (sd0a + ((2.0 * sd11) * sd09));
+float sd1c = (dot(sd1b, sd09) + sd1a.z);
+float sfcd = {0};
+if ((sd1c < 0.0))
+{
+(sfcd = 0.0);
+}
+else
+{
+float sfce = {0};
+if ((sd1c > 1.0))
+{
+(sfce = 1.0);
+}
+else
+{
+(sfce = sd1c);
+}
+(sfcd = sfce);
+}
+(sd1c = sfcd);
+float3 sd1d = f_skyLight(sd0d, sd16, sd1c, dot(sd1b, sd0b), sbfa);
+float sd1e = sd1a.x;
+float sd1f = sd1a.y;
+float sd20 = (sd1e + sd1f);
+float sd21 = ((1.0 - sd20) * sd18);
+float sd22 = ((sd1f * sd18) * 0.5);
+float3 sd23 = ((sd07 * (sd21 + sd22)) + (sd1d * sd1e));
+bool sfcf = (sd12 > 0.0);
+if (sfcf)
+{
+(sfcf = (sd13 > 0.0));
+}
+if (sfcf)
+{
+float3 sd24 = (sd0b - sd0a);
+(sd24 /= length(sd24));
+float sd25 = dot(sd24, sd09);
+float sfd0 = {0};
+if ((sd0c > 0.00039999999))
+{
+(sfd0 = sd0c);
+}
+else
+{
+(sfd0 = 0.00039999999);
+}
+float sd26 = sfd0;
+if ((sd25 > 0.0500000007))
+{
+float sd27 = (sd25 * sd25);
+float sd28 = (((1.0 - sd27) / sd27) / sd26);
+if ((sd28 < 30.0))
+{
+float sd29 = (exp((-sd28)) / (3.14159274 * sd26));
+float sd2a = f_fresnelOf(dot(sd24, sd0b));
+float sd2b = sqrt(sd26);
+float sd2c = ((((((3.14159274 * sd2a) * sd29) / (((4.0 * sd11) * sd27) * sd27)) * f_smithOf(sd11, sd2b)) * f_smithOf(sd13, sd2b)) * sd0f);
+float sd2d = f_glintK(sd2c);
+float sfd1 = {0};
+if ((sd12 > 1.0))
+{
+(sfd1 = 1.0);
+}
+else
+{
+(sfd1 = sd12);
+}
+int sd2e = int_ctor((sfd1 * 255.0));
+float3 sd2f = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(sd2e, 1), 0).xyz;
+float sfd2 = {0};
+if ((sd2f.x > sd23.x))
+{
+(sfd2 = ((sd2f.x - sd23.x) * sd2d));
+}
+else
+{
+(sfd2 = 0.0);
+}
+float sfd3 = {0};
+if ((sd2f.y > sd23.y))
+{
+(sfd3 = ((sd2f.y - sd23.y) * sd2d));
+}
+else
+{
+(sfd3 = 0.0);
+}
+float sfd4 = {0};
+if ((sd2f.z > sd23.z))
+{
+(sfd4 = ((sd2f.z - sd23.z) * sd2d));
+}
+else
+{
+(sfd4 = 0.0);
+}
+(sd23 += vec3_ctor(sfd2, sfd3, sfd4));
+}
+}
+}
+if ((sd10 > 0.0))
+{
+float sd30 = (sd10 * 0.600000024);
+float sd31 = (((_uuO[23].w * 255.0) * sd18) + (0.100000001 * sd1d.z));
+(sd23 += (vec3_ctor((sd31 - sd23.x), (sd31 - sd23.y), ((sd31 * 1.01999998) - sd23.z)) * sd30));
+}
+return sd23;
+}
+float3 f_seaFar(in float3 sd33, in float sd34, in float sd35, in float3 sd36, in float3 sd37, in float sd38, in float sd39)
+{
+float sd3a = dot(sd37, sd33);
+float sd3b = (-dot(sd36, sd33));
+if ((sd3b < 0.00100000005))
+{
+(sd3b = 0.00100000005);
+}
+float sd3c = (_uuO[21].w * _uuO[21].w);
+float sd3d = sqrt(max(0.0, (1.0 - ((1.0 - (sd3b * sd3b)) / sd3c))));
+float sd3e = sqrt(max(0.0, (1.0 - ((1.0 - (sd3a * sd3a)) / sd3c))));
+float sd3f = f_depthAt(sd34, sd35);
+if ((sce4 >= 0.0))
+{
+(sd3f = min(sd3f, sce4));
+}
+float sfd5 = {0};
+if ((sd3f < 60.0))
+{
+(sfd5 = f_bedRockFar(sd33, sd38));
+}
+else
+{
+(sfd5 = 0.349999994);
+}
+float4 sd40 = f_waterBody(sd3f, sd3d, sd3e, sfd5);
+float3 sd41 = (sd40.xyz * f_waterMottle(sd34, sd35, sd38));
+float sd42 = {0.0};
+float sd43 = {1.0};
+if (((sbf9 & 193) != 0))
+{
+float sfd6 = {0};
+if (((sbf9 & 1) != 0))
+{
+(sfd6 = f_cloudCover_int((sd34 + sbfd), sd35, 1000000000.0, 5));
+}
+else
+{
+(sfd6 = 0.0);
+}
+(sd42 = sfd6);
+if ((sd3a > 0.0199999996))
+{
+float sd44 = min((2.0 / sd3a), 165.0);
+float2 sd45 = f_offTexel(sd33, (sd37 * sd44));
+float sfd7 = {0};
+if ((sd38 > 700.0))
+{
+(sfd7 = sd38);
+}
+else
+{
+(sfd7 = 700.0);
+}
+(sd43 = (1.0 - (0.720000029 * f_cloudAt_int((sd34 + sd45.x), (sd35 + sd45.y), (sd33 + (sd37 * (sd44 / sbfb))), sfd7, 2))));
+}
+}
+float sfd8 = {0};
+if ((_uuO[14].w > 0.5))
+{
+(sfd8 = (1.0 + sd42));
+}
+else
+{
+(sfd8 = 1.0);
+}
+float sd46 = (f_beltWind(asin(clamp(sd33.z, -1.0, 1.0)), sbfe) * sfd8);
+float3 sd47 = _uuO[13].xyz;
+float3 sd48 = f_seaLight(sd41, sd40.w, sd33, sd36, sd37, (0.00300000003 + (0.00511999987 * sd46)), sd47, _uuO[13].w, sd43, (3.83999986e-06 * pow(min(sd46, 28.0), 3.41000009)));
+if ((sd39 > 0.0))
+{
+float sd49 = ((0.0299999993 + f_lsSunSoft(sd3a)) + f_fsSilver(dot(sd36, sd37), sd3a));
+(sd48 += (((_uuO[9].xyz * sd49) - sd48) * sd39));
+}
+return sd48;
+}
+float f_hiHeight(in float2 sd4f)
+{
+return (((gl_texture2DLod(_uuHi, sd4f, 0.0).w * 255.0) - 128.0) / 1000.0);
+}
+float f_fbmg_int_int(in float3 sd51, in int sd52, in int sd53)
+{
+float sd54 = {0.5};
+float sd55 = {1.0};
+float sd56 = {0.0};
+float sd57 = {0.0};
+{ for(int sd58 = {0}; (sd58 < (3 + _uuNoUnroll)); (sd58++))
+{
+if ((sd58 >= sd53))
+{
+break;
+}
+(sd56 += (sd54 * f_noise3_int((sd51 * sd55), (sd52 + (sd58 * 31)))));
+(sd57 += sd54);
+(sd54 *= 0.5);
+(sd55 *= 2.02999997);
+}
+}
+return (sd56 / sd57);
+}
+float f_hiShelf(in float3 sd5a, in float sd5b, inout float3 sd5c)
+{
+float sd5d = asin(clamp(sd5a.z, -1.0, 1.0));
+float sd5e = atan_emu(sd5a.y, sd5a.x);
+float sd5f = (sd5e / 6.28318548);
+if ((sd5f < 0.0))
+{
+(sd5f += 1.0);
+}
+float2 sd60 = vec2_ctor((sd5f + 0.00048828125), (((((sd5d / 3.14159274) + 0.5) * 511.0) + 0.5) / 512.0));
+float sd61 = ((sd5b * 1024.0) / 6.28318548);
+float sd62 = max(0.0, log2(max((sd61 * 0.699999988), 1.0)));
+float4 sd63 = gl_texture2DLod(_uuHi, sd60, sd62);
+(sd5c = (sd63.xyz * 255.0));
+float sd64 = clamp((sd61 * 0.699999988), 0.0500000007, 1.5);
+float sd65 = (((sd63.w * 255.0) - 128.0) / 1000.0);
+float sd66 = f_hiHeight((sd60 + vec2_ctor((sd64 / 1024.0), 0.0)));
+float sd67 = f_hiHeight((sd60 + vec2_ctor(0.0, (sd64 / 512.0))));
+float sd68 = (abs((sd66 - sd65)) + abs((sd67 - sd65)));
+float sd69 = sd65;
+if ((abs(sd65) < 0.159999996))
+{
+float3 sd6a = vec3_ctor(sd5a.x, sd5a.z, sd5a.y);
+int sd6b = int_ctor(_uuHiK.y);
+float sd6c = clamp(((0.0250000004 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+float sd6d = clamp(((0.00333333341 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+float sd6e = clamp(((0.00039999999 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+float sd6f = ((f_fbmg_int_int((sd6a * 40.0), (sd6b + 5), 3) - 0.5) * sd6c);
+float sd70 = lerp(0.280000001, (0.5 - (abs((f_fbmg_int_int((sd6a * 300.0), (sd6b + 7), 3) - 0.5)) * 2.0)), sd6d);
+float sfd9 = {0};
+if ((sd6e > 0.0))
+{
+(sfd9 = ((f_fbmg_int_int((sd6a * 2500.0), (sd6b + 9), 2) - 0.5) * sd6e));
+}
+else
+{
+(sfd9 = 0.0);
+}
+float sd71 = sfd9;
+float sd72 = ((0.319999993 + (0.680000007 * clamp(((sd65 - 0.0199999996) / 0.5), 0.0, 1.0))) * _uuHiK.z);
+(sd69 += (sd72 * (((sd6f * 0.300000012) + ((sd70 * 0.239999995) * (0.5 + (max(0.0, sd6f) * 3.0)))) + (sd71 * 0.0799999982))));
+float sd73 = clamp(((3.33333337e-05 / (sd5b * 1.5)) - 1.0), 0.0, 1.0);
+if ((sd73 > 0.0))
+{
+(sd69 += (((f_noise3_int((sd6a * 30000.0), (sd6b + 11)) - 0.5) * min((20.0 / _uuHiK.w), 0.00249999994)) * sd73));
+}
+}
+(sce4 = (max(0.0, (-sd69)) * _uuHiK.w));
+return clamp((0.5 - (sd65 / max(sd68, 0.00150000001))), 0.0, 1.0);
+}
+float f_shelfDepth(in float3 sd75, in float sd76)
+{
+if ((_uuHiK.x < 0.5))
+{
+(sce4 = -1.0);
+return -1.0;
+}
+float3 sd77 = {0, 0, 0};
+f_hiShelf(sd75, sd76, sd77);
+return sce4;
+}
+float f_hazeTauG(in float sd7d, in float sd7e, in float sd7f, in float sd80)
+{
+float sd81 = exp(((-max(sd7f, 0.0)) / 1200.0));
+float sd82 = (sd80 - sd7f);
+bool sfda = (sd82 > -1.0);
+if (sfda)
+{
+(sfda = (sd82 < 1.0));
+}
+if (sfda)
+{
+return ((sd7d * sd7e) * sd81);
+}
+float sd83 = exp(((-max(sd80, 0.0)) / 1200.0));
+return ((((sd7d * sd7e) * 1200.0) * (sd81 - sd83)) / sd82);
+}
+float2 f_texUVG(in float3 sd85)
+{
+float sd86 = asin(clamp(sd85.z, -1.0, 1.0));
+float sd87 = atan_emu(sd85.y, sd85.x);
+float sd88 = mod_emu(((sd87 / 6.28318548) * 384.0), 384.0);
+return vec2_ctor(sd88, clamp((((sd86 / 3.14159274) + 0.5) * 191.0), 0.0, 190.998993));
+}
+float3 f_toMap(in float3 sd8a)
+{
+return (((_uuS[6]._uuS.xyz * sd8a.x) + (_uuS[7]._uuS.xyz * sd8a.y)) + (_uuS[8]._uuS.xyz * sd8a.z));
+}
+float2 f_mapAtG(in float sd8c, in float sd8d, in float sd8e, inout float3 sd8f)
+{
+float sd90 = _uuS[1]._uuS.y;
+float3 sd91 = (((_uuS[8]._uuS.xyz * (sd90 + sd8e)) + (_uuS[6]._uuS.xyz * sd8c)) + (_uuS[7]._uuS.xyz * sd8d));
+(sd8f = (sd91 / length(sd91)));
+if ((sqrt(((sd8c * sd8c) + (sd8d * sd8d))) < 60000.0))
+{
+return vec2_ctor(((_uuS[11]._uuS.z + (_uuS[12]._uuS.x * sd8c)) + (_uuS[12]._uuS.y * sd8d)), ((_uuS[11]._uuS.w + (_uuS[12]._uuS.z * sd8c)) + (_uuS[12]._uuS.w * sd8d)));
+}
+return f_texUVG(sd8f);
+}
+float f_sinLat(in float3 sd93)
+{
+return clamp(dot(vec3_ctor(_uuS[6]._uuS.z, _uuS[7]._uuS.z, _uuS[8]._uuS.z), sd93), -1.0, 1.0);
+}
+float f_c3n3(in float3 sda1)
+{
+float sda2 = floor(sda1.z);
+float sda3 = (sda1.z - sda2);
+(sda3 = ((sda3 * sda3) * (3.0 - (2.0 * sda3))));
+return lerp(f_detailN((sda1.x + (sda2 * 37.7000008)), (sda1.y + (sda2 * 17.2999992))), f_detailN((sda1.x + ((sda2 + 1.0) * 37.7000008)), (sda1.y + ((sda2 + 1.0) * 17.2999992))), sda3);
+}
+_sC3Col_0 f_c3Col_int(in float3 sda6, in float sda7, in int sda8)
+{
+_sC3Col_0 sda9 = {0, 0, 0, 0, 0};
+(sda9._ua = 0.0);
+(sda9._uzB = 0.0);
+(sda9._uth = 1.0);
+(sda9._utau = 0.0);
+(sda9._ufc = 0.0);
+float2 sdaa = f_texUVG(sda6);
+float sdab = {0.0};
+float sdac = {0.0};
+float sdad = {0.0};
+if (((sbf9 & 1) != 0))
+{
+(sdab = f_cloudCover_int((sdaa.x + sbfd), sdaa.y, sda7, sda8));
+}
+if (((sbf9 & 64) != 0))
+{
+int sfdb = {0};
+if ((sdaa.y < 0.0))
+{
+(sfdb = 0);
+}
+else
+{
+int sfdc = {0};
+if ((sdaa.y > 191.0))
+{
+(sfdc = 191);
+}
+else
+{
+(sfdc = int_ctor(sdaa.y));
+}
+(sfdb = sfdc);
+}
+int sdae = sfdb;
+(sdac = f_cumulusAt(((mod_emu((sdaa.x + sbfd), 384.0) * sc02) * f_cosLat_int(sdae)), (sdaa.y * sc02), (sda7 / 1000.0)));
+}
+if (((sbf9 & 128) != 0))
+{
+(sdad = f_stormCover(sda6));
+}
+float sdaf = (1.0 - (((1.0 - sdab) * (1.0 - sdac)) * (1.0 - sdad)));
+if ((sdaf < 0.00400000019))
+{
+return sda9;
+}
+float4 sdb0 = _uuS[27]._uuS;
+float2 sdb1 = (sda6.xy * _uuS[1]._uuS.y);
+float sdb2 = f_detailN(((sdb1.x / 2400.0) + 3.0999999), ((sdb1.y / 2400.0) + 8.80000019));
+float sdb3 = f_detailN(((sdb1.x / 9000.0) + 41.0), ((sdb1.y / 9000.0) + 5.0));
+float sdb4 = {0.0};
+if ((sdab > 0.00400000019))
+{
+(sdb4 = (300.0 + (500.0 * pow(sdab, 0.600000024))));
+}
+if ((sdac > 0.00400000019))
+{
+(sdb4 = max(sdb4, (450.0 + (((2300.0 * sdb0.z) * pow(sdac, 0.600000024)) * (0.699999988 + (0.600000024 * sdb2))))));
+}
+if ((sdad > 0.00400000019))
+{
+(sdb4 = max(sdb4, (1500.0 * (0.600000024 + (0.400000006 * sdad)))));
+}
+(sda9._ua = sdaf);
+(sda9._uzB = (sdb0.x + ((140.0 * (sdb3 - 0.5)) * 2.0)));
+(sda9._uth = max(min((sdb4 * sdb0.y), 6000.0), 60.0));
+(sda9._utau = ((-log((1.0 - (0.985000014 * sdaf)))) * sdb0.w));
+(sda9._ufc = (sdac / ((sdab + sdac) + 0.00100000005)));
+return sda9;
+}
+float f_c3Bump(in float sdb6, in float sdb7)
+{
+bool sfdd = (sdb6 <= 0.0);
+if ((!sfdd))
+{
+(sfdd = (sdb6 >= 1.0));
+}
+if (sfdd)
+{
+return 0.0;
+}
+float sdb8 = (1.0 - sdb6);
+return (((((((1.0 - sdb7) * 30.0) * sdb6) * sdb6) * sdb8) * sdb8) + ((((sdb7 * 12.0) * sdb6) * sdb8) * sdb8));
+}
+float f_c3Dens0__sC3Col_0(in _sC3Col_0 sdba, in float sdbb)
+{
+return ((sdba._utau * f_c3Bump(((sdbb - sdba._uzB) / sdba._uth), sdba._ufc)) / sdba._uth);
+}
+float f_c3Erode(in float3 sdbd, in float sdbe, in float sdbf)
+{
+float sdc0 = ((0.649999976 * f_c3n3((sdbd / 650.0))) + (0.349999994 * f_c3n3(((sdbd / 190.0) + 7.69999981))));
+return smoothstep(0.0, 0.550000012, (((sdc0 - ((1.0 - sdbe) * 0.5)) + 0.150000006) - (0.219999999 * sdbf)));
+}
+float f_c3SunLit(in float3 sdc2, in float3 sdc3, in float sdc4)
+{
+float sdc5 = max(0.0599999987, sdc3.z);
+float sdc6 = {0.0};
+float sdc7 = _uuS[27]._uuS.x;
+{ for(int sdc8 = {0}; (sdc8 < (4 + _uuNoUnroll)); (sdc8++))
+{
+float sdc9 = (sdc7 + sd9e[int_ctor(clamp(float_ctor_int(sdc8), 0.0, 3.0))]);
+float sdca = min((sdc9 / sdc5), 165000.0);
+float3 sdcb = {0, 0, 0};
+f_mapAtG((sdc2.x + (sdc3.x * sdca)), (sdc2.y + (sdc3.y * sdca)), sdc9, sdcb);
+_sC3Col_0 sdcc = f_c3Col_int(sdcb, sdc4, 2);
+bool sfdf = (sdcc._ua > 0.00400000019);
+if (sfdf)
+{
+(sfdf = (sdc9 > sdcc._uzB));
+}
+bool sfde = sfdf;
+if (sfde)
+{
+(sfde = (sdc9 < (sdcc._uzB + sdcc._uth)));
+}
+if (sfde)
+{
+(sdc6 += ((f_c3Dens0__sC3Col_0(sdcc, sdc9) * sd9f[int_ctor(clamp(float_ctor_int(sdc8), 0.0, 3.0))]) / sdc5));
+}
+}
+}
+return (1.0 - (0.720000029 * (1.0 - exp(((-sdc6) * 1.14999998)))));
+}
+float f_wxSq(in float sdf0)
+{
+return (sdf0 * sdf0);
+}
+float f_wxSeq(in float sdf2, in float sdf3, in float sdf4, in float sdf5, in float sdf6, in float sdf7)
+{
+float sdf8 = smoothstep(sdf2, sdf3, sdf7);
+float sfe0 = {0};
+if ((sdf5 > 1.0))
+{
+(sfe0 = sdf8);
+}
+else
+{
+(sfe0 = (sdf8 * (1.0 - ((1.0 - sdf6) * smoothstep(sdf4, sdf5, sdf7)))));
+}
+return sfe0;
+}
+float2 f_wxWind(in float sdfa, in float sdfb)
+{
+float sdfc = abs(sdfa);
+float sdfd = smoothstep(0.349999994, 0.550000012, sdfc);
+float sfe1 = {0};
+if ((sdfa < 0.0))
+{
+(sfe1 = -1.0);
+}
+else
+{
+(sfe1 = 1.0);
+}
+float sdfe = sfe1;
+float sdff = ((0.899999976 * sdfd) - (0.699999988 * (1.0 - sdfd)));
+(sdff *= (1.0 - (smoothstep(0.879999995, 0.980000019, sdfc) * 1.60000002)));
+float se00 = ((0.219999999 * sin((sdfc * 6.28319979))) * sdfe);
+float sfe2 = {0};
+if ((sdfb > 1.5))
+{
+(sfe2 = 1.89999998);
+}
+else
+{
+float sfe3 = {0};
+if ((sdfb > 0.5))
+{
+(sfe3 = 1.29999995);
+}
+else
+{
+(sfe3 = 1.0);
+}
+(sfe2 = sfe3);
+}
+float se01 = sfe2;
+float sfe4 = {0};
+if ((sdfb > 1.5))
+{
+(sfe4 = 0.550000012);
+}
+else
+{
+float sfe5 = {0};
+if ((sdfb > 0.5))
+{
+(sfe5 = 0.25);
+}
+else
+{
+(sfe5 = 0.0);
+}
+(sfe4 = sfe5);
+}
+float se02 = (sfe4 * sdfe);
+(sdff *= se01);
+(se00 *= se01);
+float se03 = cos(se02);
+float se04 = sin(se02);
+return vec2_ctor(((sdff * se03) - (se00 * se04)), ((sdff * se04) + (se00 * se03)));
+}
+float f_wxTurn(in float se06)
+{
+float4 se07 = _uuS[30]._uuS;
+float sfe6 = {0};
+if ((se06 < 1.10000002))
+{
+(sfe6 = se07.x);
+}
+else
+{
+float sfe7 = {0};
+if ((se06 < 1.39999998))
+{
+(sfe7 = se07.y);
+}
+else
+{
+float sfe8 = {0};
+if ((se06 < 1.79999995))
+{
+(sfe8 = se07.z);
+}
+else
+{
+(sfe8 = se07.w);
+}
+(sfe7 = sfe8);
+}
+(sfe6 = sfe7);
+}
+return sfe6;
+}
+float3 f_wxDrift(in float3 se09, in float se0a)
+{
+float se0b = (f_wxTurn(se0a) * 6.28318548);
+float se0c = cos(se0b);
+float se0d = sin(se0b);
+return vec3_ctor(((se0c * se09.x) - (se0d * se09.y)), ((se0d * se09.x) + (se0c * se09.y)), se09.z);
+}
+float3 f_wxP(in float3 se0f, in float se10, in float se11, in float se12, in float se13)
+{
+return (f_wxDrift(se0f, se13) * ((_uuS[1]._uuS.y / se11) + (se10 / se12)));
+}
+float2 f_wxFib(in float3 se15, in float se16, in float se17, in float se18)
+{
+float se19 = (_uuS[1]._uuS.y / 1000.0);
+float se1a = frac(((atan_emu(se15.y, se15.x) / 6.28318548) + f_wxTurn(se16)));
+float se1b = (256.0 * max(1.0, floor(((((6.28318548 * se19) * 0.707000017) / (256.0 * se17)) + 0.5))));
+return vec2_ctor((se1a * se1b), ((clamp(se15.z, -1.0, 1.0) * se19) / se18));
+}
+float f_wxMask(in float se1d, in float se1e, in float se1f)
+{
+return smoothstep(0.0, 1.0, (((se1d - (1.0 - se1e)) + (0.5 * se1f)) / se1f));
+}
+float f_wxTrop(in float se21)
+{
+return lerp(12500.0, 8500.0, pow(smoothstep(0.0, 1.0, abs(se21)), 1.39999998));
+}
+float f_wxCoarse(in float2 se23)
+{
+float se24 = ((frac((se23.x / 384.0)) * 128.0) - 0.5);
+float se25 = clamp((((se23.y / 191.0) * 64.0) - 0.5), 0.0, 62.9990005);
+int se26 = ((int_ctor(floor(se24)) + 128) % 128);
+int se27 = int_ctor(se25);
+int se28 = ((se26 + 1) % 128);
+float se29 = frac(se24);
+float se2a = (se25 - float_ctor_int(se27));
+return lerp(lerp(gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se26, (27 + se27)), 0).x, gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se28, (27 + se27)), 0).x, se29), lerp(gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se26, ((27 + se27) + 1)), 0).x, gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(se28, ((27 + se27) + 1)), 0).x, se29), se2a);
+}
+float2 f_wxGround(in float2 se2c)
+{
+float4 se2d = _uuS[31]._uuS;
+float se2e = f_wxCoarse(se2c);
+if ((se2d.z < 1.0))
+{
+return vec2_ctor(se2e);
+}
+float se2f = (6.28318548 / se2d.z);
+float se30 = mod_emu(((frac((se2c.x / 384.0)) * se2d.z) - se2d.x), se2d.z);
+float se31 = (((((se2c.y / 191.0) - 0.5) * 3.14159274) / se2f) - se2d.y);
+float se32 = {95.0};
+bool sfeb = (se30 <= 0.0);
+if ((!sfeb))
+{
+(sfeb = (se31 <= 0.0));
+}
+bool sfea = sfeb;
+if ((!sfea))
+{
+(sfea = (se30 >= se32));
+}
+bool sfe9 = sfea;
+if ((!sfe9))
+{
+(sfe9 = (se31 >= se32));
+}
+if (sfe9)
+{
+return vec2_ctor(se2e);
+}
+int se33 = min(int_ctor(se30), 94);
+int se34 = min(int_ctor(se31), 94);
+float se35 = (se30 - float_ctor_int(se33));
+float se36 = (se31 - float_ctor_int(se34));
+float se37 = clamp((min(min(se30, se31), min((se32 - se30), (se32 - se31))) / 8.0), 0.0, 1.0);
+float2 se38 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((160 + se33), (27 + se34)), 0).xy;
+float2 se39 = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(((160 + se33) + 1), (27 + se34)), 0).xy;
+float2 se3a = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int((160 + se33), ((27 + se34) + 1)), 0).xy;
+float2 se3b = gl_texture2DFetch(_uuTab, ivec2_ctor_int_int(((160 + se33) + 1), ((27 + se34) + 1)), 0).xy;
+return lerp(vec2_ctor(se2e), lerp(lerp(se38, se39, se35), lerp(se3a, se3b, se35), se36), se37);
+}
+void f_wxTerrain(in float2 se3d, inout float se3e, inout float2 se3f, inout float se40)
+{
+float se41 = (se3d.x - (384.0 * floor((se3d.x / 384.0))));
+float se42 = clamp(se3d.y, 0.0, 190.998993);
+int se43 = min(int_ctor(se41), 383);
+int se44 = int_ctor(se42);
+int sfec = {0};
+if (((se43 + 1) < 384))
+{
+(sfec = (se43 + 1));
+}
+else
+{
+(sfec = 0);
+}
+int se45 = sfec;
+float se46 = (se41 - float_ctor_int(se43));
+float se47 = (se42 - float_ctor_int(se44));
+float se48 = _uuS[1]._uuS.y;
+float se49 = {3.0};
+float se4a = {2.984375};
+(se3e = f_wxCoarse(se3d));
+float se4b = (((6.28318548 * se48) * f_cosLat_int(se44)) / 128.0);
+float se4c = ((3.14159274 * se48) / 64.0);
+(se3f = vec2_ctor(((f_wxCoarse((se3d + vec2_ctor((0.5 * se49), 0.0))) - f_wxCoarse((se3d - vec2_ctor((0.5 * se49), 0.0)))) / se4b), ((f_wxCoarse((se3d + vec2_ctor(0.0, (0.5 * se4a)))) - f_wxCoarse((se3d - vec2_ctor(0.0, (0.5 * se4a))))) / se4c)));
+(se40 = lerp(lerp(gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se43, se44), 0).z, gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se45, se44), 0).z, se46), lerp(gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se43, (se44 + 1)), 0).z, gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(se45, (se44 + 1)), 0).z, se46), se47));
+}
+float f_wxSeaAt(in float2 se4e)
+{
+float se4f = (se4e.x - (384.0 * floor((se4e.x / 384.0))));
+float se50 = clamp(se4e.y, 0.0, 190.998993);
+return gl_texture2DFetch(_uuAux, ivec2_ctor_int_int(min(int_ctor(se4f), 383), int_ctor(se50)), 0).z;
+}
+_sWx_0 f_wxBroad(in float3 se52, in float2 se53, in float se54, in float3 se55)
+{
+_sWx_0 se56 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+float4 se57 = _uuS[29]._uuS;
+float se58 = se52.z;
+float se59 = abs(se58);
+float se5a = _uuS[1]._uuS.y;
+(se56._upc = se55);
+float se5b = {0};
+float se5c = {0};
+float2 se5d = {0, 0};
+f_wxTerrain(se53, se5b, se5d, se5c);
+float se5e = f_wxGround(se53).x;
+float se5f = max(length(se52.xy), 0.0500000007);
+(se56._uev = (vec3_ctor((-se52.y), se52.x, 0.0) / se5f));
+(se56._unv = cross(se52, se56._uev));
+(se56._uwl = f_wxWind(se58, 0.0));
+(se56._uwm = f_wxWind(se58, 1.0));
+(se56._uwh = f_wxWind(se58, 2.0));
+float se60 = max(sqrt(max((1.0 - (se58 * se58)), 0.0)), 0.200000003);
+float se61 = f_wxCoarse((se53 - (vec2_ctor((se56._uwl.x / se60), se56._uwl.y) * 1.29999995)));
+float se62 = ((0.400000006 * se5c) + (0.150000006 * (((f_wxSeaAt((se53 + float2(2.5, 0.0))) + f_wxSeaAt((se53 - float2(2.5, 0.0)))) + f_wxSeaAt((se53 + float2(0.0, 2.5)))) + f_wxSeaAt((se53 - float2(0.0, 2.5))))));
+if ((_uuS[38]._uuS.x > 1.5))
+{
+(se5c = min((se5c * _uuS[38]._uuS.x), 1.0));
+(se62 = min((se62 * _uuS[38]._uuS.x), 1.0));
+}
+float3 se63 = gl_texture2DFetch(_uuFace, ivec2_ctor_int_int(min(int_ctor((se53.x - (384.0 * floor((se53.x / 384.0))))), 383), int_ctor(clamp(se53.y, 0.0, 190.998993))), 0).xyz;
+float se64 = (clamp(((((se63.x - se63.y) * 4.0) + ((se63.x - se63.z) * 0.899999976)) - 0.119999997), 0.0, 1.0) * (1.0 - se5c));
+float se65 = (smoothstep(0.779999971, 0.899999976, min(min(se63.x, se63.y), se63.z)) * (1.0 - se5c));
+float sfed = {0};
+if (((sbf9 & 1) != 0))
+{
+(sfed = f_cloudCover_int((se53.x + sbfd), se53.y, 1000000000.0, 1));
+}
+else
+{
+(sfed = 0.0);
+}
+float se66 = sfed;
+float se67 = se57.w;
+float se68 = se57.z;
+float se69 = _uuS[33]._uuS.w;
+float3 se6a = f_wxDrift((se52 * se5a), 1.25);
+float se6b = ((0.620000005 * f_c3n3(vec3_ctor((se6a.xy / 1900000.0), ((se6a.z / 1900000.0) + se69)))) + (0.379999995 * f_c3n3(vec3_ctor(((se6a.xy / 750000.0) + 5.0999999), ((se6a.z / 750000.0) + (se69 * 2.0))))));
+float se6c = f_c3n3(vec3_ctor(((se6a.xy / 1200000.0) + 9.30000019), (((se6a.z / 1200000.0) + 4.0) + (se69 * 0.699999988))));
+float se6d = f_c3n3(vec3_ctor(((se6a.xy / 400000.0) + 2.70000005), (((se6a.z / 400000.0) + 8.10000038) + (se69 * 1.39999998))));
+float se6e = exp((((-se58) * se58) / 0.0450000018));
+float se6f = exp((-f_wxSq(((se59 - 0.75) / 0.200000003))));
+float se70 = exp((-f_wxSq(((se59 - 0.449999988) / 0.140000001))));
+float se71 = clamp((dot(se5d, se56._uwl) * 70.0), -1.0, 1.0);
+float se72 = (clamp(((se61 - se5b) / 1800.0), 0.0, 1.0) * (1.0 - se5c));
+float se73 = (((((((((0.319999993 + (0.300000012 * se6e)) + (0.25 * se6f)) - (0.280000001 * se70)) + (0.319999993 * se62)) + (0.550000012 * (se66 - 0.300000012))) - (0.419999987 * se64)) + (0.449999988 * (se6c - 0.5))) + (0.280000001 * max(se71, 0.0))) - (0.400000006 * se72));
+(se73 += ((_uuS[36]._uuS.z + (_uuS[37]._uuS.x * (1.0 - smoothstep(0.200000003, 0.550000012, se59)))) + (_uuS[37]._uuS.y * smoothstep(0.600000024, 0.899999976, se59))));
+(se73 = clamp(se73, 0.0199999996, 1.0));
+float se74 = clamp(((se54 - 0.0399999991) * 1.79999995), 0.0, 1.0);
+float se75 = (clamp(((((((0.100000001 + (((0.550000012 * se74) * (1.0 - (0.550000012 * se62))) * (1.0 - (0.25 * se64)))) + ((0.300000012 * se6e) * se73)) + (0.300000012 * max(se71, 0.0))) + (0.25 * (se6d - 0.5))) - (0.25 * se65)) - (0.200000003 * se68)), 0.0, 1.0) * (0.349999994 + (0.649999976 * sqrt(se73))));
+float se76 = (((((se6b + (0.379999995 * (se66 - 0.300000012))) + (0.200000003 * se6f)) - (0.159999996 * se70)) + ((0.100000001 * se6e) * se73)) - (0.100000001 * se64));
+float se77 = smoothstep(0.360000014, 0.75999999, se76);
+if ((se67 > 0.5))
+{
+(se77 = 1.0);
+(se73 = 1.0);
+(se75 = 0.0500000007);
+}
+(se56._uzt = se5e);
+(se56._uzc = se5b);
+(se56._usea = se5c);
+(se56._uhum = se73);
+(se56._uins = se75);
+(se56._usys = se77);
+(se56._ulift = se71);
+(se56._ulee = se72);
+(se56._uheat = se74);
+(se56._udry = se64);
+float se78 = clamp((((250.0 + (2200.0 * pow((1.0 - se73), 1.29999995))) + ((400.0 * se74) * (1.0 - (se73 * 0.5)))) - (420.0 * max(se71, 0.0))), 120.0, 3800.0);
+float se79 = lerp(600.0, 350.0, (smoothstep(0.75, 0.899999976, se73) * smoothstep(0.0799999982, 0.300000012, se62)));
+(se56._ulcl = min(3800.0, max(se79, (se78 + min(500.0, (0.180000007 * max(0.0, (se5e - 800.0))))))));
+(se56._ulcl *= (1.0 + _uuS[36]._uuS.w));
+(se56._ufogF = ((smoothstep(0.550000012, 0.899999976, se73) * (1.0 - se74)) * (1.0 - se75)));
+(se56._ustTop = (max(0.0, se5b) + lerp(lerp(900.0, 500.0, clamp(se73, 0.0, 1.0)), 250.0, se56._ufogF)));
+(se56._ushSt = (pow((1.0 - se75), 1.29999995) * (1.0 - (0.699999988 * smoothstep(0.699999988, 0.920000017, se77)))));
+(se56._utropo = f_wxTrop(se58));
+(se56._uhz = (se56._utropo / 10500.0));
+float se7a = ((f_wxSeq(0.75999999, 0.930000007, 2.0, 3.0, 1.0, se77) * smoothstep(0.300000012, 0.600000024, se73)) + ((0.699999988 * max(se71, 0.0)) * smoothstep(0.550000012, 0.800000012, se73)));
+(se56._ucCi = clamp(((f_wxSeq(0.200000003, 0.460000008, 0.620000005, 0.920000017, 0.5, se77) * (1.0 + (0.800000012 * se68))) + ((0.119999997 * se75) * se73)), 0.0, 1.0));
+(se56._ucCs = (f_wxSeq(0.300000012, 0.460000008, 0.620000005, 0.800000012, 0.0, se77) * 0.949999988));
+(se56._ucAs = clamp(f_wxSeq(0.519999981, 0.699999988, 0.899999976, 1.0, 0.600000024, se77), 0.0, 1.0));
+(se56._ucNs = clamp(se7a, 0.0, 1.0));
+(se56._ucAc = clamp(((((smoothstep(0.100000001, 0.349999994, se77) * (1.0 - smoothstep(0.5, 0.75, se77))) * 0.899999976) + (0.800000012 * se72)) * smoothstep(0.200000003, 0.550000012, se73)), 0.0, 1.0));
+(se56._ucCc = clamp((((smoothstep(0.200000003, 0.5, se77) * (1.0 - smoothstep(0.550000012, 0.800000012, se77))) * 0.5) * (0.5 + se68)), 0.0, 1.0));
+(se56._ucCu = clamp(((se75 * (1.0 - se56._ucNs)) * smoothstep(0.150000006, 0.5, se73)), 0.0, 1.0));
+float sfee = {0};
+if ((se67 > 0.5))
+{
+(sfee = 0.0);
+}
+else
+{
+(sfee = (((0.5 * smoothstep(0.379999995, 0.620000005, se75)) * smoothstep(0.349999994, 0.649999976, se73)) * (1.0 - se56._ucNs)));
+}
+(se56._ucCg = sfee);
+float se7b = (1.0 - abs(((2.0 * f_c3n3(vec3_ctor(((se6a.xy / 550000.0) + 21.0), ((se6a.z / 550000.0) + (se69 * 1.60000002))))) - 1.0)));
+(se56._ucCb = clamp((max((((smoothstep(0.819999993, 0.949999988, se7b) * smoothstep(0.449999988, 0.699999988, se77)) * (1.0 - smoothstep(0.949999988, 1.0, se77))) * (0.349999994 + (0.649999976 * se75))), (((se6e * se73) * se75) * 0.899999976)) * smoothstep(0.25, 0.5, (se75 + (0.300000012 * se73)))), 0.0, 1.0));
+if ((se67 > 0.5))
+{
+(se56._ucCb = 0.0);
+}
+(se56._ucCi = clamp((se56._ucCi * (1.0 + _uuS[35]._uuS.w)), 0.0, 1.0));
+(se56._ucCs = clamp((se56._ucCs * (1.0 + _uuS[36]._uuS.y)), 0.0, 1.0));
+(se56._ucCc = clamp((se56._ucCc * (1.0 + _uuS[36]._uuS.x)), 0.0, 1.0));
+(se56._ucAs = clamp((se56._ucAs * (1.0 + _uuS[35]._uuS.y)), 0.0, 1.0));
+(se56._ucAc = clamp((se56._ucAc * (1.0 + _uuS[35]._uuS.x)), 0.0, 1.0));
+(se56._ucNs = clamp((se56._ucNs * (1.0 + _uuS[35]._uuS.z)), 0.0, 1.0));
+(se56._ucCu = clamp((se56._ucCu * (1.0 + _uuS[34]._uuS.z)), 0.0, 1.0));
+(se56._ucCg = clamp((se56._ucCg * (1.0 + _uuS[34]._uuS.z)), 0.0, 1.0));
+float sfef = {0};
+if ((_uuS[37]._uuS.w > 0.5))
+{
+(sfef = smoothstep(0.600000024, 0.850000024, se59));
+}
+else
+{
+(sfef = 1.0);
+}
+(se56._ucCb = clamp(((se56._ucCb * (1.0 + _uuS[34]._uuS.w)) * sfef), 0.0, 1.0));
+float se7c = se56._uhz;
+bool sff4 = (se66 > 0.00300000003);
+if ((!sff4))
+{
+(sff4 = (se56._ucCu > 0.0199999996));
+}
+bool sff3 = sff4;
+if ((!sff3))
+{
+(sff3 = (se56._ucCg > 0.0199999996));
+}
+bool sff2 = sff3;
+if ((!sff2))
+{
+(sff2 = (se56._ucCb > 0.0199999996));
+}
+bool sff1 = sff2;
+if ((!sff1))
+{
+(sff1 = (se56._ucNs > 0.0199999996));
+}
+bool sff0 = sff1;
+if ((!sff0))
+{
+(sff0 = ((sbf9 & 128) != 0));
+}
+bool se7d = sff0;
+float sff5 = {0};
+if ((!se7d))
+{
+(sff5 = -1000000000.0);
+}
+else
+{
+float sff6 = {0};
+if ((se66 > 0.00300000003))
+{
+(sff6 = max(800.0, ((se56._ulcl * 0.75) + 1400.0)));
+}
+else
+{
+(sff6 = 0.0);
+}
+float sff7 = {0};
+if ((se56._ucCu > 0.0199999996))
+{
+(sff7 = (se56._ulcl + 3200.0));
+}
+else
+{
+(sff7 = 0.0);
+}
+float sff8 = {0};
+if ((se56._ucCg > 0.0199999996))
+{
+(sff8 = (((se56._ulcl + 1500.0) + 2750.0) + 200.0));
+}
+else
+{
+(sff8 = 0.0);
+}
+float sff9 = {0};
+if ((se56._ucCb > 0.0199999996))
+{
+(sff9 = (se56._utropo - se5e));
+}
+else
+{
+(sff9 = 0.0);
+}
+float sffa = {0};
+if ((se56._ucNs > 0.0199999996))
+{
+(sffa = 4200.0);
+}
+else
+{
+(sffa = 0.0);
+}
+(sff5 = max(max(sff6, sff7), max(max(sff8, sff9), sffa)));
+}
+(se56._ulowTop = sff5);
+bool sffb = (se66 <= 0.00300000003);
+if ((!sffb))
+{
+(sffb = (se56._ushSt <= 0.00999999978));
+}
+if (sffb)
+{
+(se56._ustTop = -1000000000.0);
+}
+float sffc = {0};
+bool sffd = (se56._ucAc > 0.0199999996);
+if ((!sffd))
+{
+(sffd = (se56._ucAs > 0.0199999996));
+}
+if (sffd)
+{
+(sffc = (2900.0 * se7c));
+}
+else
+{
+(sffc = 1000000000.0);
+}
+(se56._umidLo = sffc);
+float sffe = {0};
+bool sfff = (se56._ucAc > 0.0199999996);
+if ((!sfff))
+{
+(sfff = (se56._ucAs > 0.0199999996));
+}
+if (sfff)
+{
+(sffe = (5100.0 * se7c));
+}
+else
+{
+(sffe = -1.0);
+}
+(se56._umidHi = sffe);
+float s1000 = {0};
+bool s1002 = (se56._ucCi > 0.0199999996);
+if ((!s1002))
+{
+(s1002 = (se56._ucCs > 0.0199999996));
+}
+bool s1001 = s1002;
+if ((!s1001))
+{
+(s1001 = (se56._ucCc > 0.0199999996));
+}
+if (s1001)
+{
+(s1000 = (6500.0 * se7c));
+}
+else
+{
+(s1000 = 1000000000.0);
+}
+(se56._uhiLo = s1000);
+float s1003 = {0};
+bool s1005 = (se56._ucCi > 0.0199999996);
+if ((!s1005))
+{
+(s1005 = (se56._ucCs > 0.0199999996));
+}
+bool s1004 = s1005;
+if ((!s1004))
+{
+(s1004 = (se56._ucCc > 0.0199999996));
+}
+if (s1004)
+{
+(s1003 = (10300.0 * se7c));
+}
+else
+{
+(s1003 = -1.0);
+}
+(se56._uhiHi = s1003);
+return se56;
+}
+float f_cbCellsId_int(in float se7f, in float se80, in int se81, in float se82, in float se83, in float se84, inout float se85)
+{
+int se86 = int_ctor(floor(se7f));
+int se87 = int_ctor(floor(se80));
+float se88 = {0.0};
+(se85 = 0.0);
+{ for(int se89 = {-1}; (se89 <= (1 + _uuNoUnroll)); (se89++))
+{
+{ for(int se8a = {-1}; (se8a <= (1 + _uuNoUnroll)); (se8a++))
+{
+int se8b = (se86 + se8a);
+int se8c = (se87 + se89);
+if ((f_hash3_int_int_int(se8b, se8c, se81) > se82))
+{
+continue;
+}
+float se8d = ((float_ctor_int(se8b) + 0.150000006) + (0.699999988 * f_hash3_int_int_int(se8b, se8c, (se81 + 2))));
+float se8e = ((float_ctor_int(se8c) + 0.150000006) + (0.699999988 * f_hash3_int_int_int(se8b, se8c, (se81 + 4))));
+float se8f = (0.200000003 + (0.25 * f_hash3_int_int_int(se8b, se8c, (se81 + 6))));
+float se90 = (se7f - se8d);
+float se91 = (se80 - se8e);
+float se92 = (sqrt(((se90 * se90) + (se91 * se91))) / se8f);
+float se93 = (((1.0 - se92) + (0.349999994 * se83)) / se84);
+if ((se93 > 0.0))
+{
+float s1006 = {0};
+if ((se93 >= 1.0))
+{
+(s1006 = (1.0 + 0.0));
+}
+else
+{
+(s1006 = (((se93 * se93) * (3.0 - (2.0 * se93))) + 0.0));
+}
+float se94 = s1006;
+if ((se94 > se88))
+{
+(se88 = (se94 + 0.0));
+(se85 = (f_hash3_int_int_int(se8b, se8c, (se81 + 8)) + 0.0));
+}
+}
+}
+}
+}
+}
+return se88;
+}
+float f_cbCells_int(in float se96, in float se97, in int se98, in float se99, in float se9a, in float se9b)
+{
+float se9c = {0};
+return f_cbCellsId_int(se96, se97, se98, se99, se9a, se9b, se9c);
+}
+_sWxF_0 f_wxFine_int__sWx_0(in float3 se9e, in float2 se9f, in float sea0, in int sea1, in _sWx_0 sea2, in float sea3)
+{
+_sWxF_0 sea4 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+(sea4._ump = 0.0);
+(sea4._ucu = 0.0);
+(sea4._ust = 0.0);
+(sea4._ucb = 0.0);
+(sea4._uanv = 0.0);
+(sea4._ucbid = 0.0);
+(sea4._ucg = 0.0);
+(sea4._ucgid = 0.0);
+int s1007 = {0};
+if ((se9f.y < 0.0))
+{
+(s1007 = 0);
+}
+else
+{
+int s1008 = {0};
+if ((se9f.y > 191.0))
+{
+(s1008 = 191);
+}
+else
+{
+(s1008 = int_ctor(se9f.y));
+}
+(s1007 = s1008);
+}
+int sea5 = s1007;
+(sea4._ucxy = vec2_ctor(((mod_emu((se9f.x + sbfd), 384.0) * sc02) * f_cosLat_int(sea5)), (se9f.y * sc02)));
+if ((sea3 >= 0.0))
+{
+(sea4._ump = sea3);
+}
+else
+{
+if (((sbf9 & 1) != 0))
+{
+(sea4._ump = f_cloudCover_int((se9f.x + sbfd), se9f.y, sea0, sea1));
+}
+}
+if (((sbf9 & 64) != 0))
+{
+(sea4._ucu = f_cumulusAt(sea4._ucxy.x, sea4._ucxy.y, (sea0 / 1000.0)));
+}
+if ((sea2._ucCu > 0.0199999996))
+{
+float sea6 = ((sea0 / 1000.0) / 2.4000001);
+float sea7 = (0.100000001 * sea2._ucCu);
+float sea8 = sea7;
+if ((sea6 < 0.400000006))
+{
+float sea9 = (f_detailN(((sea4._ucxy.x / 0.449999988) + 13.1000004), ((sea4._ucxy.y / 0.449999988) + 7.69999981)) - 0.5);
+float seaa = f_detailN(((sea4._ucxy.x / 34.0) + 2.29999995), ((sea4._ucxy.y / 34.0) + 9.10000038));
+(sea8 = (f_cbCells_int((sea4._ucxy.x / 2.4000001), (sea4._ucxy.y / 2.4000001), 601, ((0.600000024 * sea2._ucCu) * (0.400000006 + (1.20000005 * seaa))), sea9, (0.5 + (sea6 * 0.800000012))) * 0.920000017));
+if ((sea6 > 0.119999997))
+{
+(sea8 += ((sea7 - sea8) * ((sea6 - 0.119999997) / 0.280000001)));
+}
+}
+(sea4._ucu = max(sea4._ucu, sea8));
+}
+if (((sbf9 & 128) != 0))
+{
+(sea4._ust = f_stormCover(se9e));
+}
+if ((sea2._ucCg > 0.0199999996))
+{
+float seab = ((sea0 / 1000.0) / 7.5);
+float seac = f_detailN(((sea4._ucxy.x / 34.0) + 2.29999995), ((sea4._ucxy.y / 34.0) + 9.10000038));
+float sead = (f_detailN(((sea4._ucxy.x / 1.29999995) + 8.30000019), ((sea4._ucxy.y / 1.29999995) + 4.69999981)) - 0.5);
+if ((seab < 0.600000024))
+{
+(sea4._ucg = f_cbCellsId_int((sea4._ucxy.x / 7.5), (sea4._ucxy.y / 7.5), 933, ((sea2._ucCg * smoothstep(0.300000012, 0.75, seac)) * 2.0), sead, (0.800000012 + seab), sea4._ucgid));
+}
+}
+if ((sea2._ucCb > 0.0199999996))
+{
+float seae = (f_detailN(((sea4._ucxy.x / 0.899999976) + 3.29999995), ((sea4._ucxy.y / 0.899999976) + 1.70000005)) - 0.5);
+(sea4._ucb = f_cbCellsId_int((sea4._ucxy.x / 10.0799999), (sea4._ucxy.y / 10.0799999), 811, (0.419999987 * sea2._ucCb), seae, 1.14999998, sea4._ucbid));
+}
+return sea4;
+}
+float f_wxAnvil__sWxF_0__sWx_0(in _sWxF_0 seb0, in _sWx_0 seb1)
+{
+float seb2 = seb0._ucb;
+{ for(int seb3 = {1}; (seb3 < (4 + _uuNoUnroll)); (seb3++))
+{
+float seb4 = ((float_ctor_int(seb3) * 5.5) / 10.0799999);
+(seb2 = max(seb2, (f_cbCells_int(((seb0._ucxy.x / 10.0799999) - (seb1._uwh.x * seb4)), ((seb0._ucxy.y / 10.0799999) - (seb1._uwh.y * seb4)), 811, (0.419999987 * seb1._ucCb), 0.0, 1.14999998) * (1.0 - (0.239999995 * float_ctor_int(seb3))))));
+}
+}
+(seb2 = max(seb2, (f_cbCells_int(((seb0._ucxy.x / 10.0799999) + (((seb1._uwh.x * 0.5) * 5.5) / 10.0799999)), ((seb0._ucxy.y / 10.0799999) + (((seb1._uwh.y * 0.5) * 5.5) / 10.0799999)), 811, (0.419999987 * seb1._ucCb), 0.0, 1.14999998) * 0.550000012)));
+return seb2;
+}
+float f_wxH_int3(in int3 seb6)
+{
+uint seb7 = (((uint_ctor_int(seb6.x) * 374761393) + (uint_ctor_int(seb6.y) * 668265263)) + (uint_ctor_int(seb6.z) * 2147483647));
+(seb7 = ((seb7 ^ (seb7 >> 13)) * 1274126177));
+return (float_ctor_uint(((seb7 ^ (seb7 >> 16)) & 65535)) * 1.52587891e-05);
+}
+float f_wxN(in float3 seb9)
+{
+float3 seba = floor(seb9);
+float3 sebb = (seb9 - seba);
+(sebb = ((sebb * sebb) * (3.0 - (2.0 * sebb))));
+int3 sebc = ivec3_ctor(seba);
+float sebd = lerp(lerp(f_wxH_int3(sebc), f_wxH_int3((sebc + int3(1, 0, 0))), sebb.x), lerp(f_wxH_int3((sebc + int3(0, 1, 0))), f_wxH_int3((sebc + int3(1, 1, 0))), sebb.x), sebb.y);
+float sebe = lerp(lerp(f_wxH_int3((sebc + int3(0, 0, 1))), f_wxH_int3((sebc + int3(1, 0, 1))), sebb.x), lerp(f_wxH_int3((sebc + int3(0, 1, 1))), f_wxH_int3((sebc + int3(1, 1, 1))), sebb.x), sebb.y);
+return lerp(sebd, sebe, sebb.z);
+}
+float f_wxBil(in float3 sec0)
+{
+return abs(((2.0 * f_wxN(sec0)) - 1.0));
+}
+float4 f_wxWor_int(in float3 sec2, in int sec3)
+{
+int3 sec4 = ivec3_ctor(floor((sec2 - 0.5)));
+float sec5 = {9.0};
+float sec6 = {9.0};
+float sec7 = {0.0};
+float sec8 = {0.0};
+{ for(int sec9 = {0}; (sec9 < (2 + _uuNoUnroll)); (sec9++))
+{
+{ for(int seca = {0}; (seca < (2 + _uuNoUnroll)); (seca++))
+{
+{ for(int secb = {0}; (secb < (2 + _uuNoUnroll)); (secb++))
+{
+int3 secc = (sec4 + ivec3_ctor_int_int_int(secb, seca, sec9));
+float3 secd = ((vec3_ctor_int3(secc) + 0.150000006) + (0.699999988 * vec3_ctor(f_wxH_int3((secc + ivec3_ctor_int_int_int(sec3, 0, 0))), f_wxH_int3((secc + ivec3_ctor_int_int_int(0, (sec3 + 1), 0))), f_wxH_int3((secc + ivec3_ctor_int_int_int(0, 0, (sec3 + 2)))))));
+float3 sece = (secd - sec2);
+float secf = dot(sece, sece);
+if ((secf < sec5))
+{
+(sec6 = (sec5 + 0.0));
+(sec5 = (secf + 0.0));
+(sec7 = (f_wxH_int3((secc + ivec3_ctor_int_int_int((sec3 + 5), (sec3 + 3), (sec3 + 1)))) + 0.0));
+(sec8 = (f_wxH_int3((secc + ivec3_ctor_int_int_int((sec3 + 9), (sec3 + 7), (sec3 + 5)))) + 0.0));
+}
+else
+{
+if ((secf < sec6))
+{
+(sec6 = (secf + 0.0));
+}
+}
+}
+}
+}
+}
+}
+}
+return vec4_ctor(sqrt(sec5), sqrt(sec6), sec7, sec8);
+}
+float f_wxProf(in float sed1, in float sed2, in float sed3)
+{
+float s1009 = {0};
+bool s100a = (sed1 <= 0.0);
+if ((!s100a))
+{
+(s100a = (sed1 >= 1.0));
+}
+if (s100a)
+{
+(s1009 = 0.0);
+}
+else
+{
+(s1009 = (smoothstep(0.0, sed2, sed1) * (1.0 - smoothstep(sed3, 1.0, sed1))));
+}
+return s1009;
+}
+float4 f_wxDens__sWx_0__sWxF_0_int(in float3 sed5, in float3 sed6, in float sed7, in _sWx_0 sed8, in _sWxF_0 sed9, in int seda)
+{
+float sedb = {0.0};
+float sedc = {0.0};
+float sedd = {0.0};
+float sede = {0.0};
+float sedf = (sed7 - sed8._uzt);
+float see0 = sed8._uhz;
+float see1 = _uuS[27]._uuS.w;
+float see2 = _uuS[1]._uuS.y;
+float2 see3 = sed9._ucxy;
+bool s100b = (sedf > -800.0);
+if (s100b)
+{
+bool s100c = (sedf < sed8._ulowTop);
+if ((!s100c))
+{
+(s100c = (sed7 < sed8._ustTop));
+}
+(s100b = s100c);
+}
+if (s100b)
+{
+float see4 = sed9._ump;
+bool s100e = (see4 > 0.00999999978);
+if (s100e)
+{
+(s100e = (sed8._ushSt > 0.00999999978));
+}
+bool s100d = s100e;
+if (s100d)
+{
+(s100d = (sed7 < sed8._ustTop));
+}
+if (s100d)
+{
+float see5 = (260.0 + (420.0 * pow(see4, 0.600000024)));
+float see6 = max((sed8._ustTop - see5), (sed8._uzt + (250.0 * (1.0 - max(sed8._ufogF, sed8._usea)))));
+float see7 = ((sed7 - see6) / max((sed8._ustTop - see6), 1.0));
+(see7 = lerp(see7, max(see7, 0.400000006), sed8._ufogF));
+bool s1010 = ((sed8._ustTop - see6) > 60.0);
+if (s1010)
+{
+(s1010 = (see7 > 0.0));
+}
+bool s100f = s1010;
+if (s100f)
+{
+(s100f = (see7 < 1.0));
+}
+if (s100f)
+{
+float see8 = clamp((((see4 * sed8._ushSt) * 1.35000002) * (1.0 + _uuS[34]._uuS.x)), 0.0, 1.0);
+float see9 = ((0.699999988 * f_wxN(f_wxP(sed6, sed7, 3000.0, 450.0, 1.0))) + (0.300000012 * f_wxN((f_wxP(sed6, sed7, 700.0, 220.0, 1.0) + 3.70000005))));
+float s1011 = {0};
+if ((see8 > 0.00999999978))
+{
+(s1011 = (((5.5 / (0.620000005 * see5)) * f_wxProf(see7, 0.300000012, 0.899999976)) * f_wxMask(see9, see8, 0.550000012)));
+}
+else
+{
+(s1011 = 0.0);
+}
+(sedb += s1011);
+}
+}
+bool s1012 = (see4 > 0.00999999978);
+if (s1012)
+{
+(s1012 = (sed8._ushSt < 0.99000001));
+}
+if (s1012)
+{
+float seea = max(500.0, ((sed8._ulcl * 0.75) + 250.0));
+float seeb = (420.0 + (520.0 * pow(see4, 0.699999988)));
+float seec = ((sedf - seea) / seeb);
+bool s1013 = (seec > 0.0);
+if (s1013)
+{
+(s1013 = (seec < 1.0));
+}
+if (s1013)
+{
+float seed = clamp(((((see4 * (1.0 - sed8._ushSt)) * 1.29999995) + (0.100000001 * sed8._uins)) * (1.0 + _uuS[34]._uuS.y)), 0.0, 1.0);
+float3 seee = f_wxP(sed6, sed7, 3600.0, 2600.0, 1.0);
+float3 seef = (seee + (0.5 * vec3_ctor((f_wxN(((seee * 0.400000006) + 1.70000005)) - 0.5), (f_wxN(((seee * 0.400000006) + 8.30000019)) - 0.5), 0.0)));
+float4 sef0 = f_wxWor_int(seef, 51);
+float sef1 = (sef0.y - sef0.x);
+float sef2 = lerp(0.620000005, -0.180000007, seed);
+float sef3 = smoothstep(sef2, (sef2 + 0.200000003), (sef1 + (0.300000012 * (f_wxN((seee * 2.0999999)) - 0.5))));
+float sef4 = clamp(((0.5 + (0.899999976 * (0.5 - sef0.x))) + (0.349999994 * (sef0.z - 0.5))), 0.25, 1.0);
+float3 sef5 = f_wxP(sed6, sed7, 700.0, 500.0, 1.0);
+float sef6 = ((0.600000024 * f_wxBil(sef5)) + (0.400000006 * f_wxBil(((sef5 * 2.70000005) + 3.0999999))));
+float sef7 = (seec / sef4);
+float sef8 = (smoothstep(0.0, 0.0599999987, seec) * (1.0 - smoothstep(0.550000012, 1.0, (sef7 + ((0.5 * (0.5 - sef6)) * sef7)))));
+(sedb += ((((6.5 / (0.5 * seeb)) * sef8) * sef3) * smoothstep(0.119999997, 0.5, ((sef6 + (0.550000012 * sef3)) - 0.180000007))));
+}
+}
+if ((sed9._ucu > 0.00999999978))
+{
+float sef9 = f_c3n3((sed5 / 2400.0));
+float sefa = (((300.0 + (((1500.0 * _uuS[27]._uuS.z) * pow(sed9._ucu, 0.600000024)) * (0.699999988 + (0.600000024 * sef9)))) * (0.349999994 + (0.899999976 * sed8._uins))) * min(_uuS[27]._uuS.y, 1.20000005));
+float sefb = min(sefa, 6000.0);
+float sefc = ((sedf - sed8._ulcl) / sefb);
+bool s1014 = (sefc > 0.0);
+if (s1014)
+{
+(s1014 = (sefc < 1.0));
+}
+if (s1014)
+{
+float sefd = ((((-log((1.0 - (0.985000014 * sed9._ucu)))) * see1) * 9.0) / 4.0);
+float3 sefe = (f_wxDrift(sed6, 1.0) * (see2 + sed7));
+float seff = (((0.5 * f_wxBil((sefe / 900.0))) + (0.300000012 * f_wxBil(((sefe / 340.0) + 4.0999999)))) + (0.200000003 * f_wxBil(((sefe / 130.0) + 9.69999981))));
+float sf00 = pow(sed9._ucu, 0.449999988);
+float sf01 = (sefc / max((sf00 * (0.720000029 + (0.600000024 * (seff - 0.400000006)))), 0.100000001));
+float sf02 = (smoothstep(0.0, 0.0399999991, sefc) * (1.0 - smoothstep(0.600000024, 1.0, sf01)));
+float sf03 = smoothstep(0.200000003, 0.5, ((sed9._ucu + (0.850000024 * (seff - 0.419999987))) - (0.550000012 * sefc)));
+(sedb += (((((sefd / sefb) * 1.70000005) / (sf00 + 0.25)) * sf02) * sf03));
+}
+}
+if ((sed9._ust > 0.00999999978))
+{
+float sf04 = _uuS[27]._uuS.x;
+float sf05 = ((1500.0 * (0.600000024 + (0.400000006 * sed9._ust))) * _uuS[27]._uuS.y);
+float sf06 = ((sed7 - sf04) / sf05);
+bool s1015 = (sf06 > 0.0);
+if (s1015)
+{
+(s1015 = (sf06 < 1.0));
+}
+if (s1015)
+{
+float sf07 = ((((f_c3Bump(sf06, 0.0) * ((-log((1.0 - (0.985000014 * sed9._ust)))) * see1)) / sf05) * 1.14999998) * f_c3Erode(sed5, sed9._ust, sf06));
+(sedb += sf07);
+(sedc += sf07);
+}
+}
+if ((sed9._ucg > 0.0199999996))
+{
+float sf08 = (1500.0 + ((2200.0 * sed9._ucg) * (0.75 + (0.5 * frac((sed9._ucgid * 5.30000019))))));
+float sf09 = ((sedf - sed8._ulcl) / sf08);
+bool s1016 = (sf09 > 0.0);
+if (s1016)
+{
+(s1016 = (sf09 < 1.0));
+}
+if (s1016)
+{
+float3 sf0a = (f_wxDrift(sed6, 1.0) * (see2 + sed7));
+float sf0b = (((0.5 * f_wxBil((sf0a / 1400.0))) + (0.300000012 * f_wxBil(((sf0a / 500.0) + 2.29999995)))) + (0.200000003 * f_wxBil(((sf0a / 190.0) + 7.0999999))));
+float sf0c = ((sed9._ucg * (1.25 - (0.449999988 * sf09))) * (1.0 - ((((0.449999988 * sf09) * sf09) * sf09) * sf09)));
+float sf0d = smoothstep(0.119999997, 0.340000004, ((sf0c + (0.800000012 * (sf0b - 0.419999987))) + (0.0799999982 * (1.0 - sf09))));
+float sf0e = (((((22.0 / sf08) * 1.60000002) * smoothstep(0.0, 0.0299999993, sf09)) * (1.0 - smoothstep(0.899999976, 1.0, sf09))) * sf0d);
+(sedb += sf0e);
+(sedc += ((sf0e * 0.550000012) * (1.0 - smoothstep(0.0, 0.180000007, sf09))));
+}
+}
+bool s1017 = (sed8._ucCb > 0.0199999996);
+if (s1017)
+{
+(s1017 = (sed9._ucb > 0.0199999996));
+}
+if (s1017)
+{
+float sf0f = ((sed8._ulcl * 0.899999976) + 250.0);
+float sf10 = (sf0f + (((sed8._utropo - sed8._uzt) - sf0f) * (0.449999988 + ((0.550000012 * pow(sed9._ucb, 0.550000012)) * (0.600000024 + (0.400000006 * sed8._ucCb))))));
+float sf11 = ((sedf - sf0f) / (sf10 - sf0f));
+bool s1018 = (sf11 > 0.0);
+if (s1018)
+{
+(s1018 = (sf11 < 1.0));
+}
+if (s1018)
+{
+float3 sf12 = (f_wxDrift(sed6, 1.0) * (see2 + sed7));
+float sf13 = (((0.5 * f_wxBil((sf12 / 2300.0))) + (0.300000012 * f_wxBil(((sf12 / 820.0) + 6.0999999)))) + (0.200000003 * f_wxBil(((sf12 / 300.0) + 2.70000005))));
+float s1047 = sf11;
+float sf14 = ((sed9._ucb * (1.22000003 - (0.300000012 * sf11))) * (1.0 - (0.550000012 * ((((s1047 * s1047) * s1047) * s1047) * s1047))));
+float sf15 = smoothstep(0.140000001, 0.360000014, ((sf14 + (0.850000024 * (sf13 - 0.419999987))) + (0.100000001 * (1.0 - sf11))));
+float sf16 = (((((40.0 / (sf10 - sf0f)) * 1.60000002) * (0.25 + (0.75 * smoothstep(0.0, 0.0500000007, sf11)))) * (1.0 - smoothstep(0.930000007, 1.0, sf11))) * sf15);
+(sedb += sf16);
+(sedc += ((sf16 * (1.0 - (smoothstep(0.0, 0.699999988, sf11) * 0.600000024))) * (1.0 - (0.699999988 * smoothstep(0.0, 0.100000001, sf11)))));
+(sedc += ((sf16 * 0.699999988) * (1.0 - smoothstep(0.0, 0.0900000036, sf11))));
+}
+bool s1019 = (sedf < (sf0f + 200.0));
+if (s1019)
+{
+(s1019 = (sedf > 0.0));
+}
+if (s1019)
+{
+float sf17 = (smoothstep(0.349999994, 0.800000012, sed9._ucb) * (1.0 - smoothstep(0.0, sf0f, sedf)));
+float sf18 = ((sf17 * 0.00109999999) * smoothstep(0.349999994, 0.75, f_wxN((f_wxP(sed6, sed7, 140.0, 4000.0, 1.0) + 9.89999962))));
+(sedb += sf18);
+(sede += sf18);
+}
+}
+bool s101a = (sed8._ucNs > 0.0199999996);
+if (s101a)
+{
+(s101a = (sedf < 4800.0));
+}
+if (s101a)
+{
+float sf19 = ((sed8._uzt + 250.0) + (250.0 * (1.0 - sed8._uhum)));
+float sf1a = (sed8._uzt + ((4200.0 * (0.699999988 + (0.300000012 * sed8._usys))) * see0));
+float sf1b = ((sed7 - sf19) / (sf1a - sf19));
+float sf1c = ((0.649999976 * f_wxN(f_wxP(sed6, sed7, 2800.0, 900.0, 1.25))) + (0.349999994 * f_wxN((f_wxP(sed6, sed7, 800.0, 360.0, 1.25) + 4.4000001))));
+bool s101b = (sf1b > 0.0);
+if (s101b)
+{
+(s101b = (sf1b < 1.0));
+}
+if (s101b)
+{
+float sf1d = (((16.0 / (0.699999988 * (sf1a - sf19))) * f_wxProf(sf1b, 0.200000003, 0.600000024)) * f_wxMask(sf1c, sed8._ucNs, 0.699999988));
+(sedb += sf1d);
+(sedc += sf1d);
+}
+bool s101c = (sed7 > sed8._uzt);
+if (s101c)
+{
+(s101c = (sed7 < sf19));
+}
+if (s101c)
+{
+float sf1e = (((sed8._ucNs * 0.000500000024) * smoothstep(0.300000012, 0.699999988, f_wxN((f_wxP(sed6, sed7, 200.0, 3000.0, 1.0) + 1.29999995)))) * (1.0 - smoothstep((sed8._uzt + 40.0), sf19, sed7)));
+(sedb += sf1e);
+(sede += sf1e);
+(sedc += (sf1e * 0.5));
+}
+}
+}
+bool s101d = (sed8._ucCb > 0.0199999996);
+if (s101d)
+{
+(s101d = (sedf > ((sed8._utropo - sed8._uzt) - 2040.00012)));
+}
+if (s101d)
+{
+float sf1f = (sed8._utropo - sed8._uzt);
+float sf20 = ((sedf - (sf1f - 1700.0)) / 1700.0);
+bool s101e = (sf20 > 0.0);
+if (s101e)
+{
+(s101e = (sf20 < 1.0));
+}
+if (s101e)
+{
+float sf21 = f_wxAnvil__sWxF_0__sWx_0(sed9, sed8);
+if ((sf21 > 0.0199999996))
+{
+float2 sf22 = f_wxFib(sed6, 2.0, 4.0, 1.10000002);
+float sf23 = ((0.550000012 * f_wxN(vec3_ctor(sf22, (sed7 / 400.0)))) + (0.449999988 * f_wxN((f_wxP(sed6, sed7, 600.0, 320.0, 2.0) + 3.0999999))));
+float sf24 = smoothstep(0.0, 0.449999988, ((sf20 + (0.5 * (sf21 - 0.550000012))) + (0.300000012 * (sf23 - 0.5))));
+float sf25 = (1.0 - smoothstep(0.800000012, 0.959999979, sf20));
+float sf26 = (((0.00376470597 * sf24) * sf25) * f_wxMask(sf23, sf21, 0.5));
+(sedb += sf26);
+(sedd += sf26);
+}
+}
+}
+bool s101f = (sed7 > sed8._umidLo);
+if (s101f)
+{
+(s101f = (sed7 < sed8._umidHi));
+}
+if (s101f)
+{
+if ((sed8._ucAc > 0.0199999996))
+{
+float sf27 = ((140.0 * sin((dot(see3, vec2_ctor(sed8._uwm.y, (-sed8._uwm.x))) * 0.800000012))) * (1.0 - (sed8._ulee * 0.600000024)));
+float sf28 = ((sed7 - ((3700.0 * see0) + sf27)) / 480.0);
+bool s1020 = (sf28 > 0.0);
+if (s1020)
+{
+(s1020 = (sf28 < 1.0));
+}
+if (s1020)
+{
+float3 sf29 = f_wxP(sed6, sed7, 520.0, 380.0, 1.5);
+float4 sf2a = f_wxWor_int(sf29, 71);
+float2 sf2b = f_wxFib(sed6, 1.5, 1.0, 1.0);
+float2 sf2c = normalize((vec2_ctor((-sed8._uwm.y), sed8._uwm.x) + 9.99999975e-05));
+float sf2d = (0.5 + (0.5 * sin((((6.28319979 * dot(sf2b, sf2c)) / 2.4000001) + (5.0 * (f_wxN(vec3_ctor((sf2b / 6.0), 1.0)) - 0.5))))));
+float sf2e = f_wxN((f_wxP(sed6, sed7, 14000.0, 14000.0, 1.5) + 8.80000019));
+float sf2f = clamp((1.0 - (sf2a.x / 0.779999971)), 0.0, 1.0);
+float sf30 = clamp((sed8._ucAc * (0.349999994 + (1.10000002 * sf2e))), 0.0, 1.0);
+float sf31 = f_wxN(vec3_ctor((sf2b / 3.0), (sed7 / 300.0)));
+float sf32 = smoothstep(0.100000001, 0.5, (((sf2f * lerp(1.0, (0.449999988 + (0.899999976 * sf2d)), 0.699999988)) - ((1.0 - sf30) * 0.699999988)) + (0.25 * (f_wxBil((sf29 * 3.0999999)) - 0.400000006))));
+float sf33 = lerp(sf32, f_wxMask(sf31, sf30, 0.300000012), (sed8._ulee * 0.649999976));
+float sf34 = (sf28 / (0.400000006 + (0.600000024 * sf2f)));
+float sf35 = (smoothstep(0.0, 0.100000001, sf28) * (1.0 - smoothstep(0.5, 1.0, sf34)));
+(sedb += (((0.0128968256 * sf35) * sf33) * (0.449999988 + (0.899999976 * sf2f))));
+}
+}
+if ((sed8._ucAs > 0.0199999996))
+{
+float sf36 = ((sed7 - (3300.0 * see0)) / (1500.0 * see0));
+bool s1021 = (sf36 > 0.0);
+if (s1021)
+{
+(s1021 = (sf36 < 1.0));
+}
+if (s1021)
+{
+float sf37 = (((0.600000024 * f_wxN((f_wxP(sed6, sed7, 7500.0, 1800.0, 1.5) + 2.20000005))) + (0.280000001 * f_wxN(f_wxP(sed6, sed7, 1900.0, 700.0, 1.5)))) + (0.119999997 * f_wxN((f_wxP(sed6, sed7, 520.0, 300.0, 1.5) + 5.0))));
+float sf38 = smoothstep(0.0, 1.0, ((((((sf37 - 0.5) * 3.4000001) + 0.5) - ((1.0 - sed8._ucAs) * 0.949999988)) + 0.0599999987) / 0.620000005));
+float sf39 = (((3.4000001 / (930.0 * see0)) * f_wxProf(sf36, 0.300000012, 0.5)) * (0.0399999991 + ((1.10000002 * sf38) * sf38)));
+(sedb += sf39);
+(sedc += (sf39 * 0.349999994));
+}
+}
+}
+bool s1022 = (sed7 > sed8._uhiLo);
+if (s1022)
+{
+(s1022 = (sed7 < sed8._uhiHi));
+}
+if (s1022)
+{
+if ((sed8._ucCi > 0.0199999996))
+{
+float sf3a = ((sed7 - (8600.0 * see0)) / (1300.0 * see0));
+bool s1023 = (sf3a > 0.0);
+if (s1023)
+{
+(s1023 = (sf3a < 1.0));
+}
+if (s1023)
+{
+float2 sf3b = f_wxFib(sed6, 2.0, 7.0, 0.200000003);
+float sf3c = smoothstep(0.349999994, 0.75, f_wxN(vec3_ctor(((sf3b.x / 9.0) + 7.0), (sf3b.y / 160.0), 3.0)));
+float sf3d = ((((3.20000005 * (f_wxN(vec3_ctor((sf3b.x / 4.0), (sf3b.y / 50.0), (sed7 / 9000.0))) - 0.5)) * sf3c) * 4.0) + (6.0 * (f_wxN(vec3_ctor((sf3b.x / 14.0), (sf3b.y / 70.0), 5.0)) - 0.5)));
+float sf3e = (1.0 - abs(((2.0 * f_wxN(vec3_ctor((sf3b.x / 4.5), ((sf3b.y / 1.60000002) + sf3d), (sed7 / 6000.0)))) - 1.0)));
+float sf3f = (1.0 - abs(((2.0 * f_wxN(vec3_ctor(((sf3b.x / 1.79999995) + 9.0), ((sf3b.y * 1.70000005) + (sf3d * 2.20000005)), (sed7 / 3500.0)))) - 1.0)));
+float sf40 = (((((0.699999988 * sf3e) * sf3e) * sf3e) * sf3e) + (((0.300000012 * sf3f) * sf3f) * sf3f));
+float sf41 = f_wxN(vec3_ctor(((sf3b.x / 22.0) + 5.0), (sf3b.y / 250.0), (sed7 / 20000.0)));
+float sf42 = clamp((sed8._ucCi * (0.400000006 + (1.0 * sf41))), 0.0, 1.0);
+float sf43 = (((0.699999988 / (780.000061 * see0)) * f_wxProf(sf3a, 0.300000012, 0.5)) * smoothstep(0.100000001, 0.5, ((sf40 * (0.349999994 + (1.20000005 * sf42))) - ((1.0 - sf42) * 0.300000012))));
+(sedb += sf43);
+(sedd += sf43);
+}
+}
+if ((sed8._ucCc > 0.0199999996))
+{
+float sf44 = ((sed7 - (6900.0 * see0)) / (420.0 * see0));
+bool s1024 = (sf44 > 0.0);
+if (s1024)
+{
+(s1024 = (sf44 < 1.0));
+}
+if (s1024)
+{
+float3 sf45 = f_wxP(sed6, sed7, 520.0, 300.0, 2.0);
+float4 sf46 = f_wxWor_int(sf45, 91);
+float2 sf47 = f_wxFib(sed6, 2.0, 1.0, 1.0);
+float2 sf48 = normalize((vec2_ctor((-sed8._uwh.y), sed8._uwh.x) + 9.99999975e-05));
+float sf49 = (0.5 + (0.5 * sin((((6.28319979 * dot(sf47, sf48)) / 1.60000002) + (6.0 * (f_wxN(vec3_ctor((sf47 / 5.0), 2.0)) - 0.5))))));
+float sf4a = f_wxN((f_wxP(sed6, sed7, 9000.0, 9000.0, 2.0) + 11.0));
+float sf4b = clamp((sed8._ucCc * (0.5 + (1.79999995 * sf4a))), 0.0, 1.0);
+float sf4c = clamp((1.0 - (sf46.x / 0.75)), 0.0, 1.0);
+float sf4d = (((1.29999995 / (210.0 * see0)) * f_wxProf(sf44, 0.300000012, 0.600000024)) * smoothstep(0.200000003, 0.550000012, ((sf4c * (0.349999994 + (0.899999976 * sf49))) - ((1.0 - sf4b) * 0.550000012))));
+(sedb += sf4d);
+(sedd += sf4d);
+}
+}
+if ((sed8._ucCs > 0.0199999996))
+{
+float sf4e = ((sed7 - (7500.0 * see0)) / (1100.0 * see0));
+bool s1025 = (sf4e > 0.0);
+if (s1025)
+{
+(s1025 = (sf4e < 1.0));
+}
+if (s1025)
+{
+float sf4f = ((0.800000012 * f_wxN((f_wxP(sed6, sed7, 12000.0, 2200.0, 2.0) + 6.0))) + (0.200000003 * f_wxN(f_wxP(sed6, sed7, 2600.0, 900.0, 2.0))));
+float sf50 = ((((0.800000012 / (682.0 * see0)) * f_wxProf(sf4e, 0.349999994, 0.5)) * (0.300000012 + (0.699999988 * smoothstep(0.200000003, 0.800000012, (((sf4f - 0.5) * 2.0) + 0.5))))) * smoothstep(0.0, 0.5, sed8._ucCs));
+(sedb += sf50);
+(sedd += sf50);
+}
+}
+}
+return vec4_ctor(sedb, sedc, sedd, sede);
+}
+float f_c3SunLitG(in float3 sf52, in float3 sf53, in float sf54, in float sf55)
+{
+float sf56 = max(0.0599999987, sf53.z);
+float sf57 = {0.0};
+float3 sf58 = {0, 0, 0};
+f_mapAtG(sf52.x, sf52.y, sf55, sf58);
+float2 sf59 = f_texUVG(sf58);
+float sf5a = (f_wxTrop(f_toMap(sf58).z) / 10500.0);
+float sf5b = sf55;
+if ((sf55 > 0.5))
+{
+(sf5b = f_wxGround(sf59).x);
+}
+{ for(int sf5c = {0}; (sf5c < (7 + _uuNoUnroll)); (sf5c++))
+{
+float s1026 = {0};
+if ((sf5c == 0))
+{
+(s1026 = (sf5b + 350.0));
+}
+else
+{
+float s1027 = {0};
+if ((sf5c == 1))
+{
+(s1027 = (sf5b + 1100.0));
+}
+else
+{
+float s1028 = {0};
+if ((sf5c == 2))
+{
+(s1028 = (sf5b + 2400.0));
+}
+else
+{
+float s1029 = {0};
+if ((sf5c == 3))
+{
+(s1029 = (4050.0 * sf5a));
+}
+else
+{
+float s102a = {0};
+if ((sf5c == 4))
+{
+(s102a = (7110.0 * sf5a));
+}
+else
+{
+float s102b = {0};
+if ((sf5c == 5))
+{
+(s102b = (8050.0 * sf5a));
+}
+else
+{
+(s102b = (9250.0 * sf5a));
+}
+(s102a = s102b);
+}
+(s1029 = s102a);
+}
+(s1028 = s1029);
+}
+(s1027 = s1028);
+}
+(s1026 = s1027);
+}
+float sf5d = s1026;
+float s102c = {0};
+if ((sf5c == 0))
+{
+(s102c = 500.0);
+}
+else
+{
+float s102d = {0};
+if ((sf5c == 1))
+{
+(s102d = 900.0);
+}
+else
+{
+float s102e = {0};
+if ((sf5c == 2))
+{
+(s102e = 1700.0);
+}
+else
+{
+float s102f = {0};
+if ((sf5c == 3))
+{
+(s102f = (1100.0 * sf5a));
+}
+else
+{
+float s1030 = {0};
+if ((sf5c == 4))
+{
+(s1030 = (300.0 * sf5a));
+}
+else
+{
+float s1031 = {0};
+if ((sf5c == 5))
+{
+(s1031 = (700.0 * sf5a));
+}
+else
+{
+(s1031 = (780.0 * sf5a));
+}
+(s1030 = s1031);
+}
+(s102f = s1030);
+}
+(s102e = s102f);
+}
+(s102d = s102e);
+}
+(s102c = s102d);
+}
+float sf5e = s102c;
+float sf5f = min((max((sf5d - sf5b), 60.0) / sf56), 165000.0);
+float3 sf60 = {0, 0, 0};
+f_mapAtG((sf52.x + (sf53.x * sf5f)), (sf52.y + (sf53.y * sf5f)), sf5d, sf60);
+float2 sf61 = f_texUVG(sf60);
+float3 sf62 = f_toMap(sf60);
+_sWx_0 sf63 = f_wxBroad(sf62, sf61, dot(sf53, sf60), sf60);
+_sWxF_0 sf64 = f_wxFine_int__sWx_0(sf62, sf61, sf54, 2, sf63, -1.0);
+float4 sf65 = f_wxDens__sWx_0__sWxF_0_int((sf62 * (_uuS[1]._uuS.y + sf5d)), sf62, sf5d, sf63, sf64, 2);
+float s1032 = {0};
+if ((sf5c >= 4))
+{
+(s1032 = 0.25);
+}
+else
+{
+(s1032 = 1.0);
+}
+float sf66 = (((sf65.x * sf5e) / sf56) * s1032);
+float s1033 = {0};
+bool s1034 = (sf66 >= 0.0);
+if (s1034)
+{
+(s1034 = (sf66 < 60.0));
+}
+if (s1034)
+{
+(s1033 = sf66);
+}
+else
+{
+(s1033 = 0.0);
+}
+(sf57 += s1033);
+}
+}
+return (1.0 - (0.720000029 * (1.0 - exp(((-min(sf57, 60.0)) * 1.14999998)))));
+}
+float f_c3SunLitL(in float3 sf68, in float3 sf69, in float sf6a)
+{
+return f_c3SunLitG(sf68, sf69, sf6a, 0.0);
+}
+float f_c3SunLitX(in float3 sf6c, in float3 sf6d, in float sf6e)
+{
+float s1035 = {0};
+if ((_uuS[29]._uuS.x > 0.5))
+{
+(s1035 = f_c3SunLitL(sf6c, sf6d, sf6e));
+}
+else
+{
+(s1035 = f_c3SunLit(sf6c, sf6d, sf6e));
+}
+return s1035;
+}
+float4 f_nearClouds(in float3 sf70, in float sf71, in float3 sf72, in float3 sf73, in float sf74, in float sf75, in float2 sf76)
+{
+float3 sf77 = _uuS[5]._uuS.xyz;
+float sf79 = _uuS[17]._uuS.w;
+int sf7a = int_ctor((_uuS[18]._uuS.x + 0.5));
+float s1036 = {0};
+if (((sbf9 & 1) != 0))
+{
+(s1036 = f_cloudCover_int((sf76.x + sbfd), sf76.y, 1000000000.0, 5));
+}
+else
+{
+(s1036 = 0.0);
+}
+float sf7b = s1036;
+float s1037 = {0};
+if ((_uuO[14].w > 0.5))
+{
+(s1037 = (1.0 + sf7b));
+}
+else
+{
+(s1037 = 1.0);
+}
+float sf7c = (f_beltWind(asin(f_sinLat(sf73)), sbfe) * s1037);
+float sf7d = f_waterMottle(sf76.x, sf76.y, sf75);
+if (((sf7a & 2) == 0))
+{
+return vec4_ctor(1.0, 0.0, sf7c, sf7d);
+}
+float sf7e = {1.0};
+float sf7f = {0.0};
+if ((sf77.z > 0.0199999996))
+{
+float sf80 = min((2000.0 / sf77.z), 165000.0);
+float3 sf81 = {0, 0, 0};
+float2 sf82 = f_mapAtG((sf70.x + (sf77.x * sf80)), (sf70.y + (sf77.y * sf80)), 2000.0, sf81);
+float s1038 = {0};
+if (((sf7a & 256) != 0))
+{
+(s1038 = f_c3SunLitX(sf70, sf77, max(sf75, 700.0)));
+}
+else
+{
+(s1038 = (1.0 - (0.720000029 * f_cloudAt_int(sf82.x, sf82.y, sf81, max(sf75, 700.0), 3))));
+}
+(sf7e = s1038);
+}
+float sf83 = (sf72.z + ((2.0 * sf74) * sf73.z));
+bool s1039 = (sf83 > 0.0199999996);
+if (s1039)
+{
+(s1039 = ((sf7a & 1) == 0));
+}
+if (s1039)
+{
+float sf84 = min((2000.0 / sf83), 120000.0);
+float sf85 = (sf84 + sf71);
+float3 sf86 = (sf72 + ((2.0 * sf74) * sf73));
+float3 sf87 = {0, 0, 0};
+float2 sf88 = f_mapAtG((sf70.x + (sf86.x * sf84)), (sf70.y + (sf86.y * sf84)), 2000.0, sf87);
+(sf7f = ((f_cloudAt_int(sf88.x, sf88.y, sf87, max(sf75, (sf85 / 400.0)), 3) * exp((-f_hazeTauG(_uuS[17]._uuS.z, sf84, 0.0, 2000.0)))) * sf79));
+}
+return vec4_ctor(sf7e, sf7f, sf7c, sf7d);
+}
+void f_seaInit()
+{
+(sbf9 = int_ctor(_uuO[11].w));
+(sbfb = _uuO[8].y);
+(sbfc = _uuO[8].z);
+(sbfe = _uuO[14].y);
+(sbfd = _uuO[14].z);
+(sbfa = _uuO[12].w);
+(sbff = _uuO[15].x);
+(sc00 = _uuO[15].y);
+(sc01 = _uuO[15].z);
+(sc02 = _uuO[15].w);
+}
+struct PS_OUTPUT
+{
+    float4 out_oColor : SV_TARGET0;
+};
+
+PS_OUTPUT generateOutput()
+{
+    PS_OUTPUT output;
+    output.out_oColor = out_oColor;
+    return output;
+}
+
+
+PS_OUTPUT main(PS_INPUT input){
+    float rhw = 1.0 / input.gl_FragCoord.w;
+    gl_FragCoord.x = input.dx_Position.x - dx_FragCoordOffset.x;
+    gl_FragCoord.y = input.dx_Position.y - dx_FragCoordOffset.y;
+    gl_FragCoord.z = input.dx_Position.z;
+    gl_FragCoord.w = rhw;
+
+f_seaInit();
+float sf8b = floor(gl_FragCoord.x);
+float sf8c = floor(gl_FragCoord.y);
+float sf8d = _uuS[0]._uuS.w;
+float sf8e = (((4.0 * sf8b) - 160.0) / sf8d);
+float sf8f = ((-((4.0 * sf8c) - 90.0)) / sf8d);
+float3 sf90 = _uuS[2]._uuS.xyz;
+float3 sf91 = _uuS[3]._uuS.xyz;
+float3 sf92 = _uuS[4]._uuS.xyz;
+float3 sf93 = ((sf90 + (sf91 * sf8e)) + (sf92 * sf8f));
+float sf94 = _uuS[1]._uuS.x;
+float sf95 = _uuS[1]._uuS.y;
+float sf96 = dot(sf93, sf93);
+float sf97 = (sf93.z * (sf95 + sf94));
+float sf98 = (sf94 * ((2.0 * sf95) + sf94));
+float sf99 = ((sf97 * sf97) - (sf96 * sf98));
+(out_oColor = float4(0.0, 0.0, 0.0, 0.0));
+(out_oDepth = float4(0.0, 0.0, 0.0, 0.0));
+bool s103a = (sf99 < 0.0);
+if ((!s103a))
+{
+(s103a = (sf97 >= 0.0));
+}
+if (s103a)
+{
+return generateOutput();
+}
+float sf9a = (sf98 / ((-sf97) + sqrt(sf99)));
+float sf9b = sqrt(sf96);
+float3 sf9c = (sf93 / sf9b);
+float3 sf9d = vec3_ctor((sf93.x * sf9a), (sf93.y * sf9a), (sf94 + (sf93.z * sf9a)));
+float sf9e = sqrt((((sf9d.x * sf9d.x) + (sf9d.y * sf9d.y)) + ((sf95 + sf9d.z) * (sf95 + sf9d.z))));
+float3 sf9f = (vec3_ctor(sf9d.x, sf9d.y, (sf95 + sf9d.z)) / sf9e);
+float sfa0 = max((-dot(sf9c, sf9f)), 0.000500000024);
+float sfa1 = ((sf9a * sf9b) / sf8d);
+float2 sfa2 = vec2_ctor(((_uuS[11]._uuS.z + (_uuS[12]._uuS.x * sf9d.x)) + (_uuS[12]._uuS.y * sf9d.y)), ((_uuS[11]._uuS.w + (_uuS[12]._uuS.z * sf9d.x)) + (_uuS[12]._uuS.w * sf9d.y)));
+(out_oColor = f_nearClouds(sf9d, sf9a, sf9c, sf9f, sfa0, sfa1, sfa2));
+float3 sfa3 = f_toMap(sf9f);
+float3 sfa4 = f_toMap(sf9c);
+float2 sfa5 = f_texUVG(sfa3);
+float sfa6 = f_shelfDepth(sfa3, ((sf9a * sf9b) / (_uuS[0]._uuS.z * sf95)));
+float s103b = {0};
+bool s103d = (sfa6 >= 0.0);
+if (s103d)
+{
+(s103d = (sfa6 < 100.0));
+}
+bool s103c = s103d;
+if ((!s103c))
+{
+(s103c = (f_depthAt(sfa5.x, sfa5.y) < 100.0));
+}
+if (s103c)
+{
+(s103b = 2.0);
+}
+else
+{
+(s103b = 1.0);
+}
+(out_oDepth = vec4_ctor(f_seaFar(sfa3, sfa5.x, sfa5.y, sfa4, _uuS[9]._uuS.xyz, sfa1, 0.0), s103b));
+return generateOutput();
+}
+
+// COMPILER INPUT HLSL END
+
+// FRAGMENT SHADER END
