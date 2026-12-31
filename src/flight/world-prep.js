@@ -113,7 +113,7 @@ export function prepTick(scene, camP, dt, opts = {}) {
       const b = c.body.b, ts = c.body.texSeed;
       let job = jobs.get(c.key);
       if (!job && builtHere(b, ts)) { job = { kind: 'base', done: true }; jobs.set(c.key, job); } // (made here already, as by a settle: nothing to post)
-      if (!job && !peekTerrain(b, ts)) { const pk = `${c.key}:plates`; if (!jobs.has(pk)) postJob(pk, 'world-plates', b, ts, { priority: c.pri - 1e5, affinity: c.key }, (P) => { adoptTerrain(b, ts, P); jobs.delete(pk); }); } // (the plates first, quick: the renderer's first look at the world (its coarse map) needs them, and would build them whole here)
+      if (!job && !peekTerrain(b, ts)) { const pk = `${c.key}:plates`; if (!jobs.has(pk)) postJob(pk, 'world-plates', b, ts, { priority: c.pri - 1e5, affinity: c.key }, (P) => { adoptTerrain(b, ts, P); jobs.delete(pk); }); } // (the plates and faces first, quick: the renderer's first look at the world (its coarse map, its heights) reads them, and would build them here)
       if (!job) job = postJob(c.key, 'world-base', b, ts, { priority: c.pri, affinity: c.key }, (r, jb) => { if (r) { adoptTerrain(b, ts, r.P); adoptTexture(b, ts, r.t); } jb.done = true; });
       else if (job.h) job.h.setPriority(c.pri);
       if (job && job.done && textureReady(b, ts) && !hiReady(b, ts) && (c.dR < PREP.hiR || (c.body.id === opts.targetId && c.dR < PREP.hiTargetR)) && hiHeld < PREP.maxHi) {

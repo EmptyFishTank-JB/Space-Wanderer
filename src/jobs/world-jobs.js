@@ -16,13 +16,15 @@ function setup(tv) {
 /** The plates without what can't cross to another thread or is this thread's own (a job's generator). */
 const portable = (P) => { const { rivJob, ...rest } = P; return rest; };
 
-/** A plate world's plates alone (the quick part, ~50 ms: what the main thread's first look at the world needs, its coarse map and heights), a copy; the faces and drainage
- * follow in worldBase on the same worker. args: { b, sysSeed, tv }. */
+/** A plate world's plates and cube faces (the quick part, ~50 + ~120 ms: what the main thread's first look at the world reads, its coarse map and its heights, which
+ * would build them here, the faces one at a time as they are sampled), a copy; the drainage and the maps follow in worldBase on the same worker. args: { b, sysSeed, tv }. */
 export function* worldPlates({ b, sysSeed, tv }) {
   setup(tv);
   const tj = terrainJob(b, sysSeed); if (tj) yield* tj;
   const P = terrainFor(b, sysSeed);
-  return P ? structuredClone(portable(P)) : null;
+  if (!P) return null;
+  yield* facesGen(P);
+  return structuredClone(portable(P));
 }
 /** Plates, faces, drainage and base map of a plate world: { P, t } (copies; null where it has no plates). args: { b, sysSeed, tv }. */
 export function* worldBase({ b, sysSeed, tv }) {
