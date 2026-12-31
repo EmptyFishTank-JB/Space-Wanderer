@@ -111,8 +111,11 @@ export class Flora {
    */
   nearFrame(body, plants, now, f1x, baked) {
     const fl = floraOf(body), N = this.near, by = new Map(), imps = [];
-    let fading = 0;
-    const push = (key, rec) => { let a = by.get(key); if (!a) by.set(key, (a = [])); a.push(rec); };
+    // (a plant's numbers that do not change with the eye are kept with it (C); a frame's record is one of a pool kept between frames: no object made or copied a plant a frame, the same instances packed)
+    const pool = this.nearPool || (this.nearPool = []), alien = fl && fl.family === 'alien' ? 1 : 0;
+    let np = 0, fading = 0;
+    const rec = (c, rel, fade, lod, v) => { const r = pool[np] || (pool[np] = { c: null, rel: null, fade: 0, lod: 0, v: null }); np++; r.c = c; r.rel = rel; r.fade = fade; r.lod = lod; r.v = v; return r; };
+    const push = (key, r) => { let a = by.get(key); if (!a) by.set(key, (a = [])); a.push(r); };
     for (const p of plants) {
       const it = p.it;
       if (!it) continue;
@@ -131,33 +134,36 @@ export class Flora {
       // (past the near list's reach the far list takes the trees over: they go out over its band as it brings them in, on the complementary dither)
       const out = Math.max(0, Math.min(1, (NEAR_REACH - dist) / NEAR_BAND));
       if (out <= 0) continue;
-      const base = { rel: p.rel, up: it.nn, s: pk.s, yaw: yawOf(it), ph: phaseOf(it), tint: pk.tint, stiff: speciesOf(this.A, pk.id).stiff, alien: fl.family === 'alien' ? 1 : 0, sv: v.sv };
+      let c = it._fc;
+      if (!c || c.pk !== pk || c.A !== this.A || c.alien !== alien) c = it._fc = { pk, A: this.A, up: it.nn, s: pk.s, yaw: yawOf(it), ph: phaseOf(it), tint: pk.tint, stiff: speciesOf(this.A, pk.id).stiff, alien, sv: v.sv };
       const lv = (l) => (l === 3 && !baked(v.sv) ? 2 : l);
       const cur = lv(st.cur);
       if (f < 1 && lv(st.prev) !== cur) {
         fading++;
         const a = lv(st.prev);
-        (a === 3 ? imps : null)?.push({ ...base, fade: 1 + f });
-        if (a < 3) push(v.sv * 3 + a, { ...base, fade: 1 + f, lod: a, v });
-        if (cur === 3) imps.push({ ...base, fade: f }); else push(v.sv * 3 + cur, { ...base, fade: f, lod: cur, v });
+        if (a === 3) imps.push(rec(c, p.rel, 1 + f, 3, v));
+        if (a < 3) push(v.sv * 3 + a, rec(c, p.rel, 1 + f, a, v));
+        if (cur === 3) imps.push(rec(c, p.rel, f, 3, v)); else push(v.sv * 3 + cur, rec(c, p.rel, f, cur, v));
       } else {
         const fade = out < 1 && pk.tree ? 2 - out : out < 1 ? out : 1; // (a tree goes out as the far list comes in; anything else only fades)
-        if (cur === 3) imps.push({ ...base, fade }); else push(v.sv * 3 + cur, { ...base, fade, lod: cur, v });
+        if (cur === 3) imps.push(rec(c, p.rel, fade, 3, v)); else push(v.sv * 3 + cur, rec(c, p.rel, fade, cur, v));
       }
     }
     // pack: a group a mesh, then the impostors
     let n = 0;
-    const total = [...by.values()].reduce((s, a) => s + a.length, 0) + imps.length;
+    let total = imps.length;
+    for (const a of by.values()) total += a.length;
     if (N.buf.length < total * INST) N.buf = new Float32Array(Math.ceil(total * 1.5) * INST);
     N.groups = [];
     for (const [key, list] of by) {
       const l0 = list[0], lod = l0.v.lods[l0.lod];
       N.groups.push({ key, lod: l0.lod, pack: lod.pack, first: lod.first, count: lod.count, start: n, n: list.length });
-      for (const r of list) packInst(N.buf, n++, r);
+      for (const r of list) packRec(N.buf, n++, r);
     }
     N.imp = n;
-    for (const r of imps) packInst(N.buf, n++, r);
+    for (const r of imps) packRec(N.buf, n++, r);
     N.n = n; N.nImp = imps.length;
+    for (let k = 0; k < np; k++) { pool[k].c = null; pool[k].rel = null; pool[k].v = null; } // (nothing of this frame's plants held on to)
     this.stats.near = plants.length; this.stats.meshes = N.imp; this.stats.imps = imps.length; this.stats.fading = fading;
     return N;
   }
@@ -366,6 +372,14 @@ export class Flora {
   }
 }
 
+/** A near plant's frame record (nearFrame's: its kept numbers c, where it is, its fade) into buf at k: packInst's floats. */
+function packRec(buf, k, r) {
+  const o = k * INST, c = r.c, rel = r.rel;
+  buf[o] = rel[0]; buf[o + 1] = rel[1]; buf[o + 2] = rel[2]; buf[o + 3] = c.sv;
+  buf[o + 4] = c.up[0]; buf[o + 5] = c.up[1]; buf[o + 6] = c.up[2]; buf[o + 7] = c.s;
+  buf[o + 8] = c.yaw; buf[o + 9] = r.fade; buf[o + 10] = c.ph; buf[o + 11] = c.alien;
+  buf[o + 12] = c.tint[0]; buf[o + 13] = c.tint[1]; buf[o + 14] = c.tint[2]; buf[o + 15] = c.stiff;
+}
 /** One instance's four vec4s into buf at k. */
 export function packInst(buf, k, r) {
   const o = k * INST;

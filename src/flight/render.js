@@ -123,6 +123,27 @@ export function detailWindow(dc, li, ll, dth, nCell, cell) {
   }
   return (dc.wins[li] = { nCell, ic: i0, i0: iLo, rows });
 }
+/** The cells worked out ahead of a layer coming into reach (detail()): from DETAIL_WARM.k times its reach's height down, DETAIL_WARM.ms of a frame (all layers together). */
+export const DETAIL_WARM = { k: 3, ms: 0.6 };
+/**
+ * A layer's window's cells (the ones detailWindow will gather where the eye is now) put through cell() a slice at a time, until the frame's time (dc.warmUntil) is spent: cell() keeps what it works out, so
+ * the window gathered later is the same, only cheaper. Begun again where the eye has moved past DETAIL_KEEP cells. True when the window round the eye is all worked out.
+ */
+export function warmCells(dc, li, ll, dth, nCell, cell) {
+  const ic = Math.floor(ll.lat / dth), jc = Math.floor(ll.lon / (dth / Math.max(0.15, Math.cos((ic + 0.5) * dth))));
+  let W = (dc.warm ??= [])[li];
+  if (!W || W.nCell !== nCell || Math.abs(ic - W.ic) > DETAIL_KEEP || Math.abs(jc - W.jc) > DETAIL_KEEP) dc.warm[li] = W = { ic, jc, nCell, gen: warmCellsGen(ll, dth, nCell, cell), done: false };
+  while (!W.done && performance.now() < (dc.warmUntil || 0)) if (W.gen.next().done) W.done = true;
+  return W.done;
+}
+function* warmCellsGen(ll, dth, nCell, cell) {
+  const i0 = Math.floor(ll.lat / dth), keep = DETAIL_KEEP;
+  for (let i = i0 - nCell - keep; i <= i0 + nCell + keep; i++) {
+    const lat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(lat)), jc = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1;
+    for (let j = jc - m - keep, k = 0; j <= jc + m + keep; j++, k++) { cell(i, j); if ((k & 7) === 7) yield; }
+    yield;
+  }
+}
 const CELLS_COMP = 2.6;
 const exCache = new WeakMap(), castCache = new WeakMap(), castVehicle = new Map();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
@@ -2102,6 +2123,7 @@ export class SpaceRenderer {
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;
     if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map(), wins: [], scatter: {} };
     const cache = this.detailCache.cells, seed = body.seed || 1;
+    this.detailCache.warmUntil = performance.now() + DETAIL_WARM.ms; // (the frame's time for the cells worked out ahead, all layers together: warmCells)
     const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
     let drawn = 0;
     const cityFlats = (body.flats || []).filter((fl) => fl.city);
@@ -2114,7 +2136,29 @@ export class SpaceRenderer {
       if (kind === 'herd' && kin) return;
       if (kind === 'plant' && !sink) floraShown(false); // (the processor's blades and cones: nothing of the flora is solid, flora-collide.js)
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
-      if (alt * 1000 > reach * 1.4) return; // too high up to see these
+      // (the layer's cells: what stands in each, worked out once and kept; version 1's grid)
+      const cellOf = (i, j) => {
+        // (the cell's dice first: most cells hold nothing, and that needs no key or lookup; only a cell that holds something is kept, the same items as before)
+        if (!(hash(i, j, seed + li * 977) < dens)) return null;
+        const key = `${li}:${i}:${j}`;
+        let it = cache.get(key);
+        if (it === undefined) {
+          const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
+          if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
+          if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
+          const G = v3.mul(nn, R0 + relief(body, nn));
+          const { east, north } = rockFrame(body, nn); // (the touch's own frame, pole-safe: world3d.js rockFrame)
+          it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
+          cache.set(key, it);
+          if (cache.size > 12000) cache.delete(cache.keys().next().value);
+        }
+        return it;
+      };
+      if (alt * 1000 > reach * 1.4) { // too high up to see these
+        // (coming down toward them: the window's cells worked out ahead, a slice a frame, so the frame the layer comes into reach finds them made, not a thousand of the ground's heights at once)
+        if (!v2 && alt * 1000 < reach * 1.4 * DETAIL_WARM.k) warmCells(this.detailCache, li, ll, dth, nCell, cellOf);
+        return;
+      }
       // (one thing of the layer, drawn or noted: a rock, a plant, a herd; i, j its cell on version 1's grid)
       const one = (it, i, j) => {
       const rel = v3.mul(v3.sub(it.G, eyeB), 1000), dist = v3.len(rel);
@@ -2180,24 +2224,7 @@ export class SpaceRenderer {
       if (v2 && kind !== 'herd') { if (hasScatter(body) && scatterLayer(kind).dens(body) > 0) for (const it of scatterWindow(this.detailCache.scatter, body, scatterLayer(kind), eyeN, reach)) one(it); return; }
       const i0 = Math.floor(ll.lat / dth);
       // (the cells of the layer's window that hold something, kept while the eye stays within a few cells of where they were gathered: a frame then walks only those, not a string key a cell of the whole square)
-      const win = detailWindow(this.detailCache, li, ll, dth, nCell, (i, j) => {
-        const key = `${li}:${i}:${j}`;
-        let it = cache.get(key);
-        if (it === undefined) {
-          it = null;
-          if (hash(i, j, seed + li * 977) < dens) {
-            const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
-            if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
-            if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
-            const G = v3.mul(nn, R0 + relief(body, nn));
-            const { east, north } = rockFrame(body, nn); // (the touch's own frame, pole-safe: world3d.js rockFrame)
-            it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
-          }
-          cache.set(key, it);
-          if (cache.size > 12000) cache.delete(cache.keys().next().value);
-        }
-        return it;
-      });
+      const win = detailWindow(this.detailCache, li, ll, dth, nCell, cellOf);
       for (let i = i0 - nCell; i <= i0 + nCell; i++) {
         const row = win.rows[i - win.i0], dph = row.dph, j0 = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1, jlo = j0 - m, jhi = j0 + m;
         for (let q = row.start(jlo); q < row.js.length; q++) {

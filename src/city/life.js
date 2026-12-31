@@ -55,14 +55,19 @@ export function signalGreen(seedN, i, j, a, t) {
 // ───────── the boxes ─────────
 const NREC = 12;
 class Boxes {
-  constructor(cap) { this.a = new Float32Array(cap * NREC); this.cap = cap; this.n = 0; this.by = {}; this.tag = 'x'; }
-  reset() { this.n = 0; this.by = {}; }
+  // (the count by tag is taken when the tag changes, not a keyed write a box: the city's life puts thousands of boxes a frame; `by` is current once read through counts())
+  constructor(cap) { this.a = new Float32Array(cap * NREC); this.cap = cap; this.n = 0; this.by = {}; this._tag = 'x'; this._n0 = 0; }
+  reset() { this.n = 0; this.by = {}; this._n0 = 0; }
+  get tag() { return this._tag; }
+  set tag(t) { this.flushTag(); this._tag = t; }
+  flushTag() { const k = this.n - this._n0; if (k > 0) this.by[this._tag] = (this.by[this._tag] || 0) + k; this._n0 = this.n; }
+  /** The boxes made by tag so far. */
+  counts() { this.flushTag(); return this.by; }
   /** A box: its x, y, bottom z, yaw (forward is (cos yaw, sin yaw)); length (along forward), width, height; color; emissive; kind (0 solid, 1 screen (slot), 2 light: grown to stay a few pixels). */
   box(x, y, z, yaw, sx, sy, sz, c, em = 0, kind = 0) {
     if (this.n >= this.cap) return;
     const o = this.n++ * NREC, a = this.a;
     a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = yaw; a[o + 4] = sx; a[o + 5] = sy; a[o + 6] = sz; a[o + 7] = kind; a[o + 8] = c[0]; a[o + 9] = c[1]; a[o + 10] = c[2]; a[o + 11] = em;
-    this.by[this.tag] = (this.by[this.tag] || 0) + 1;
   }
   /** A box placed in a body's frame: (ox forward, oy left... right, oz up) from the body's origin and yaw. */
   part(x, y, z, yaw, ox, oy, oz, sx, sy, sz, c, em = 0, kind = 0) {
@@ -455,7 +460,7 @@ export class CityLife {
     B.tag = 'port'; this.drawPort(B, t, eye);
     B.tag = 'work'; this.drawWork(B, t, hour, eye);
     B.tag = 'blimp'; this.drawBlimps(B, t, eye);
-    Object.assign(c, { boxes: { ...B.by }, cars: this.traffic.cars.length });
+    Object.assign(c, { boxes: { ...B.counts() }, cars: this.traffic.cars.length });
     return { inst: B.a, n: B.n, counts: c };
   }
   /** The flyers' own clock: slower in weather (a lag that grows while the sky is slow; a clock jump adds none), so a flyer never jumps as the fog comes in. airT(t) is what the flyers' paths are read at. */

@@ -16,6 +16,8 @@ import { floraOf, warmLand, floraGenOn } from './flora-place.js';
 import { floraAssets, boundOf, installGen, speciesOf, svRowOf } from './flora-assets.js';
 import { genPool, genSetOf, genKeyOf, GEN_SLOTS } from './flora-gen.js';
 import { GROUND_SAMPLERS } from './gpu-ground-draw.js';
+/** The far list is gathered from this many times its reach (FAR_REACH) over the ground down (prepare): higher up none of its trees can be within the reach of the eye. */
+export const FAR_GATHER_K = 2;
 
 /** The flora's own texture units (the ground's are 0..12). */
 export const FLORA_UNITS = { uAtlas: 13, uImpC: 13, uSV: 14, uImpN: 15, uRingH: 15 }; // (the grass's program its own samplers: the ring heights a plain texture)
@@ -164,6 +166,15 @@ export class GpuFlora {
     for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(5 + k); gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, INST * 4, off + k * 16); gl.vertexAttribDivisor(5 + k, 1); }
   }
 
+  /**
+   * The instance attributes moved to byte offset off of the instance buffer, on a vertex array instAttribs set up (enabled, divisor 1: kept in the vertex array, so only the pointers change: a group's
+   * draw sets four pointers, not twelve calls and a bind). The instance buffer must be the bound ARRAY_BUFFER.
+   */
+  instPointers(off) {
+    const gl = this.gl;
+    for (let k = 0; k < 4; k++) gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, INST * 4, off + k * 16);
+  }
+
   /** Bake a few more species-variants' impostors (outside the frame's pass: it draws into its own framebuffer, then puts the frame's binding and viewport back). */
   bakeSome(n = BAKE_PER_FRAME) {
     const gl = this.gl, A = this.A;
@@ -229,7 +240,9 @@ export class GpuFlora {
       if (this.instCap < N.n) { this.instCap = Math.ceil(N.n * 1.5); gl.bufferData(gl.ARRAY_BUFFER, this.instCap * INST * 4, gl.DYNAMIC_DRAW); }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, N.buf, 0, N.n * INST);
     }
-    if (F.farFrame(body, c.eyeB, c.tex)) {
+    // (the far list is gathered only from FAR_GATHER_K times its reach over the ground down: its trees fade out past FAR_REACH of the eye (gpu-flora-glsl.js), so from higher none of them shows,
+    // and a descent from orbit gathered it every frame of the way down, 2.5 ms a frame (7.5 with none standing yet))
+    if ((c.overG ?? 0) * 1000 <= FAR_REACH * FAR_GATHER_K && F.farFrame(body, c.eyeB, c.tex)) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.farBuf); gl.bufferData(gl.ARRAY_BUFFER, F.far.buf, gl.STATIC_DRAW);
       this.farN = F.far.n; this.farAnchor = F.far.anchor; this.farBody = body;
     }
@@ -274,9 +287,10 @@ export class GpuFlora {
       gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uAtlas); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
       gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uSV); gl.bindTexture(gl.TEXTURE_2D, this.svTex);
       let pack = -1;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
       for (const g of fr.N.groups) {
         if (g.pack !== pack) { pack = g.pack; gl.bindVertexArray(this.packs[pack].vao); }
-        this.instAttribs(this.inst, g.start * INST * 4);
+        this.instPointers(g.start * INST * 4);
         gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.first * 4, g.n);
         draws++; tris += (g.count / 3) * g.n;
       }
@@ -289,7 +303,7 @@ export class GpuFlora {
       gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uSV); gl.bindTexture(gl.TEXTURE_2D, this.svTex);
       gl.uniform4f(this.imp.U.uRange, fr.nearOn ? NEAR_REACH : 0, fr.nearOn ? NEAR_BAND : 1, fr.f1x, FAR_REACH);
       if (fr.N.nImp > 0) {
-        gl.bindVertexArray(this.instVao); this.instAttribs(this.inst, fr.N.imp * INST * 4);
+        gl.bindVertexArray(this.instVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); this.instPointers(fr.N.imp * INST * 4);
         gl.uniform4f(this.imp.U.uFar, 0, 0, 0, 0);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fr.N.nImp); draws++;
       }
