@@ -79,7 +79,7 @@ What the table says, read with the load in mind (the same scene varies by up to 
   cruise in a quieter run (it was 13 to 21), most of what is left being the worlds' maps made ahead (`world-prep.js`), the constellations' lines and the halos' lists. Not yet near zero.
 - **The worst frames** are single hitches of 0.5 to 1.2 s in the rocky, system map and galaxy scenes, in both trees, each with a major collection or a world's map made in the frame;
   they move from run to run and are not this round's change (first-use work, another round's).
-- **The galaxy map allocates 260 to 720 MB/s** in both trees (100 to 190 minor collections in 6 s, 6% of the time in their pauses), and the allocation sampler sees only about a sixth of it,
+- *(Round 2, `docs/engine/cpu-frame2.md`: most of this figure was the bubbles' worker's collections, taken together with the page's; the page's main thread made 162 MB/s. The tool reads the main thread alone now.)* **The galaxy map allocates 260 to 720 MB/s** in both trees (100 to 190 minor collections in 6 s, 6% of the time in their pauses), and the allocation sampler sees only about a sixth of it,
   so its sites are not known yet: the map's drawing (the panel, the stars' layer, the haze and the bubbles' fill) is where the sampler points. The next round for the map.
 
 ## The picture

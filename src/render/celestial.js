@@ -1,6 +1,6 @@
 // Celestial painting: starfield, stars, planets (textured spheres with
 // terminators, atmospheres, clouds and rings), hyperspace, the void.
-import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text, GRAIN } from './gfx.js';
+import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text, GRAIN, hypot2 } from './gfx.js';
 import { registerSkyPick } from './picks.js';
 import { trackCache, bytesDeep } from './resource-life.js';
 import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
@@ -624,12 +624,23 @@ export function groundBiome(tex, lat, lon, hKm, steep = 0) {
   return snowOver(c, tc, rain, steep);
 }
 /** The color of dry land on a living world at a temperature (deg C, at the ground) and rain, height u (relief units) and steepness: its biome, alpine rock above the trees, a beach at the shore, bare rock on steep ground, snow above the snow line. */
+// (worked in numbers, each step the same operations in the same order as biomeColor's bk and mixes and snowOver's: one array made, where they made eight; a
+// world's fine map asks it half a million times: docs/engine/cpu-frame2.md. A test holds it to the arrays' way on random inputs.)
 function landColor(tc, rain, u, steep, beach = 0.012) {
-  let c = biomeColor(tc, rain);
-  c = mix(c, [128, 116, 104], clamp01((u - 0.5) * 2.2) * (tc > -4 ? 0.7 : 0.2)); // alpine rock above the trees
-  if (u < beach && tc > 0) c = mix(c, [206, 190, 146], 0.7); // beach (the fine map's is a thinner strip: its shore is drawn sharp)
-  c = mix(c, [118, 108, 98], steep * 0.8 * (u > 0.2 ? 1 : 0.5));
-  return snowOver(c, tc, rain, steep); // (snow on the peaks above the snow line, apart from the polar ice)
+  let i = 0; while (i < BT.length - 2 && tc > BT[i + 1]) i++;
+  let j = 0; while (j < BP.length - 2 && rain > BP[j + 1]) j++;
+  const ft = clamp01((tc - BT[i]) / (BT[i + 1] - BT[i])), fp = clamp01((rain - BP[j]) / (BP[j + 1] - BP[j])), A = BIOME[j][i], B = BIOME[j][i + 1], D = BIOME[j + 1][i], E = BIOME[j + 1][i + 1];
+  let e = A[0] + (B[0] - A[0]) * ft, f = D[0] + (E[0] - D[0]) * ft, r = e + (f - e) * fp;
+  e = A[1] + (B[1] - A[1]) * ft; f = D[1] + (E[1] - D[1]) * ft; let g = e + (f - e) * fp;
+  e = A[2] + (B[2] - A[2]) * ft; f = D[2] + (E[2] - D[2]) * ft; let b = e + (f - e) * fp;
+  const ka = clamp01((u - 0.5) * 2.2) * (tc > -4 ? 0.7 : 0.2); // alpine rock above the trees
+  r = r + (128 - r) * ka; g = g + (116 - g) * ka; b = b + (104 - b) * ka;
+  if (u < beach && tc > 0) { r = r + (206 - r) * 0.7; g = g + (190 - g) * 0.7; b = b + (146 - b) * 0.7; } // beach (the fine map's is a thinner strip: its shore is drawn sharp)
+  const ks = steep * 0.8 * (u > 0.2 ? 1 : 0.5);
+  r = r + (118 - r) * ks; g = g + (108 - g) * ks; b = b + (98 - b) * ks;
+  const k = smooth01(-3, -11, tc) * (0.45 + 0.55 * clamp01(rain * 2.2 + 0.1)) * (1 - 0.7 * steep); // (snow on the peaks above the snow line, apart from the polar ice: snowOver)
+  if (k > 0.01) { r = r + (SNOW[0] - r) * k; g = g + (SNOW[1] - g) * k; b = b + (SNOW[2] - b) * k; }
+  return [r, g, b];
 }
 /** A generated world's face from its plates: land by biome on a living one (its rain and cold from latitude, height and winds), mineral highlands and dark basins on a barren one. */
 function plateTexture(b, s, P, sysSeed) { return runSync(plateTextureGen(b, s, P, sysSeed)); }
@@ -645,7 +656,7 @@ function* plateTextureGen(b, s, P, sysSeed) {
     for (let i = 0; i < TEX_W; i++) {
       if ((i & 63) === 63) yield;
       const lon = (i / TEX_W) * Math.PI * 2, x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon), k = j * TEX_W + i, u = C.h[k];
-      const gx = u - C.h[j * TEX_W + (i + 1) % TEX_W], gy = u - C.h[Math.min(TEX_H - 1, j + 1) * TEX_W + i], steep = clamp01(Math.hypot(gx, gy) * 7 - 0.15);
+      const gx = u - C.h[j * TEX_W + (i + 1) % TEX_W], gy = u - C.h[Math.min(TEX_H - 1, j + 1) * TEX_W + i], steep = clamp01(hypot2(gx, gy) * 7 - 0.15);
       let c;
       if (living) {
         if (u < 0) { c = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (C.tc[k] < -7) c = mix(c, pal.ice, clamp01((-7 - C.tc[k]) / 9)); sea[k] = 1; } // (sea ice only where the sea is frozen: the poles)
@@ -703,16 +714,22 @@ function* pgTextureGen(b, s, P, sysSeed) {
   return { data, clouds: cloudy ? clouds : null, glow: null, glowC: null, sea, clim, sysSeed, snowA };
 }
 /** A barren world's color at a point from its height u and steepness, with a little relief shading from the height's differences across and down (dxh, dyh over the map's own step). */
+// (rockColor's answer: one array, filled again each call; its callers copy it into their map at once. The colors worked in numbers, the same operations in
+// the same order as mix and mul made arrays of: a world's map made three or four arrays a texel: docs/engine/cpu-frame2.md)
+const ROCK = [0, 0, 0];
 function rockColor(b, pal, s, spots, x, y, z, u, steep, dxh, dyh) {
   const v = fbm3(x * 9, y * 9, z * 9, s + 4, 3), t = clamp01(0.12 + 0.5 * smooth01(-0.2, 0.3, u) + 0.3 * smooth01(0.3, 0.9, u) + (b.type === 'icy' ? 0 : steep * 0.2) + (fbm3(x * 2.2 + 5, y * 2.2, z * 2.2, s + 61, 3) - 0.5) * 0.35);
-  let c = mix(pal.dark, pal.base, t); c = mul(c, (0.86 + 0.28 * v) * Math.max(0.72, Math.min(1.28, 1 + (dxh - dyh) * 1.6))); // (a little relief shading baked in, so ranges and basins read from orbit)
-  if (b.type === 'icy') { if (steep > 0.5) c = mix(c, pal.dark, 0.5); } else c = [c[0] * (1 + 0.1 * (v - 0.5)), c[1], c[2] * (1 - 0.1 * (v - 0.5))];
-  for (const { c: cs, rad } of spots) { const rim = 1 - (x * cs[0] + y * cs[1] + z * cs[2]); if (rim < rad * rad * 0.5) c = mul(c, rim < rad * rad * 0.35 ? 0.82 : 1.12); }
-  return c;
+  const dk = pal.dark, bs = pal.base, K = (0.86 + 0.28 * v) * Math.max(0.72, Math.min(1.28, 1 + (dxh - dyh) * 1.6)); // (a little relief shading baked in, so ranges and basins read from orbit)
+  let r = (dk[0] + (bs[0] - dk[0]) * t) * K, g = (dk[1] + (bs[1] - dk[1]) * t) * K, bl = (dk[2] + (bs[2] - dk[2]) * t) * K;
+  if (b.type === 'icy') { if (steep > 0.5) { r = r + (dk[0] - r) * 0.5; g = g + (dk[1] - g) * 0.5; bl = bl + (dk[2] - bl) * 0.5; } } else { r = r * (1 + 0.1 * (v - 0.5)); bl = bl * (1 - 0.1 * (v - 0.5)); }
+  for (let i = 0; i < spots.length; i++) { const cs = spots[i].c, rad = spots[i].rad, rim = 1 - (x * cs[0] + y * cs[1] + z * cs[2]); if (rim < rad * rad * 0.5) { const k = rim < rad * rad * 0.35 ? 0.82 : 1.12; r = r * k; g = g * k; bl = bl * k; } }
+  ROCK[0] = r; ROCK[1] = g; ROCK[2] = bl;
+  return ROCK;
 }
 
 // ---- the finer map of a plate world: seen from orbit the 384 x 192 one is magnified to blocks, so a living or barren world also gets 1024 x 512 texels (RGBA8: its color, and its height as a code in alpha, 128 the sea's level, 1000 to the relief unit) read with the card's own filtering, the coast a sharp smooth contour of the height ----
 export const HI_W = 1024, HI_H = 512, HI_SEA = 128, HI_K = 1000;
+const HI_DIR = [0, 0, 0]; // (the fine map's direction of a texel, filled again for each)
 /** The fine map as a generator, a slice at a time: heights from the plates (rivers and lakes carved), then colors with the 384 map's climate and the heights' own steepness. The value is { w, h, rgba }. */
 function* plateHiGen(b, s, P, tex) {
   const C = tex.clim, pal = typePalette(b), living = b.type === 'earth_like', N = HI_W * HI_H, hh = new Float32Array(N), rgba = new Uint8Array(N * 4), spots = living ? [] : craterSpots(b, tex.sysSeed);
@@ -722,7 +739,8 @@ function* plateHiGen(b, s, P, tex) {
     for (let i = 0; i < HI_W; i++) {
       if ((i & 127) === 127) yield;
       const lon = (i / HI_W) * Math.PI * 2;
-      hh[j * HI_W + i] = terrainUnit(P, [cl * Math.cos(lon), sl, cl * Math.sin(lon)], false);
+      HI_DIR[0] = cl * Math.cos(lon); HI_DIR[1] = sl; HI_DIR[2] = cl * Math.sin(lon); // (one direction array for the map, filled again: terrainUnit reads it at once)
+      hh[j * HI_W + i] = terrainUnit(P, HI_DIR, false);
     }
   }
   const M = C.M, relKm = C.relKm;
@@ -734,20 +752,20 @@ function* plateHiGen(b, s, P, tex) {
       const ie = j * HI_W + (i + 1) % HI_W, iw = j * HI_W + (i + HI_W - 1) % HI_W, is = Math.min(HI_H - 1, j + 1) * HI_W + i, ino = Math.max(0, j - 1) * HI_W + i;
       let c, code;
       if (living) {
-        const steep = clamp01(Math.hypot(u - hh[ie], u - hh[is]) * 7 * sxy - 0.15), pg = C.pg ? pgClimAt(C.pg, [x, sl, z]) : null; // (pg: the planet generator's climate, terrain version 4)
+        const steep = clamp01(hypot2(u - hh[ie], u - hh[is]) * 7 * sxy - 0.15), pg = C.pg ? pgClimAt(C.pg, [x, sl, z]) : null; // (pg: the planet generator's climate, terrain version 4)
         const tc = pg ? pg.tSea - PG_LAPSE * Math.max(0, u) * relKm : tempAtLat(M, lat) + tWobble(P.seed, x, sl, z) - LAPSE * Math.max(0, u - 0.04) * relKm, rain = pg ? pg.rain : rainNear(C, lat, lon);
-        const land = (uu, st, be) => (pg ? landColorPg(tc, rain, uu, st, be) : landColor(tc, rain, uu, st, be));
-        const rv = riverAt(P, [x, sl, z]);
-        if (u >= 0) { c = land(u, steep, 0.004); if (rv > 0.08 && tc > -8) c = mix(c, [64, 112, 158], Math.min(1, rv * 1.2) * 0.85); }
+        HI_DIR[0] = x; HI_DIR[1] = sl; HI_DIR[2] = z;
+        const rv = riverAt(P, HI_DIR); // (the land's color asked straight, not through a closure made for each texel)
+        if (u >= 0) { c = pg ? landColorPg(tc, rain, u, steep, 0.004) : landColor(tc, rain, u, steep, 0.004); if (rv > 0.08 && tc > -8) c = mix(c, [64, 112, 158], Math.min(1, rv * 1.2) * 0.85); }
         else { // (under the sea: the shore's land color run out under the water, so the filter doesn't bleed blue over the beach; deeper, the sea's)
-          c = land(0.002, 0, 0.004);
+          c = pg ? landColorPg(tc, rain, 0.002, 0, 0.004) : landColor(tc, rain, 0.002, 0, 0.004);
           let w = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (tc < -7) w = mix(w, pal.ice, clamp01((-7 - tc) / 9));
           c = mix(c, w, smooth01(0, 0.05, -u));
         }
         c = mul(c, 0.9 + 0.2 * fbm3(x * 14, sl * 14, z * 14, s + 3, 2));
         code = Math.max(1, Math.min(255, Math.round(HI_SEA + u * HI_K)));
       } else {
-        const steep = clamp01(Math.hypot(u - hh[ie], u - hh[is]) * 7 * sxy - 0.15);
+        const steep = clamp01(hypot2(u - hh[ie], u - hh[is]) * 7 * sxy - 0.15);
         c = rockColor(b, pal, s, spots, x, sl, z, u, steep, (hh[ie] - hh[iw]) * sxy, (hh[is] - hh[ino]) * sxy);
         code = 255;
       }

@@ -27,7 +27,7 @@ import { chartOf } from '../../flight/explore.js';
 import { sysDir } from '../../space/system.js';
 import { saveProfile, factionName } from '../../flight/career.js';
 import { MAP_PICK_R, ROUTE_ROWS } from '../../flight/panels.js';
-import { hex } from '../../render/gfx.js';
+import { hex, hypot2, hypot3 } from '../../render/gfx.js';
 import { toggleBookmark, bookmarkedSystems } from '../../flight/bookmarks.js';
 import { inCrossRange, crossNeed, standardSeconds, legAt, CROSS } from '../../flight/gravity-cross.js';
 import { KM_PER_LY } from '../../flight/continuum.js';
@@ -204,6 +204,7 @@ export function galaxyMapOps(pl) {
   // the Milky Way's map: the galaxy's own stars by the zoom tiers to a budget (src/flight/galview.js), each star's
   // record kept while you're in the same system with the same drive
   let mwField = null, mwRecsKey = '', galStamp = 0, mwRecsCut = false; // (galStamp: galaxyData's frame; mwRecsCut: the records let go during it)
+  const galDrawn = []; // (galaxyData's list of the field's drawn stars, filled again each frame: docs/engine/cpu-frame2.md)
   const mwRecs = new Map();
   const MW_MARKS = landmarks(MW1_REGIONS);
   /**
@@ -229,7 +230,7 @@ export function galaxyMapOps(pl) {
     let r = mwRecs.get(s.id);
     if (r) return r;
     const seed = pl.session.seed, here = pl.session.scene.sys.pos;
-    const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
+    const d = hypot3(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
     r = new MwRec(s, seed, d, cls, who);
     if (mwRecs.size > 20000) { mwRecs.clear(); mwRecsCut = true; }
     mwRecs.set(s.id, r);
@@ -319,18 +320,18 @@ export function galaxyMapOps(pl) {
     if (typeof requestIdleCallback === 'function') requestIdleCallback(make, { timeout: 1000 }); else make();
   }
   mapPrewarm.state = pre; // (for the tests: the place it is making ready, how far it got)
-  const countShown = (stars) => { let n = 0; for (const s of stars) if (!s.isHere && !s.hidden && s.vis > 0.05) n++; return n; };
+  const countShown = (stars) => { let n = 0; for (let k = 0; k < stars.length; k++) { const s = stars[k]; if (!s.isHere && !s.hidden && s.vis > 0.05) n++; } return n; }; // (indexed loops over the stars here: a for-of of 12,000 a frame in a function V8 leaves unoptimized made an iterator result for each: docs/engine/cpu-frame2.md)
   function galaxyData() {
     const sc = pl.session.scene, seed = pl.session.seed, here = sc.sys.pos, sh = pl.session.ship;
     const cam = pl.panel.cam || (pl.panel.cam = { focus: focusFor(here, sc.sys.id === 'real:sol'), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sc.sys.id === 'real:sol' ? 0 : 1, dropTo: sc.sys.id === 'real:sol' ? 0 : 1 });
     const v = galView(cam, { w: UI.UW, h: UI.UH }), tier = microTier(cam.dist), F = mapFilter();
     if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
     mwField.f.update(v, tier, { budget: BUDGET });
-    const drawn = mwField.f.drawn(); // (the chosen, and those just dropped, fading out: none pops)
+    const drawn = mwField.f.drawn(undefined, galDrawn); // (the chosen, and those just dropped, fading out: none pops; into a kept array)
     const rk = recsKey();
     if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; pl.panel.lanes = null; lanesAhead = null; pre.r = 0; pre.recs = false; pre.lanes = false; }
     const stars = [], stamp = ++galStamp; mwRecsCut = false;
-    for (const { st, w } of drawn) if (st.id !== sc.sys.id) { const r = mwRec(st); r.vis = starAlpha(v, tier, r.pos) * tier.k * w; r.exempt = false; r._in = stamp; stars.push(r); }
+    for (let k = 0; k < drawn.length; k++) { const { st, w } = drawn[k]; if (st.id !== sc.sys.id) { const r = mwRec(st); r.vis = starAlpha(v, tier, r.pos) * tier.k * w; r.exempt = false; r._in = stamp; stars.push(r); } }
     // never culled, always pickable: Sol, the pick, the jump, the route's stops; and Sagittarius A*, a landmark
     // (whether one is among the stars already: its record stamped this frame; looked for in the list only where the records were let go meanwhile, mwRec's cap)
     const have = (id) => { const r = mwRecs.get(id); return r && r._in === stamp ? r : mwRecsCut ? stars.find((x) => x.id === id) : undefined; };
@@ -355,13 +356,14 @@ export function galaxyMapOps(pl) {
     const MM = mapMode();
     // (what a filter or a mode hides is hidden, Sol, the pick and the jump too, stem, name, bubble and emblem with it; only a stop of the plotted route stays drawn, so the route's line isn't broken)
     const stops = new Set(pl.session.route ? pl.session.route.stops.map((x) => x.id) : []);
-    for (const s of stars) { s.filtered = hiddenOnMap(F, MM, s); s.onRoute = stops.has(s.id); s.hidden = s.filtered && !s.onRoute; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
+    for (let k = 0; k < stars.length; k++) { const s = stars[k]; s.filtered = hiddenOnMap(F, MM, s); s.onRoute = stops.has(s.id); s.hidden = s.filtered && !s.onRoute; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
     let sel = pl.panel.selId ? stars.findIndex((s) => s.id === pl.panel.selId) : -1;
     // (none picked yet: the nearest to you, once the stars round you have come in)
     if (sel < 0 && stars.length > 1 && !pl.panel.selId && !pl.panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (!s.isHere && (stars[b].isHere || s.d < stars[b].d) ? i : b), 0); pl.panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
     pl.panel.sel = sel;
     // names: where the spec writes them (round the grid's center close in), and always the pick's and the jump's
-    for (const s of stars) {
+    for (let k = 0; k < stars.length; k++) {
+      const s = stars[k];
       s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0;
       if (s.name === null && (s.labelA > 0.01 || s.exempt || (s.raw.real && galMapView() === 'realistic'))) s.name = systemName(seed, s.id); // (the realistic view names the real stars)
     }
@@ -574,7 +576,7 @@ export function galaxyMapOps(pl) {
     // (stepped to by the D-pad, the bumpers or a click: the cursor holds on that pick, even one hidden or turning into
     // view, until the stick moves; picking by where it is waits till then)
     if (C.id != null && C.id !== pickId) C.lock = pickId;
-    const mx = LV ? 0 : caxis('map.moveX'), my = LV ? 0 : caxis('map.moveY'), moving = LV ? t - (pl.panel.panAt ?? -9) < 0.25 : Math.hypot(mx, my) > 0.12; // (locked: moving is the view being moved or turned, a moment after)
+    const mx = LV ? 0 : caxis('map.moveX'), my = LV ? 0 : caxis('map.moveY'), moving = LV ? t - (pl.panel.panAt ?? -9) < 0.25 : hypot2(mx, my) > 0.12; // (locked: moving is the view being moved or turned, a moment after)
     if (moving) { if (!LV) { C.x += mx * 150 * dt; C.y += my * 150 * dt; } C.lock = null; C.mt = t; }
     else if (C.lock === pickId && pick) { C.x = pick.at[0]; C.y = pick.at[1]; }
     else if (LV) { C.x = ctr[0]; C.y = ctr[1]; }

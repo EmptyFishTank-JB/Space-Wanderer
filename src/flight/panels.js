@@ -12,7 +12,7 @@ import { fieldLabel } from './race.js';
 import { beginGeoFrame, starDeckNow } from '../render/gpu/mapgeo-gl.js';
 import { live as gfxLive } from '../render/graphics.js';
 import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
-import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx } from '../render/gfx.js';
+import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx, hypot2 } from '../render/gfx.js';
 /** A name that may end in an asterisk (Sagittarius A*): the font has none (a ' *' marks a faction elsewhere), so it's drawn here, small and raised. */
 function textStar(ctx, s, x, y, c, a = 1) {
   if (!s.endsWith('*')) return text(ctx, s, x, y, c, a);
@@ -82,7 +82,17 @@ let frameNow = null;
  * box, at most 40, inside view { w, top, h }. Returns how many were drawn.
  */
 export function drawSystemEmblems(ctx, stars, at, foc, mid, view) {
-  const list = stars.map((s) => { const [x, y, q] = at(s); return q && EMBLEMS[s.faction] ? { s, x, y, sz: emblemSizeFor((foc * 0.9) / q.z), d: Math.hypot(x - mid[0], y - mid[1]) } : null; }).filter((e) => e && e.sz).sort((a, b) => a.d - b.d);
+  // (the same list in the same order as stars.map(...).filter(...).sort(...) made it, without an entry for a star that has no emblem or none big enough: the stable sort
+  // sees the same entries in the same order; a faction without an emblem is passed over before its place is asked for: docs/engine/cpu-frame2.md)
+  const list = [];
+  for (const s of stars) {
+    if (!EMBLEMS[s.faction]) continue;
+    const [x, y, q] = at(s);
+    if (!q) continue;
+    const sz = emblemSizeFor((foc * 0.9) / q.z);
+    if (sz) list.push({ s, x, y, sz, d: hypot2(x - mid[0], y - mid[1]) });
+  }
+  list.sort((a, b) => a.d - b.d);
   const boxes = []; let n = 0;
   for (const e of list) {
     const bx = Math.round(e.x - 3 - e.sz), by = Math.round(e.y - 1 - e.sz);
@@ -94,6 +104,7 @@ export function drawSystemEmblems(ctx, stars, at, foc, mid, view) {
   }
   return n;
 }
+const EMB_AT = [0, 0, null]; // (drawGalaxy's emblems' place of a star, filled again for each: drawSystemEmblems takes it apart at once)
 const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be given the whole layer's
 import { PARLEY } from '../aliens/tongue.js';
 import { drawBody } from '../render/celestial.js';
@@ -479,7 +490,7 @@ export function sightStep(cam, over, P0, z0, now) {
   const dt = cam.sightT == null ? 1 : Math.min(0.1, Math.max(0, (now - cam.sightT) / 1000));
   cam.sightT = now;
   const want = over ? [over.pos[0], over.pos[1]] : [P0[0], P0[1]], kk = Math.min(1, dt * 10);
-  if (!cam.sightP || Math.hypot(cam.sightP[0] - want[0], cam.sightP[1] - want[1]) > Math.max(30, cam.dist)) cam.sightP = want.slice(); // (far off, or the first frame: there at once)
+  if (!cam.sightP || hypot2(cam.sightP[0] - want[0], cam.sightP[1] - want[1]) > Math.max(30, cam.dist)) cam.sightP = want.slice(); // (far off, or the first frame: there at once)
   cam.sightP = [cam.sightP[0] + (want[0] - cam.sightP[0]) * kk, cam.sightP[1] + (want[1] - cam.sightP[1]) * kk, z0];
   cam.sightK = (cam.sightK || 0) + ((over ? 1 : 0) - (cam.sightK || 0)) * Math.min(1, dt * 8);
   return { P: cam.sightP, k: cam.sightK };
@@ -506,7 +517,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const cam = ui.cam, M = gal.mw, z0 = M.planeZ;
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
   const C = M.view.target.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
-  const r = (() => { const x = [f[1], -f[0], 0], l = Math.hypot(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
+  const r = (() => { const x = [f[1], -f[0], 0], l = hypot2(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   // (stage 4: the same numbers, worked out without a scratch array for every point: the map projects its 12,000 stars and their feet each frame)
   const C0 = C[0], C1 = C[1], C2 = C[2], f0 = f[0], f1 = f[1], f2 = f[2], r0 = r[0], r1 = r[1], r2 = r[2], u0 = u[0], u1 = u[1], u2 = u[2];
@@ -567,7 +578,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
       if (gx) {
         const p = qs[atI], q = qs[atI + 1], d2 = (q.x - p.x) ** 2 + (q.y - p.y) ** 2, t = d2 > 0 ? ((at.x - p.x) * (q.x - p.x) + (at.y - p.y) * (q.y - p.y)) / d2 : 0;
         const A = L.pts[atI], B = L.pts[atI + 1], ex = A[0] + (B[0] - A[0]) * t - M.view.center[0], ey = A[1] + (B[1] - A[1]) * t - M.view.center[1];
-        la *= gridFocusFade(cam.dist, Math.hypot(ex, ey));
+        la *= gridFocusFade(cam.dist, hypot2(ex, ey));
       }
       if (la < 0.08) continue;
       const tw = textWidth(L.label), bx = upward ? Math.round(at.x - tw / 2) : X0 + 1, by = upward ? Y1 - 7 : Math.round(at.y - 7);
@@ -618,11 +629,11 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star
   const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(G, p, q, c, al); };
   // each settled system's emblem, with the bubbles (sized with the zoom, up and left of its star: clear of the name at its right and the stem)
-  if (gal.bubbles !== false) drawSystemEmblems(T, bStars.filter((s) => s.at), (s) => [s.at[0], s.at[1], proj(s.pos)], FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
+  if (gal.bubbles !== false) drawSystemEmblems(T, bStars.filter((s) => s.at), (s) => { EMB_AT[0] = s.at[0]; EMB_AT[1] = s.at[1]; EMB_AT[2] = proj(s.pos); return EMB_AT; }, FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
   // bookmarked systems: a ribbon over each (loaded or not, near or far)
   const marked = new Map(show.bookmarks === false ? [] : (gal.marks || []).map((m) => [m.sys, m]));
   const atStars = gal.mwAt || gal.stars; // (the stars drawn this frame, in the stars' order: drawMwStars' list; the names and marks below look only at drawn ones)
-  for (const s of atStars) s.mark = marked.has(s.id);
+  for (let k = 0; k < atStars.length; k++) atStars[k].mark = marked.has(atStars[k].id); // (indexed: docs/engine/cpu-frame2.md)
   for (const m of marked.values()) {
     const q = proj(m.pos);
     m.at = q && q.x > -4 && q.x < MW + 4 && q.y > 14 && q.y < H ? [q.x, q.y] : null;
@@ -643,7 +654,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     flagged.add(m.sys);
     for (const [dx, dy] of [[0, 0], [-1, 1], [0, 1], [1, 1], [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2]]) px(T, [110, 220, 255], Math.round(q.x) + dx, Math.round(q.y) + 6 + dy, 0.95);
   }
-  for (const s of atStars) s.flag = flagged.has(s.id);
+  for (let k = 0; k < atStars.length; k++) atStars[k].flag = flagged.has(atStars[k].id);
   // the plotted route, from where it was plotted: the jumps made gray and dashed behind you; the rest solid where the
   // tank (as it is now) covers it, dashed past where the fuel runs out; the stops, the scoopable ones marked
   if (gal.route) {
@@ -699,7 +710,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // (nearest the middle of the view first, where the camera's looking; an inhabited one a little ahead of the rest)
   // (stage 5: a name shown last frame a little ahead of the rest, NAME_HOLD units, so the names don't trade places at every step of a turn or a pan;
   // a still map shows the same names either way)
-  const mid = (s) => Math.hypot(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0) - (NAMED.has(s) ? NAME_HOLD : 0);
+  const mid = (s) => hypot2(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0) - (NAMED.has(s) ? NAME_HOLD : 0);
   // (a star's name where the spec writes them, by how far in that it is; the landmarks' zoomed out)
   const lmA = landmarkAlpha(cam.dist), landmark = (s) => s.id === 'real:sol' || s.id === 'real:sagittarius-a';
   // (the realistic view names the stars as the standard one does; NAMES off keeps only the pick's, the jump's, the route's stops' and the bookmarks')
@@ -749,7 +760,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const mid3 = [0, 1, 2].map((i) => c.stars.reduce((a, st) => a + st.pos[i], 0) / c.stars.length), q = proj(mid3), label = c.name.toUpperCase();
     if (!q || !(q.x > 8 && q.x < MW - 8 && q.y > 24 && q.y < H - 22)) continue;
     const ends = [proj(c.stars[0].pos), proj(c.stars[c.stars.length - 1].pos)];
-    if (!ends[0] || !ends[1] || Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) < 18) continue; // (a figure too small to read has no name)
+    if (!ends[0] || !ends[1] || hypot2(ends[0].x - ends[1].x, ends[0].y - ends[1].y) < 18) continue; // (a figure too small to read has no name)
     const b = [Math.round(q.x - textWidth(label) / 2), Math.round(q.y) + 3, textWidth(label) + 1, 7];
     if (!free(b)) continue;
     boxes.push(b);
@@ -795,12 +806,12 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   if (gx && !full) geoDone(); // (a stand-in's passes were drawn on the spot; the whole map's frame is laid at the end)
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
-  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) { const sr = selRingRadius(starRpx(sel) || 0.5), n = Math.max(12, Math.round(sr * 3.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * sr, sel.at[1] + Math.sin(a) * sr, 0.85); } }
+  if (sel && sel.at && !(onSel && sel.foot && hypot2(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) { const sr = selRingRadius(starRpx(sel) || 0.5), n = Math.max(12, Math.round(sr * 3.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * sr, sel.at[1] + Math.sin(a) * sr, 0.85); } }
   // holding to plot (or clear) the route: a ring filling as it's held, round the sight just past its brackets when
   // it's on the pick (its word under it, as the system map's cursor has them), else round the picked star
   if (gal.hold && sel && sel.at && gal.hold.id === sel.id) {
     const c = gal.hold.action === 'clear' ? RED : AMBER, n = 28, lit = Math.floor(gal.hold.k * n), sc = onSel ? sq : null;
-    const ext = sc ? Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => { const q = proj([sP[0] + a * sS, sP[1] + b * sS, sP[2]]); return q ? Math.hypot(q.x - sc.x, q.y - sc.y) : 0; })) : 0;
+    const ext = sc ? Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => { const q = proj([sP[0] + a * sS, sP[1] + b * sS, sP[2]]); return q ? hypot2(q.x - sc.x, q.y - sc.y) : 0; })) : 0;
     const hx = sc ? sc.x : sel.at[0], hy = sc ? sc.y : sel.at[1], Rr = sc ? Math.max(7, Math.round(ext) + 3) : Math.max(7, Math.round(selRingRadius(starRpx(sel) || 0.5)) + 4);
     for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(T, c, hx + Math.cos(a) * Rr, hy + Math.sin(a) * Rr, i < lit ? 1 : 0.22); }
     const l = gal.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
