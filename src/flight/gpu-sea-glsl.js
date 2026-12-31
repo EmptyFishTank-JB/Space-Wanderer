@@ -152,22 +152,18 @@ float anW(int k, vec2 d) {
 }
 // one patch's trains, moved onto the eye's plane, at a plane point d, read at a texel s: [h, slope east, slope north], unweighted. ko: the depth's cut (openFactor's) on every train the reef does not turn;
 // coast (the eye's own patch on a surveyed coast, d on its grid at g): the long trains as the reef has made them (coastWavesOf: the height by C and S, the wave number by K), uncut
-vec3 sTrainsK(int k, vec2 d, float s, float ko, bool coast, vec2 g) {
-  int n = int(anA(k, AN_P).w + 0.5);
-  vec3 r = vec3(0.0);
-  for (int i = 0; i < MAXTR; i++) {
-    if (i >= n) break;
-    vec4 A = anA(k, AN_TR + 2 * i), B = anA(k, AN_TR + 2 * i + 1);
-    float w = trainFadeG(B.y / s);
-    if (w <= 0.0) continue;
-    float p = A.x * d.x + A.y * d.y + A.w, a = A.z * w, sn = sin(p), c = cos(p);
-    int li = coast ? int(uS[SH_CI + (i >> 2)][i & 3] + 0.5) : 0;
-    if (li > 0) {
-      vec4 t = coastTex(li, g);
-      r += vec3(a * (sn * t.x + c * t.y), a * A.x * t.z * (c * t.x - sn * t.y), a * A.y * t.z * (c * t.x - sn * t.y));
-    } else r += vec3(a * sn, a * A.x * c, a * A.y * c) * ko;
+// one train i of patch k at d (sTrainsK's turn: sSwellAtD walks every term's trains in one flat loop, no loop in here)
+vec3 sTrainStep(int k, int i, vec2 d, float s, float ko, bool coast, vec2 g) {
+  vec4 A = anA(k, AN_TR + 2 * i), B = anA(k, AN_TR + 2 * i + 1);
+  float w = trainFadeG(B.y / s);
+  if (w <= 0.0) return vec3(0.0);
+  float p = A.x * d.x + A.y * d.y + A.w, a = A.z * w, sn = sin(p), c = cos(p);
+  int li = coast ? int(uS[SH_CI + (i >> 2)][i & 3] + 0.5) : 0;
+  if (li > 0) {
+    vec4 t = coastTex(li, g);
+    return vec3(a * (sn * t.x + c * t.y), a * A.x * t.z * (c * t.x - sn * t.y), a * A.y * t.z * (c * t.x - sn * t.y));
   }
-  return r;
+  return vec3(a * sn, a * A.x * c, a * A.y * c) * ko;
 }
 // the swell at a plane point: the patches' trains weighted where the processor has grids (2 m texels to 96 m, 8 m to 480 m: eased where they step), the eye's own patch's alone, unweighted, past them
 // at the pixel's half; cellFloor: the vertex's cell, under which no wave is held; dep: the floor's depth there (sBedAt), which cuts the near grids' waves (the shallows) and turns the coast's
@@ -179,33 +175,42 @@ vec3 sSwellAtD(vec2 d, float foot, float cellFloor, float dep) {
   vec2 g;
   bool onCoast = coastAt(vec2(uS[SH_PL0].x, uS[SH_PL0].y) + d, g);
   vec3 r = vec3(0.0);
-  // (one loop and one call of sTrainsK for the three kinds of term, in the order they were summed: the near grids' patches k (while b < 1), the eye's own patch a0 past them (b > 0), then
-  // Blackwater's trains past the grids (b > 0). Direct3D's compiler puts a copy of sTrainsK and its 16-train loop in at every call it sees: docs/engine/d3d-shaders.md)
-  for (int t = 0; t < 2 * MAXA + 1; t++) {
-    int k;
-    float s, kk, wt;
-    bool co = false;
-    if (t < MAXA) {
-      k = t;
-      if (!(b < 1.0) || k >= K) continue;
-      float wk = anW(k, d);
-      if (wk <= 0.0) continue;
-      bool st = anA(k, AN_S).z > 0.5;
-      s = sN; kk = st ? 1.0 : ko; co = onCoast && k == a0 && !st; wt = wk * (1.0 - b);
-    } else if (t == MAXA) {
-      // (the eye's own patch, unweighted, past the grids)
-      k = a0;
-      if (!(b > 0.0)) continue;
-      s = sF; kk = 1.0; wt = b;
-    } else {
-      // (Blackwater's trains past the grids, by the storm's reach alone: sea-draw.js farWaves)
-      k = t - MAXA - 1;
-      if (!(b > 0.0) || k >= K || !(anA(k, AN_S).w > 0.5)) continue;
-      float sw = anStorm(k, d);
-      if (!(sw > 0.0)) continue;
-      s = sF; kk = 1.0; wt = sw * b;
+  // (the three kinds of term in the order they were summed: the near grids' patches k (while b < 1), the eye's own patch a0 past them (b > 0), then Blackwater's trains past the grids (b > 0);
+  // every term's trains in one flat loop with one call of sTrainStep (Direct3D's compiler builds a copy at every call, and nested loops many times slower: docs/engine/d3d-shaders.md).
+  // A term's numbers are set at its first train; its trains summed from zero in order, the sum put in times its weight after its last, as the old call returned it; the counter jumps past a
+  // term that is not wanted, and past the trains a patch does not have)
+  vec3 rt = vec3(0.0);
+  int k = 0, ntr = 0;
+  float s = 1.0, kk = 1.0, wt = 0.0;
+  bool co = false;
+  for (int n = 0; n < (2 * MAXA + 1) * MAXTR; n++) {
+    int t = n / MAXTR, i = n - t * MAXTR;
+    if (i == 0) {
+      bool on = true;
+      co = false;
+      if (t < MAXA) {
+        k = t;
+        float wk = 0.0;
+        if (!(b < 1.0) || k >= K) on = false; else wk = anW(k, d);
+        if (on && wk <= 0.0) on = false;
+        if (on) { bool st = anA(k, AN_S).z > 0.5; s = sN; kk = st ? 1.0 : ko; co = onCoast && k == a0 && !st; wt = wk * (1.0 - b); }
+      } else if (t == MAXA) {
+        // (the eye's own patch, unweighted, past the grids)
+        k = a0;
+        if (!(b > 0.0)) on = false; else { s = sF; kk = 1.0; wt = b; }
+      } else {
+        // (Blackwater's trains past the grids, by the storm's reach alone: sea-draw.js farWaves)
+        k = t - MAXA - 1;
+        float sw = 0.0;
+        if (!(b > 0.0) || k >= K || !(anA(k, AN_S).w > 0.5)) on = false; else sw = anStorm(k, d);
+        if (on && !(sw > 0.0)) on = false;
+        if (on) { s = sF; kk = 1.0; wt = sw * b; }
+      }
+      if (!on) { n = t * MAXTR + MAXTR - 1; continue; }
+      ntr = int(anA(k, AN_P).w + 0.5); rt = vec3(0.0);
     }
-    r += sTrainsK(k, d, s, kk, co, g) * wt;
+    if (i < ntr) rt += sTrainStep(k, i, d, s, kk, co, g);
+    if (i + 1 >= ntr) { r += rt * wt; n = t * MAXTR + MAXTR - 1; }
   }
   return r;
 }

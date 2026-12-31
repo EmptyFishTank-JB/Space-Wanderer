@@ -57,7 +57,7 @@ test('every shader string the game exports, as built, is under the Direct3D budg
 
 test('the near sea\'s programs as built are under the budget, together too', async () => {
   const { seaSources } = await import('../src/flight/gpu-sea-draw.js');
-  const names = ['mesh', 'far', 'nodes', 'shade px', 'sky', 'top', 'cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil', 'cloud shadow', 'storm'];
+  const names = ['mesh', 'far', 'nodes', 'shade px', 'sky', 'top', 'cloud3d', 'cloud layers', 'cloud fog', 'cloud upsample', 'cockpit veil', 'cloud shadow', 'storm']; // (the fogs' pass: round 2, docs/engine/d3d-shaders.md)
   let total = 0;
   for (const name of names) {
     const [vs, fs_] = seaSources([name]);
