@@ -497,7 +497,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     try {
       T = D.resolve(F, {
         Wo, Ho, Fo, FoP: ok ? prev.Fo : Fo, Fr, FrP: ok ? prev.Fr : Fr, mats: resolveMats(cur, ok ? prev : null), motion: packMotion(list), valid: ok, still: plan.mode === 'still',
-        alpha: plan.mode === 'still' ? TAA_TUNE.alphaStill : vol ? TAA_TUNE.alphaVolume : TAA_TUNE.alpha, gamma: TAA_TUNE.gamma, gammaMoving: TAA_TUNE.gammaMoving, sharpen: plan.sharpen,
+        alpha: plan.mode === 'still' ? TAA_TUNE.alphaStill : vol ? TAA_TUNE.alphaVolume : plan.mode === 'up' ? TAA_TUNE.alphaUp : TAA_TUNE.alpha, gamma: TAA_TUNE.gamma, gammaMoving: TAA_TUNE.gammaMoving, sharpen: plan.sharpen,
       });
     } catch (e) { this.taaPrev = null; console.warn('The TAA resolve failed: this frame ends without it.', e); return null; }
     this.taaPrev = cur;

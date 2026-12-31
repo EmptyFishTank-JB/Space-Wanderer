@@ -127,13 +127,18 @@ void main() {
       izE = back.z > 0.0 ? 1.0 / back.z : -1.0;
     }
     ok = ok && pp.x >= 0.0 && pp.y >= 0.0 && pp.x < uOut.x && pp.y < uOut.y;
-    // hidden last frame? its depth there (the nearest of the 2 x 2 round it) against the depth the point would have had
+    // hidden last frame? the last frame's depths in the 3 x 3 round the point (the same reach as this frame's nearest-of-nine) against the depth the point would
+    // have had: kept if any of them matches (a 2 x 2 rejected an edge's pixels nearly every frame: the nearest of nine here, a background texel there)
     if (ok && izE >= 0.0 && back.z > 0.0) {
-      vec2 pq = vec2(0.5 * uRen.x + uRen.w * back.x / back.z, 0.5 * uRen.y - uRen.w * back.y / back.z) - 0.5;
-      ivec2 b0 = clamp(ivec2(floor(pq)), ivec2(0), Nr - 1), b1 = min(b0 + 1, Nr - 1);
-      float zp = max(max(zDecode(texelFetch(uPrevZ, b0, 0)), zDecode(texelFetch(uPrevZ, ivec2(b1.x, b0.y), 0))), max(zDecode(texelFetch(uPrevZ, ivec2(b0.x, b1.y), 0)), zDecode(texelFetch(uPrevZ, b1, 0))));
-      if (izE <= 0.0) ok = zp <= 0.0;
-      else ok = abs(zp - izE) <= uMode2.x * max(zp, izE);
+      ivec2 bc = clamp(ivec2(floor(vec2(0.5 * uRen.x + uRen.w * back.x / back.z, 0.5 * uRen.y - uRen.w * back.y / back.z))), ivec2(0), Nr - 1);
+      float best = 1e9;
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          float zp = zDecode(texelFetch(uPrevZ, clamp(bc + ivec2(i, j), ivec2(0), Nr - 1), 0));
+          best = min(best, izE <= 0.0 ? (zp <= 0.0 ? 0.0 : 1.0) : abs(zp - izE) / max(max(zp, izE), 1e-12));
+        }
+      }
+      ok = best <= uMode2.x;
     }
   }
   vec3 curO = sumO / max(wO, 1e-6), curR = sumR / max(wR, 1e-6), res;

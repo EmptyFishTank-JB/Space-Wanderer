@@ -27,11 +27,11 @@ export const JITTER_N = { taa: 8, up: 16 };
 export const UP_RATIO = 0.5;
 /**
  * The tunable numbers (docs/taa/README.md has the reasons): the current frame's share where the history holds (alpha: about a 10-frame window at 60 a
- * second), its floor, the still mode's, the share in a giant's air or a cloud deck (more history: the ray-march noise averaged over more frames), the
+ * second), the upscale's (each output pixel sees a near sample only some frames: a longer window), its floor, the still mode's, the share in a giant's air or a cloud deck (more history: the ray-march noise averaged over more frames), the
  * clip box's half width in standard deviations (gamma, tighter as the picture moves), the depth difference past which a point was hidden last frame
  * (disocclusion), and the sharpening after the resolve.
  */
-export const TAA_TUNE = { alpha: 0.1, alphaMin: 0.02, alphaStill: 0.25, alphaVolume: 0.06, gamma: 1.25, gammaMoving: 0.85, disocclusion: 0.12, sharpen: 0.3, sharpenUp: 0.5, cab: 500 };
+export const TAA_TUNE = { alpha: 0.1, alphaUp: 0.07, alphaMin: 0.02, alphaStill: 0.25, alphaVolume: 0.06, gamma: 1.25, gammaMoving: 0.85, disocclusion: 0.12, sharpen: 0.3, sharpenUp: 0.5, cab: 500 };
 
 /** The radical inverse of i in base b: the Halton sequence's i-th point (i from 1). */
 export function halton(i, b) {

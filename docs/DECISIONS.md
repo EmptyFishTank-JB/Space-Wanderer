@@ -878,3 +878,16 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+
+## 2026-12-31: temporal anti-aliasing and temporal upscaling (docs/taa/README.md)
+
+- **The jitter is a turn of the camera, not a shift of each pass's projection**: every pass, the card's and the processor's, is jittered alike with nothing
+  changed in any of them, and the resolve undoes the turn exactly (a homography). A new pass needs nothing to take part.
+- **Motion from depth plus up to 16 rigid spheres** (the models by their frames, the cockpit by the craft's, stations by their spin, the near worlds by
+  their spin and orbit), written P' = P + E P + t from doubles; no velocity buffer in any pass. Particles, the sea's waves, flora's sway and the herds
+  rely on the clip box.
+- **TAA at 1X is the still mode** (no jitter, no resampling, no sharpening): the pixel look stays. No preset sets TAA; the presets are as they were.
+- **The upscale is a RENDER SCALE choice** for each offered scale over 1X (half the scale, to a half step); the scales past 2X stay disabled (owner,
+  2026-12-22), and appear with their FROM choices when `SCALE_MAX_ENABLED` is raised.
+- **Flight views only**: walking (the interior is a screen-space cover with no depth), an upscale draws at its output scale and TAA falls back to FXAA.
+- *Source: Claude, built on SwiftShader; numbers and look for the owner to judge on the RTX.*
