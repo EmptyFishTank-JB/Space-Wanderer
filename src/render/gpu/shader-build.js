@@ -114,12 +114,12 @@ export function pooledCount(gl) { let n = 0; const m = pools.get(gl); if (m) for
  */
 export function buildProgram(gl, vs, fs, what, opts = {}) {
   const attribs = opts.attribs || null, lostOk = !!opts.lostOk;
-  const kicked = takeKicked(gl, vs, fs, attribs);
+  const kicked = gl.__stub ? null : takeKicked(gl, vs, fs, attribs); // (shader-capture.js's stand-in: nothing kicked there, nothing counted)
   if (kicked) {
     if (parallelBuild(gl) && !gl.getProgramParameter(kicked, COMPLETION_STATUS_KHR)) buildStats.waited++; else buildStats.adopted++;
     return finishProgram(gl, kicked, what, lostOk);
   }
-  buildStats.cold++; if (buildStats.coldWhat.length < 40) buildStats.coldWhat.push(String(what));
+  if (!gl.__stub) { buildStats.cold++; if (buildStats.coldWhat.length < 40) buildStats.coldWhat.push(String(what)); }
   // (no compile status asked: a shader that did not compile fails the link, and its words are in the error then)
   return finishProgram(gl, kickProgram(gl, vs, fs, null, attribs), what, lostOk);
 }

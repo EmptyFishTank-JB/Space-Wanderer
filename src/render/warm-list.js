@@ -122,3 +122,8 @@ export function prefetchItem(item, env, pre, deps = {}) {
     return true;
   } catch { return false; }
 }
+
+/** The early-kicked programs of items not in `keep` (a Set of items) deleted and forgotten: the loading screen kicks them from the card's first warm-up frames, before it knows which items it warms. */
+export function dropPrefetched(pre, keep) {
+  for (const [it, v] of [...pre]) if (!keep.has(it)) { pre.delete(it); try { dropPrograms(v.dev.gl, v.kicked); } catch { /* the card is gone */ } }
+}

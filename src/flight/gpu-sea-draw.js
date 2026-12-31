@@ -14,7 +14,7 @@ import { hashText } from '../render/gpu/skips.js';
 import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZLean } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
-import { kickProgram, programsReady, finishProgram } from '../render/gpu/shader-build.js';
+import { kickProgram, programsReady, finishProgram, buildProgram, takeKicked } from '../render/gpu/shader-build.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SHADEPX, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
 import { SEA_FLOATS, NODES, COAST_LAYERS, BED, GRID, SH, SFLAG, packSea, packSeaLib, coastLayers, meshIndices, snapHole } from './gpu-sea.js';
 import { FFT_FS_SPECTRUM, FFT_FS_STEP, FFT_FS_FOAM, FFT_FS_ASSEMBLE } from './gpu-sea-fft-glsl.js';
@@ -63,14 +63,6 @@ const FOG_UNITS = { uFogC: 21, uFogT: 22 };
 /** The volume's shade at the nodes (the shade pass's node mode), read by the nodes' program: bound for its draw. */
 const NODESH_UNIT = 23;
 
-function shader(gl, type, src, mode, what) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZLean(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the near sea's ${what} shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 /** The sea's programs by name: [vertex, fragment] (kicked together, GpuSea.kick; made from the kicked ones in the constructor). */
 const PROGRAMS = {
   mesh: [SEA_VS, SEA_FS_MESH], far: [TRI_VS, SEA_FS_FAR], nodes: [TRI_VS, SEA_FS_NODES], 'shade px': [TRI_VS, SEA_FS_SHADEPX], sky: [TRI_VS, SEA_FS_SKY], top: [TRI_VS, SEA_FS_TOP], cloud3d: [TRI_VS, SEA_FS_CLOUD3D],
@@ -109,7 +101,8 @@ export class GpuSea {
    */
   static kick(dev, names = Object.keys(PROGRAMS)) {
     const out = {};
-    for (const what of names) { const [vs, fs] = PROGRAMS[what]; out[what] = kickProgram(dev.gl, withZLean(vs, dev.zMode), withZLean(fs, dev.zMode)); }
+    // (the warm-up's early kick of the same sources taken where there is one, context.js prefetchStep: not kicked a second time, so not built a second time)
+    for (const what of names) { const [vs, fs] = PROGRAMS[what], v = withZLean(vs, dev.zMode), w = withZLean(fs, dev.zMode); out[what] = takeKicked(dev.gl, v, w) || kickProgram(dev.gl, v, w); }
     return out;
   }
   /**
@@ -153,13 +146,7 @@ export class GpuSea {
     const gl = this.gl, dev = this.dev;
     let p;
     if (kicked && kicked[what]) p = finishProgram(gl, kicked[what], `the near sea's ${what} program`);
-    else {
-      p = gl.createProgram();
-      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
-      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
-    }
+    else p = buildProgram(gl, withZLean(vs, dev.zMode), withZLean(fs, dev.zMode), `the near sea's ${what} program`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS, uNodeSh: NODESH_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
     const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
@@ -827,11 +814,7 @@ export class GpuSea {
     const gl = this.gl;
     this.wxBind(); // (the clouds' noise table: wx-noise.js)
     if (!this.dbg) {
-      const p = gl.createProgram();
-      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, TRI_VS, this.dev.zMode, 'wx debug vertex'));
-      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, SEA_FS_WXDBG, this.dev.zMode, 'wx debug fragment'));
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the weather debug program: ${gl.getProgramInfoLog(p)}`);
+      const p = buildProgram(gl, withZLean(TRI_VS, this.dev.zMode), withZLean(SEA_FS_WXDBG, this.dev.zMode), 'the weather debug program');
       gl.useProgram(p);
       for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS, uWxN: WXN_UNIT, ...FOG_UNITS, uNodeSh: NODESH_UNIT })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
@@ -1156,4 +1139,9 @@ onWarm(function* warmSeaClouds(dev) {
   });
   // (a card the warm-up builds all at once, a software one standing in, has no use for waiting: the lazy two now, as the old constructor had them)
   if (current.dev.probe && SOFTWARE_GPU.test(current.dev.probe.renderer || '')) for (const name of Object.keys(LAZY)) if (!current[name]) current.buildNow(name);
-}, 'sea clouds', { heavy: true, sources: () => seaSources(SEA_GROUPS.clouds), pairs: (d) => seaPairs(SEA_GROUPS.clouds, d) });
+}, 'sea clouds', { heavy: true, sources: () => seaSources(SEA_GROUPS.clouds), pairs: (d) => {
+  // (the soft filter too: addClouds builds it outside the group (buildProgram), and finds it kicked and built here, not built cold with the page waiting on it: round 3, docs/engine/d3d-shaders.md)
+  const p = seaPairs(SEA_GROUPS.clouds, d);
+  if (p.length) p.push([withZLean(TRI_VS, d.zMode), withZLean(SEA_FS_CLOUDL_SOFT, d.zMode)]);
+  return p;
+} });

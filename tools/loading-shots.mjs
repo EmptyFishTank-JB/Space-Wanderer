@@ -44,12 +44,12 @@ for (const scale of SCALES) {
   await ctx.addInitScript((s) => { try { if (sessionStorage.getItem('loadingShotsCleared')) return; sessionStorage.setItem('loadingShotsCleared', '1'); localStorage.clear(); localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.renderScale', String(s)); } catch { /* fine */ } }, scale);
   if (FAKE) await ctx.addInitScript(() => {
     const P = WebGL2RenderingContext.prototype, ge = P.getExtension, gp = P.getProgramParameter, link = P.linkProgram, src = P.shaderSource, att = P.attachShader;
-    const S = new WeakMap(), A = new WeakMap(), seen = new Map(); window.__cap = { links: 0, repeat: 0, distinct: 0 };
+    const S = new WeakMap(), A = new WeakMap(), seen = new Map(); window.__cap = { links: 0, repeat: 0, distinct: 0, repeatWhat: [] };
     P.getExtension = function (n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91b1 } : ge.call(this, n); };
     P.getProgramParameter = function (p, k) { return k === 0x91b1 ? true : gp.call(this, p, k); };
     P.shaderSource = function (sh, t) { S.set(sh, t); return src.call(this, sh, t); };
     P.attachShader = function (p, sh) { if (!A.has(p)) A.set(p, []); A.get(p).push(sh); return att.call(this, p, sh); };
-    P.linkProgram = function (p) { const k = (A.get(p) || []).map((x) => S.get(x)).join('\u0000'), n = (seen.get(k) || 0) + 1; seen.set(k, n); window.__cap.links++; if (n === 2) window.__cap.repeat++; window.__cap.distinct = seen.size; return link.call(this, p); };
+    P.linkProgram = function (p) { const k = (A.get(p) || []).map((x) => S.get(x)).join('\u0000'), n = (seen.get(k) || 0) + 1; seen.set(k, n); window.__cap.links++; if (n === 2) { window.__cap.repeat++; if (window.__cap.repeatWhat.length < 20) window.__cap.repeatWhat.push(`${k.length} chars: ${(/void main\(\)[^]{0,60}/.exec(k.split('\u0000')[1] || '') || [''])[0].replace(/\s+/g, ' ')}`); } window.__cap.distinct = seen.size; return link.call(this, p); };
   });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
@@ -72,6 +72,14 @@ for (const scale of SCALES) {
     if (!st.shown) done = true; else await p.waitForTimeout(100);
   }
   const rep = await p.evaluate(() => window.__loading.report());
+  // (how the programs were come by, round 3 of docs/engine/d3d-shaders.md: adopted = the warm-up's kicked program taken, no second build; waited = taken before the browser said it was built;
+  // cold = nothing kicked for it, built and asked at once; blind = LINK_STATUS asked of a program the browser had not said was built (the page waited there). The warm-up's own log, with ms)
+  const builds = await p.evaluate(async () => {
+    const B = await import('/src/render/gpu/shader-build.js'), D = await import('/src/render/gpu/diagnostics.js');
+    return { ...B.buildStats, blind: D.diag.blind, blindWhat: D.diag.blindWhat, warmMs: Math.round(D.diag.warmMs), slowWaits: D.diag.programs.filter((x) => x.waitMs > 30).map((x) => `${x.label}@${x.at}:${Math.round(x.waitMs)}ms`),
+      slices: D.diag.slices.slice().sort((a, b) => b.ms - a.ms).slice(0, 12).map((s) => `${s.label}:${Math.round(s.ms)}ms/${s.steps}`), events: D.diag.events.map((e) => `${e.at} ${e.text}`) };
+  });
+  console.log(JSON.stringify({ builds }));
   console.log(JSON.stringify({ warnings: warns })); if (FAKE) console.log(JSON.stringify({ capture: await p.evaluate(() => window.__cap), skipped: await p.evaluate(() => { const c = window.__swGpuContext && window.__swGpuContext.choice(); return (c && c.skipped) || []; }) }));
   console.log(JSON.stringify({ scale, software: SOFT, real: REAL, wallS: +((Date.now() - t0) / 1000).toFixed(1), report: rep, track: track.filter((_, i) => i % 10 === 0) }));
   if (TWICE) {

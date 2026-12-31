@@ -34,7 +34,7 @@ import { gpuRecovered, live as gfxLive } from './render/graphics.js';
 import { gpuWarmState, takeGpuNotice, gpuBuildId } from './render/gpu/context.js';
 import { LoadingScreen, loadingWanted, recordKeyOf } from './ui/loading.js';
 import { LoadingStation } from './ui/loading-station.js';
-import { WARM_LIST, warmItem, prefetchItem } from './render/warm-list.js';
+import { WARM_LIST, warmItem, prefetchItem, dropPrefetched } from './render/warm-list.js';
 import { prepTick } from './flight/world-prep.js';
 import { worldOf } from './flight/craft.js';
 
@@ -150,7 +150,7 @@ async function main() {
           yield;
         }
       } };
-    loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, placeItem, ...WARM_LIST], warmItem, prefetchItem, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
+    loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, placeItem, ...WARM_LIST], warmItem, prefetchItem, dropPrefetched, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
       cardKey: (r) => recordKeyOf(r && r.gpu, gpuBuildId()), search: location.search, clock: () => performance.now() });
     renderer.loading = loading;
     if (station && !station.failed) loading.scene = null; // (the station is the graphic: drawn into the picture under the screen's layer)

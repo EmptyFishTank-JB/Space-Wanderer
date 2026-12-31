@@ -30,6 +30,8 @@ const tnow = () => (typeof performance !== 'undefined' ? performance.now() : Dat
  * gives the GPU up), and the time a generator warmer (a parallel shader build, polled a frame at a time) is given for itself (past it its programs are deleted and the pass is left on the processor).
  */
 export let WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000;
+/** How long a warm-up step may spend finding and kicking later passes' programs (ms; at least one pass a step). */
+export const PREFETCH_MS = 6;
 /** For the tests: the watchdog's limits. */
 export function setWarmLimitsForTest(warmMs, stepMs, budgetMs = 60000) { WARM_LIMIT_MS = warmMs; STEP_LIMIT_MS = stepMs; BUDGET_MS = budgetMs; }
 const testHooks = {}; // label -> { budgetMs, stepMs, throws, slow }: a warmer made to go over its time, or to throw (the tests)
@@ -427,14 +429,16 @@ function prefetchStep(d) {
       for (const [w, pairs] of known) { warm.pre.set(w, kickAll(d.gl, pairs)); diagEvent(`${w.label}: ${pairs.length} programs kicked at the start`); }
     }
   }
-  // (the passes after the one in hand, the next first; one capture a step, so no frame holds them all)
+  // (the passes after the one in hand, the next first; as many captures a step as fit in PREFETCH_MS (at least one), so every pass is kicked within the warm-up's first frames and no frame holds
+  // them all: one a step, the last were kicked some twenty frames in, and the loading screen's frames are slow while the processor draws: round 3, docs/engine/d3d-shaders.md)
+  const t0 = tnow();
   while (warm.preQ.length) {
     const w = warm.preQ.shift();
     if (warm.pre.has(w) || warmers.indexOf(w) <= warm.i) continue; // (its turn has come: it kicks its own, as before)
     let pairs = [];
     try { pairs = w.pairs ? w.pairs(d) : captureSources(d, w.fn); } catch { pairs = []; }
     if (pairs.length) { warm.pre.set(w, kickAll(d.gl, pairs)); diagEvent(`${w.label}: ${pairs.length} programs kicked early`); }
-    return;
+    if (tnow() - t0 >= PREFETCH_MS) return;
   }
 }
 /** A pass's early-kicked programs taken from the map (the pass's own generator deletes them), or null. */
