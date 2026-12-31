@@ -8,6 +8,7 @@
 // by its owner). Importable in Node: nothing runs as it loads, and with no WebGL2 there it is simply null.
 
 import { watchGl } from './readback-watch.js';
+import { cacheGl } from './state-cache.js';
 
 const ATTRS = { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' };
 
@@ -35,6 +36,7 @@ function makeCard(getGen, setGen) {
     try { canvas = make(); gl = canvas && canvas.getContext('webgl2', ATTRS); } catch { gl = null; }
     if (!gl || typeof gl.createShader !== 'function' || typeof canvas.addEventListener !== 'function') continue; // (a stand-in canvas that is no WebGL2 is none)
     watchGl(gl); // (its readbacks and waits counted: readback-watch.js)
+    cacheGl(gl); // (calls that change nothing left out: state-cache.js)
     const m = { gl, canvas, lost: false, generation: getGen() };
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); m.lost = true; setGen(getGen() + 1); m.generation = getGen(); });
     canvas.addEventListener('webglcontextrestored', () => { m.lost = false; setGen(getGen() + 1); m.generation = getGen(); });
