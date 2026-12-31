@@ -878,3 +878,16 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+
+## 2026-12-31: the card's memory and compressed textures (docs/engine/memory.md)
+
+- **The card's memory is budgeted per category from an estimate of the card's size** (`src/render/gpu/residency.js`): WebGL does not report it, so the renderer's name is
+  looked up in a table of common cards, else 2 GB; the setting `space-wanderer.vramMb` (or `?vram=`) overrides. The game takes 60% of it. Under budget nothing is evicted, and
+  nothing used in the last 300 frames ever is, so the picture does not change; an evicted resource comes back through the upload queue when next wanted.
+- **The models' atlas is no longer the whole 8192 square from the start**: it grows on the card as its shelves fill (a copy on the card, no readback). Rejected: a free-list
+  atlas that lets textures go (the shelves' places are baked into the meshes' records; growing is enough while the station's atlases are the big ones).
+- **Palette-baked model atlases go to the card as indices and a palette** (lossless: the same bytes for a quarter of the memory), not BC7. **BC7 (our own encoder, checked
+  against the card's decoder) is for textures with more than 256 colors**: Blender exports and the `.glb` loader's textures; a flat block is exact, the rest within a few
+  levels (47 to 51 dB on the drum's atlases). Only UNORM formats: the game's colors are sRGB bytes read as they are.
+- **Basis Universal is not built in**: its transcoder is Apache-2.0 and could go in a worker, but its encoder could not be run to make a test file, and an untested
+  transcoder was not shipped. A Basis file is refused with a message, as Draco is. BC7 needs no transcoder on desktop cards (every one since about 2012, and SwiftShader).

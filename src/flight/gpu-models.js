@@ -342,6 +342,12 @@ export const recordAt = (i) => { const per = Math.floor(ROW / PT); return (Math.
  * the mesh's own identity) and version (it moves on when the mesh behind a label is another array, say the hull model
  * loaded again). A mesh is baked the first time it's wanted and not again; the draw layer uploads each (id, version) once.
  */
+/**
+ * The store's byte cap (docs/engine/memory.md): past this many bytes of baked arrays (vertices and poly tables), the least recently used meshes not used for
+ * STORE_IDLE frames are let go (made again from their polygons if wanted again), as the count cap (288) lets go of the least recently used. The count alone let a few
+ * big meshes (a built station's LOD is 20 MB and more) hold any amount.
+ */
+export const STORE_BYTES = 256 << 20, STORE_IDLE = 600;
 export class ModelStore {
   constructor(cap = 288, atlasSize = ATLAS_SIZE) {
     this.atlas = new TexAtlas(atlasSize); this.meshes = new Map(); this.cap = cap; this.stamp = 0; // (8192: the built drum's hull atlas is 4096 square (drum3), its mips under it, the hangar's 2048 beside it and the racers' textures after)
@@ -366,6 +372,7 @@ export class ModelStore {
     if (e && e.src === src) { e.used = this.stamp; return e; }
     b.id = label; b.version = e ? e.version + 1 : 1; b.src = src; b.used = this.stamp; b.kind = kind; b.beetle = !!(src && src.beetle); // (the Trailglass Beetle's polygons: posed by its rig, src/vehicles/trailglass-draw.js)
     this.meshes.set(label, b); this.bakes++;
+    if (this.bytesCap !== 0) this.trimBytes(label);
     if (this.meshes.size > this.cap) {
       // the least recently used goes (its card copy: the draw layer sees the id gone)
       let old = null;
@@ -373,6 +380,19 @@ export class ModelStore {
       if (old) { this.meshes.delete(old[0]); this.evicted = (this.evicted || []).concat(old[0]); }
     }
     return b;
+  }
+  /** The baked arrays' bytes held. */
+  bakedBytes() { let b = 0; for (const m of this.meshes.values()) b += (m.verts ? m.verts.byteLength : 0) + (m.table ? m.table.byteLength : 0); return b; }
+  /** Past the byte cap: the least recently used meshes unused for STORE_IDLE frames let go (never `keep`, the one just made), until under it or none is idle. */
+  trimBytes(keep) {
+    const cap = this.bytesCap ?? STORE_BYTES;
+    let over = this.bakedBytes() - cap;
+    if (over <= 0) return 0;
+    const idle = [...this.meshes].filter(([k, v]) => k !== keep && this.stamp - (v.used | 0) >= STORE_IDLE).sort((a, b) => a[1].used - b[1].used);
+    let n = 0;
+    for (const [k, v] of idle) { if (over <= 0) break; over -= (v.verts ? v.verts.byteLength : 0) + (v.table ? v.table.byteLength : 0); this.meshes.delete(k); this.evicted = (this.evicted || []).concat(k); n++; }
+    this.trimmed = (this.trimmed || 0) + n;
+    return n;
   }
   /** Start of a frame: meshes used since are the ones kept, if the cache is full. */
   frame() { this.stamp++; }

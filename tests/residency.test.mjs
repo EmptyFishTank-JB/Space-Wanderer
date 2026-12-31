@@ -178,3 +178,21 @@ test('index atlas: a texture kept as palette indices goes to the card as its byt
   const P = G.palTex.px; for (const i of [0, 9, 200]) assert.deepEqual([P[i * 4], P[i * 4 + 1], P[i * 4 + 2], P[i * 4 + 3]], [pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2], 255]);
   const r = store.atlas.rects(); assert.equal(r[first * 8 + 6], 1, 'rect z: palette row + 1'); assert.equal(r[(first + 1) * 8 + 6], 0);
 });
+
+test('models store: past its byte cap the least recently used meshes idle for STORE_IDLE frames are let go (their card copies after them); a mesh in use is kept', async () => {
+  const { STORE_IDLE } = await import('../src/flight/gpu-models.js');
+  const S = new ModelStore();
+  const polys = (n, k) => Array.from({ length: n }, (_, i) => ({ pts: [[i + k, 0, 0], [i + k + 1, 0, 0], [i + k, 1, 0]], n: [0, 0, 1], c: [100, 100, 100], kind: 'hull' }));
+  const a = S.mesh('a', polys(400, 0)), per = a.verts.byteLength + a.table.byteLength;
+  S.bytesCap = per * 2.5; // (room for two)
+  S.mesh('b', polys(400, 1000));
+  for (let f = 0; f < STORE_IDLE + 5; f++) { S.frame(); S.mesh('b', S.meshes.get('b').src); } // (b drawn every frame; a idle)
+  S.mesh('c', polys(400, 2000));
+  S.mesh('d', polys(400, 3000));
+  assert.equal(S.meshes.has('a'), false, 'the idle one let go');
+  assert.ok(S.meshes.has('b'), 'the one in use kept');
+  assert.ok(S.evicted.includes('a'), 'its card copy told to go');
+  assert.ok(S.meshes.has('d'), 'the one just made kept');
+  assert.ok(S.bakedBytes() > S.bytesCap, 'over the cap while nothing else is idle: nothing in use is let go');
+  const b0 = S.bakes; S.mesh('a', polys(400, 0)); assert.equal(S.bakes, b0 + 1, 'made again when wanted');
+});
