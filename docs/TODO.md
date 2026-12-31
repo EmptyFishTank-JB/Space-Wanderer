@@ -133,6 +133,7 @@ Next wave:
 **Thermal Falcon** (owner, 2026-12-22): (1) the machine on its sheet (`assets/concepts/kelvaris/kelvaris-aerial-fauna.jpg`) becomes a drone-type utility for the player (design its role first: scouting, scanning or carrying); (2) Gemini renders an actual creature for the Thermal Falcon, then it joins Kelvaris's fauna.
 
 ## Waiting on the owner or the Blender session
+- [ ] **The giants' ripples on the RTX and in play** (`docs/ripples/README.md`, built 2026-12-30 on SwiftShader): the coordinator's `node tools/ripple-sweep.mjs --realgpu --worlds ice,mavis --n 240 --back --tag rtx-after --out docs/ripples` and `--alt0 1500 --alt1 500 --frames --tag rtx-close` (no rings in the frames) and `node tools/giant-perf.mjs --realgpu --only orbit` (the frame time); then the owner's gravity cruise in and out over Gauss 2724 f and Mavis 1102. Open choices: the same fix for the processor's giant (`giantflow.js`), and a look at Tamsin's and the water world's faint residual (the seas' shaders, not touched).
 - [ ] **The giants' march on the RTX (1.4 to 3.3 ms)**: the one big card part left in a giant's air (`docs/engine/giant-perf.md`). The like-for-like for the lightning set's medians (main with the new tool): the doc's last section's commands.
 
 - **A returning player's catch-up before the menu** (`docs/engine/startup-perf.md`, "Not done"): the wanderer's ship life is simulated a second at a time for the time away before

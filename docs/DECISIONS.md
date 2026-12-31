@@ -788,3 +788,11 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Sound buffers (noises, rooms) are made once an audio context and shared.**
 - **A score's reverb is still built when it is first wanted** (50 to 150 ms here, mostly the browser's own ConvolverNode setup). Building every score ahead
   would hold about 50 to 75 MB of rooms: left for the owner to decide.
+
+## 2026-12-30: the ripples on the giants in gravity cruise (docs/ripples/README.md)
+
+- **No noise's size follows the pixel on the card.** A detail too fine for the pixel fades out by octaves fixed on the world, or is crossfaded between two of them (a continuous
+  level of detail, `src/flight/giant-lod.js lodNoise`); a lattice stretched to the pixel's km slides over the world as the distance changes (the giants' rings). New shaders
+  follow this; `tests/giant-lod.test.mjs` guards the giant's.
+- **The giants' streaks are filtered over each pixel on the card** (their value and slope the mean over the pixel's footprint along the streamline label), not sampled once.
+- **The processor's giant keeps its picture** (`giantflow.js`: its `la1` and its one-sample streaks): the card leads. Giving it `lodNoise` is the owner's call.

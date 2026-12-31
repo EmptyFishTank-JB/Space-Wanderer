@@ -291,7 +291,8 @@ async function run(name, o = {}) {
  *   d1  its mean change from the last (levels of 255, over the picture)
  *   res what the motion does not explain: each pixel's ray met on the ball, that point found in the last frame (its camera) and its color there read (bilinear), the mean
  *       difference over the ball's pixels (levels of 255): a pattern fixed on the world gives ~0 however the view moves; one that swims, slides, pops or shimmers with the
- *       distance does not. (Away from the limb: the ball's pixels within 3 of its edge, and the air's halo, are left out.)
+ *       distance does not. (Away from the limb: the ball's pixels within 3 of its edge, and the air's halo, are left out. o.shellKm: the points met that far over the
+ *       ball, for the cloud tops close in, where the ball's own level would be parallax.)
  * Every `every`th frame's picture and its residual image (x8) come back as urls.
  */
 async function sweep(key, o = {}) {
@@ -299,7 +300,7 @@ async function sweep(key, o = {}) {
   if (!G.b) return { error: `no body ${key}` };
   gpuDecide('gpu', location.search);
   const r = renderers[`sweep:${key}`] || (renderers[`sweep:${key}`] = new GraphicsRenderer()), ctx = cv.getContext('2d', { willReadFrequently: true });
-  const n = o.n ?? 120, a0 = o.alt0 ?? 200000, a1 = o.alt1 ?? 40, every = o.every ?? 10, t = o.t ?? 40, R = G.b.R, C = G.b.c;
+  const n = o.n ?? 120, a0 = o.alt0 ?? 200000, a1 = o.alt1 ?? 40, every = o.every ?? 10, t = o.t ?? 40, R = G.b.R, C = G.b.c, RS = R + (o.shellKm || 0);
   const alts = [];
   for (let i = 0; i < n; i++) alts.push(a0 * Math.pow(a1 / a0, i / (n - 1)));
   if (o.back) for (let i = n - 2; i >= 0; i--) alts.push(alts[i]);
@@ -314,12 +315,13 @@ async function sweep(key, o = {}) {
     if (prev) {
       const img = keep ? ctx.createImageData(W0, H0) : null, oc = v3.sub(cam.p, C), ocp = v3.sub(pcam.p, C);
       let d1 = 0, res = 0, cnt = 0;
+      if (img) for (let k = 3; k < img.data.length; k += 4) img.data[k] = 255;
       const hitAt = (x, y, cm, o2) => {
         const dx = (x + 0.5 - W0 / 2) / F, dy = -(y + 0.5 - H0 / 2) / F, D = v3.add(cm.f, v3.add(v3.mul(cm.r, dx), v3.mul(cm.u, dy)));
-        const a = v3.dot(D, D), b = v3.dot(o2, D), c = v3.dot(o2, o2) - R * R, disc = b * b - a * c;
+        const a = v3.dot(D, D), b = v3.dot(o2, D), c = v3.dot(o2, o2) - RS * RS, disc = b * b - a * c;
         if (disc <= 0) return null;
         const tt = (-b - Math.sqrt(disc)) / a;
-        return tt > 0 ? { X: v3.add(o2, v3.mul(D, tt)), edge: disc / (a * R * R) } : null;
+        return tt > 0 ? { X: v3.add(o2, v3.mul(D, tt)) } : null;
       };
       for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
         const k = (y * W0 + x) * 4;

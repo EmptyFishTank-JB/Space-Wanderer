@@ -21,7 +21,7 @@ import { G as GSCAT, HAZE } from '../render/scatter.js';
 import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, GIANT_VEC4, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY } from './gpu-giant.js';
 import { GREAT_ASPECT } from './greatstorm.js';
 import { AURORA_GLSL } from './aurora.js';
-import { STREAK_GLSL } from './streak-filter.js';
+import { STREAK_GLSL, LOD_NOISE_GLSL } from './giant-lod.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const GIANT_VS = `#version 300 es
@@ -118,18 +118,8 @@ float vn1(float x, int s) {
   return a + (nt(i + 1) - a) * u;
 }
 
-// A noise at a continuous level of detail (the owner's ripples, 2026-12-30): its octaves fixed on the world, L0 * 2^k (k = 0, 1, ...), the two either side of the size the pixel
-// wants (Lw) crossfaded by where it falls between them, the contrast kept (sqrt of the weights' squares). Where Lw <= L0 it is the one octave at L0, offset 0: the noise as it was.
-// (It was vn3 at max(L0, Lw) itself: a size tied to each pixel's km, so its lattice stretched with the distance and its lines ran round the point under the eye in rings that slid
-// as the ship closed in or drew away.) P in km (the call's own axes, scaled as it scales them), o its offset.
-float lodNoise(vec3 P, vec3 o, float L0, float Lw, int s) {
-  float kc = max(0.0, log2(Lw / L0)), kf = floor(kc), fr = kc - kf, la = L0 * exp2(kf);
-  float n0 = vn3(P / la + o + vec3(kf * 37.0, 0.0, 0.0), s) - 0.5;
-  if (fr <= 0.0) return n0;
-  float n1 = vn3(P / (la * 2.0) + o + vec3((kf + 1.0) * 37.0, 0.0, 0.0), s) - 0.5, w0 = 1.0 - fr;
-  return (w0 * n0 + fr * n1) / sqrt(w0 * w0 + fr * fr);
-}
-
+// the amplitude noise at a continuous level of detail, its octaves fixed on the world (giant-lod.js: the owner's ripples, 2026-12-30)
+${LOD_NOISE_GLSL}
 // a vortex of the frame (gpu-giant.js packGiant)
 struct Vort { float lat, lonC, w, chiK, om0, sgn, eyeK, wallK, armK, mainK, cs, sn, c2, s2, lon0, great; };
 Vort vortex(int q) {
@@ -313,7 +303,7 @@ vec3 bakeAt(float lat, float lon) {
 
 ${STREAK_GLSL}
 // giantflow.js streaksIn: a 1D noise across the streamlines, its sizes from a fixed ladder; (the streak, its height, its slope). Each octave the mean over the pixel's footprint
-// along chi (sw: km of chi a pixel spans; streak-filter.js): sampled at the pixel's middle alone, the fine ridged streaks beat against the pixel grid in rings round the point
+// along chi (sw: km of chi a pixel spans; giant-lod.js): sampled at the pixel's middle alone, the fine ridged streaks beat against the pixel grid in rings round the point
 // under the eye that slid as the distance changed (the owner's ripples, 2026-12-30). The processor's keep their one sample.
 vec3 streaks(float chi, float fw, float sw, float a0, float a1) {
   float k = gKh, sk = gLook.x, base = 6000.0 * k, i2 = 1.0 / (fw * 2.0), i16 = 1.0 / (fw * 16.0);

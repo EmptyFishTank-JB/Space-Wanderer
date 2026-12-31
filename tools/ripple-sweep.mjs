@@ -5,7 +5,7 @@
 // moves; one that swims, slides, pops or shimmers with the distance: not). Writes <out>/<tag>-<world>.png (a sheet of every `every`th frame, the residual image (x8) under each),
 // <tag>-<world>.json (every frame's numbers) and prints res by band of distance.
 //
-//   node tools/ripple-sweep.mjs [--realgpu] [--worlds ice,mavis,p2,p1,pw] [--n 120] [--back] [--limb 0.18 | --nadir] [--alt0 200000] [--alt1 40] [--tag before] [--out DIR] [--frames] [--every 12] [--ab FILE.json] [--post '{"air":false}']
+//   node tools/ripple-sweep.mjs [--realgpu] [--worlds ice,mavis,p2,p1,pw] [--n 120] [--back] [--limb 0.18 | --nadir] [--alt0 200000] [--alt1 40] [--tag before] [--out DIR] [--frames] [--every 12] [--ab FILE.json] [--shell km] [--post '{"air":false}']
 //     worlds: ice (Gauss 2724 f, the ice giant), mavis (Mavis 1102), or any body of their system by id (p2 rocky, p0 high metal, p1 the water world, pw Tamsin)
 //     --limb R: the nose R rad past the horizon's dip (default 0.18: the disc far off, the clouds ahead close by); --nadir: straight down (a pure zoom)
 //     --post: settings over dev/giant-shots.js's POST, for A/B (e.g. {"air":false}: the giant's air volume off, the body alone)
@@ -44,7 +44,7 @@ const errors = [];
 /** A sheet: the frames in columns, each frame's s2 image under it. */
 function sheet(urls, cols = 6) {
   const im = urls.map((u) => [decodePng(Buffer.from(u.url.split(',')[1], 'base64')), u.s2url ? decodePng(Buffer.from(u.s2url.split(',')[1], 'base64')) : null]);
-  const w = im[0][0].w, h = im[0][0].h, gap = 3, rows = Math.ceil(im.length / cols), W = cols * (w + gap), H = rows * (2 * h + gap * 2), data = new Uint8Array(W * H * 4).fill(40);
+  const w = im[0][0].w, h = im[0][0].h, gap = 3, rows = Math.ceil(im.length / cols), W = cols * (w + gap), H = rows * (2 * h + gap * 2), data = new Uint8Array(W * H * 4).fill(40).map((v, i) => (i % 4 === 3 ? 255 : v));
   im.forEach(([a, b], i) => {
     const x0 = (i % cols) * (w + gap), y0 = ((i / cols) | 0) * (2 * h + gap * 2);
     for (const [img, dy] of [[a, 0], [b, h + 1]]) if (img) for (let y = 0; y < h; y++) data.set(img.data.subarray(y * w * 4, (y + 1) * w * 4), ((y0 + dy + y) * W + x0) * 4);
@@ -62,7 +62,7 @@ try {
   fs.mkdirSync(OUT, { recursive: true });
   for (const w of WORLDS) {
     const t0 = Date.now();
-    const o = { n: N, alt0: +opt('--alt0', 200000), alt1: +opt('--alt1', LOW[w] ?? 30), every: EVERY, back: args.includes('--back'), limb: LIMB, cam: { mu: 0.55, ...(LIMB == null ? { pitch: Math.PI / 2 - 0.001 } : {}) }, post: POSTX };
+    const o = { n: N, alt0: +opt('--alt0', 200000), alt1: +opt('--alt1', LOW[w] ?? 30), every: EVERY, back: args.includes('--back'), shellKm: +opt('--shell', 0), limb: LIMB, cam: { mu: 0.55, ...(LIMB == null ? { pitch: Math.PI / 2 - 0.001 } : {}) }, post: POSTX };
     const r = await p.evaluate(([w, o]) => window.giantShots.sweep(w, o), [w, o]);
     if (r.error) { console.log(w, r.error); continue; }
     fs.writeFileSync(path.join(OUT, `${TAG}-${w}.png`), sheet(r.urls));
