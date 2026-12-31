@@ -1,17 +1,19 @@
 // The ship's life caught up on a job worker (src/sim/catchup.js, docs/engine/workers.md): a chunk of the fixed-step loop (sim/engine.js step, n times, then the
 // events drained) on a copy of the state, the very loop catchup.js runs on the main thread, so the same state and the same events come back. The sim's data comes
-// with the first chunk and is kept (a later chunk names it by its id); the galaxy's model in use (milkyway.js) comes with every chunk.
+// with the first chunk and is kept (a later chunk names it by its id), and so does the galaxy's density map (milkyway.js: the same bytes, not baked again); the galaxy's
+// model in use comes with every chunk.
 //   simChunk (worker side) and workerChunks(data) (main side: a runChunk for catchUp, or null where there are no workers).
 import { step } from '../sim/engine.js';
 import { drain } from '../sim/events.js';
-import { setGalaxyModel, galaxyModel } from '../space/milkyway.js';
+import { setGalaxyModel, galaxyModel, galaxyMap, adoptGalaxyMap } from '../space/milkyway.js';
 import { submit, jobsAvailable } from './pool.js';
 import { localChunk } from '../sim/catchup.js';
 
 let D = null, DID = null;
 /** Worker side: { state, n, advanceWall, data?, dataId, model } -> { state, events }. */
-export function simChunk({ state, n, advanceWall, data, dataId, model }) {
+export function simChunk({ state, n, advanceWall, data, dataId, model, map }) {
   if (data) { D = data; DID = dataId; }
+  if (map) adoptGalaxyMap(model, map); // (the density map the main thread has, the same bytes: not baked again here, 0.15 to 0.6 s)
   if (!D || DID !== dataId) throw new Error('no sim data');
   if (model) setGalaxyModel(model);
   for (let i = 0; i < n; i++) step(state, D);
@@ -38,7 +40,7 @@ export function workerChunks(data, local = (state, n, advanceWall) => localChunk
   let sent = false;
   return async (state, n, advanceWall) => {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const h = submit('sim-chunk', { state, n, advanceWall, data: sent ? null : data, dataId, model }, { affinity: 'sim', priority: -10 });
+      const h = submit('sim-chunk', { state, n, advanceWall, data: sent ? null : data, dataId, model, map: sent ? null : galaxyMap(model).data }, { affinity: 'sim', priority: -10 });
       if (!h) break;
       sent = true;
       try { const r = await h.promise; replaceState(state, r.state); return r.events; }
