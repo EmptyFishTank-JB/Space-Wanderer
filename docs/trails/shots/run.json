@@ -13,16 +13,16 @@
      "sunEl": 27.2
     },
     "flight": {
-     "t": 7.4385999999940235,
-     "speed": 460,
-     "alt": 1500.0000004605936,
+     "t": 6.45920000000295,
+     "speed": 459.99999999999994,
+     "alt": 1500.0000004612048,
      "trail": null,
      "fx": {
       "rings": 30,
-      "discs": 2921,
+      "discs": 3000,
       "lines": 140,
       "draws": 3,
-      "bytes": 148848,
+      "bytes": 152640,
       "smoke": null,
       "smokeBytes": null
      },
@@ -35,19 +35,19 @@
      "sunEl": 27.1
     },
     "flight": {
-     "t": 11.43859999999401,
+     "t": 10.459200000002935,
      "speed": 460,
-     "alt": 1500.0000004613757,
+     "alt": 1500.0000004608228,
      "trail": {
       "glow": 68,
       "smoke": 128
      },
      "fx": {
       "rings": 30,
-      "discs": 1474,
+      "discs": 1328,
       "lines": 140,
       "draws": 5,
-      "bytes": 98208,
+      "bytes": 91200,
       "smoke": null,
       "smokeBytes": null
      },
@@ -55,19 +55,19 @@
     }
    },
    "fps10": {
-    "t": 15.438599999993995,
+    "t": 14.459200000002921,
     "speed": 460,
-    "alt": 1500.0000013821154,
+    "alt": 1500.0000013832287,
     "trail": {
      "glow": 68,
      "smoke": 128
     },
     "fx": {
      "rings": 30,
-     "discs": 1328,
+     "discs": 1476,
      "lines": 140,
      "draws": 5,
-     "bytes": 91200,
+     "bytes": 98304,
      "smoke": null,
      "smokeBytes": null
     },
@@ -81,16 +81,16 @@
      "sunEl": 27.1
     },
     "flight": {
-     "t": 19.438599999994164,
+     "t": 18.459200000003037,
      "speed": 260,
-     "alt": 1500.0000001470326,
+     "alt": 1500.0000001470544,
      "trail": null,
      "fx": {
       "rings": 30,
-      "discs": 2999,
+      "discs": 2902,
       "lines": 140,
       "draws": 3,
-      "bytes": 152592,
+      "bytes": 147936,
       "smoke": null,
       "smokeBytes": null
      },
@@ -103,19 +103,19 @@
      "sunEl": 27.1
     },
     "flight": {
-     "t": 23.438599999994363,
+     "t": 22.459200000003236,
      "speed": 260,
-     "alt": 1500.0000001471672,
+     "alt": 1500.0000001472217,
      "trail": {
       "glow": 0,
       "smoke": 128
      },
      "fx": {
       "rings": 30,
-      "discs": 1400,
+      "discs": 1486,
       "lines": 140,
       "draws": 4,
-      "bytes": 88128,
+      "bytes": 92256,
       "smoke": null,
       "smokeBytes": null
      },
@@ -130,25 +130,25 @@
      "sunEl": 27
     },
     "flight": {
-     "t": 27.438599999994562,
-     "speed": 458.9474735054481,
-     "alt": 15.000539404092706,
+     "t": 26.459200000003435,
+     "speed": 458.9455599995387,
+     "alt": 14.998164213920973,
      "trail": null,
      "fx": {
       "rings": 0,
-      "discs": 3176,
+      "discs": 3109,
       "lines": 0,
       "draws": 1,
-      "bytes": 152448,
+      "bytes": 149232,
       "smoke": null,
       "smokeBytes": null
      },
      "readbacks": 0
     },
     "heldMs": {
-     "frames": 23,
-     "median": 118.8,
-     "p90": 160.3
+     "frames": 14,
+     "median": 228.8,
+     "p90": 287.7
     }
    },
    "after": {
@@ -157,44 +157,44 @@
      "sunEl": 27
     },
     "flight": {
-     "t": 31.43859999999476,
-     "speed": 458.9455512487042,
-     "alt": 15.0028393602297,
+     "t": 30.459200000003634,
+     "speed": 458.94815269706123,
+     "alt": 15.004685723306466,
      "trail": {
       "glow": 72,
       "smoke": 320
      },
      "fx": {
       "rings": 0,
-      "discs": 1588,
+      "discs": 1582,
       "lines": 0,
       "draws": 3,
-      "bytes": 113856,
+      "bytes": 113568,
       "smoke": null,
       "smokeBytes": null
      },
      "readbacks": 0
     },
     "heldMs": {
-     "frames": 24,
-     "median": 123.6,
-     "p90": 160.4
+     "frames": 19,
+     "median": 158.9,
+     "p90": 220.2
     }
    },
    "fps10": {
-    "t": 35.438599999994814,
-    "speed": 456.85189865200135,
-    "alt": 14.996210559897008,
+    "t": 34.45920000000369,
+    "speed": 456.8529078511143,
+    "alt": 14.994776902181911,
     "trail": {
      "glow": 72,
      "smoke": 320
     },
     "fx": {
      "rings": 0,
-     "discs": 1592,
+     "discs": 1528,
      "lines": 0,
      "draws": 3,
-     "bytes": 114048,
+     "bytes": 110976,
      "smoke": null,
      "smokeBytes": null
     },
@@ -208,16 +208,16 @@
      "sunEl": 27
     },
     "flight": {
-     "t": 39.43859999999459,
-     "speed": 259.535348271032,
-     "alt": 15.005030951520894,
+     "t": 38.45920000000346,
+     "speed": 259.53346228199064,
+     "alt": 15.004698593929788,
      "trail": null,
      "fx": {
       "rings": 0,
-      "discs": 3087,
+      "discs": 3014,
       "lines": 0,
       "draws": 1,
-      "bytes": 148176,
+      "bytes": 144672,
       "smoke": null,
       "smokeBytes": null
      },
@@ -227,22 +227,22 @@
    "after": {
     "place": {
      "name": "Gauss 2724 f",
-     "sunEl": 26.9
+     "sunEl": 27
     },
     "flight": {
-     "t": 43.43859999999436,
-     "speed": 259.5338368976683,
-     "alt": 14.995141679897642,
+     "t": 42.459200000003236,
+     "speed": 259.5345328387805,
+     "alt": 14.996523027795774,
      "trail": {
       "glow": 0,
       "smoke": 320
      },
      "fx": {
       "rings": 0,
-      "discs": 1282,
+      "discs": 1410,
       "lines": 0,
       "draws": 2,
-      "bytes": 92256,
+      "bytes": 98400,
       "smoke": null,
       "smokeBytes": null
      },

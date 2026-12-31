@@ -22,7 +22,7 @@ The owner (RTX 3060 Ti, ULTRA, the chase view behind the survey ship by the ice 
 - **In a giant's air** the trails are laid after the air's pass, fogged by their own distance with one reach and color for the frame, taken from the air's own fog 300 m down the middle of the picture.
 - **Boosting** is the model's own word (`boost` on the pilot's ship and the cloud race's rivals), or a burn past full (a racer's boost); the Redline Burn counts.
 
-The processor path draws its old puffs exactly as before. The plumes' discs and the bloom are untouched (the thrusters' glow is claude/wip-lamp-occlusion's). `SpaceRenderer.oldTrails = true` brings the old puffs back on the card, for the before pictures.
+The processor path draws its old puffs exactly as before. The plumes' discs and the bloom are untouched (the thrusters' glow is claude/wip-lamp-occlusion's); on the float frame the glow ribbon saturates at white as that work's discs do (`gpu-fx.js GLOW_HDR`), so it throws no bloom starbursts. `SpaceRenderer.oldTrails = true` brings the old puffs back on the card, for the before pictures.
 
 ## Pictures
 
@@ -33,8 +33,8 @@ The processor path draws its old puffs exactly as before. The plumes' discs and 
 
 ## Numbers (SwiftShader here: frame times are not the game's)
 
-- **Frame time held at the air boost** (the game drawing the held moment, `run.json`): before (old puffs) 118.8 ms median, 160.3 p90; after 123.6 ms, 160.4 p90. An earlier run of the same: 110.6 before, 108.8 after. No difference past SwiftShader's noise.
-- **The card's work a frame (after):** the glow 68 to 72 spans and the smoke 128 (space, 1.8 s) to 320 (air, 4 s of contrail; up to about 1,120 once 14 s have built) spans, 96 bytes each, in two instanced draws (`bufferSubData` into one buffer made once), against the old trail's 1,500 or so discs: the particles uploaded a frame fell from 152 KB to 114 KB at the air boost. Zero readbacks.
+- **Frame time held at the air boost** (the game drawing the held moment, `run.json`), three runs, before (old puffs) against after: 110.6 against 108.8 ms median; 118.8 against 123.6; 228.8 against 158.9 (the committed `run.json`, after main's lamp occlusion merged, the machine busier). No cost shows past SwiftShader's noise; the real card's numbers are `--realgpu`'s.
+- **The card's work a frame (after):** the glow 68 to 72 spans and the smoke 128 (space, 1.8 s) to 320 (air, 4 s of contrail; up to about 1,120 once 14 s have built) spans, 96 bytes each, in two instanced draws (`bufferSubData` into one buffer made once), against the old trail's 1,500 or so discs: the particles uploaded a frame fell from 149 KB to 114 KB at the air boost. Zero readbacks.
 - **The processor's work a frame** (`TrailBank.ribbons`, Node, a sample run): 0.5 ms median at the worst case tried (ten trails in thick air, 2,048 smoke spans, the card's cap), well under that for the survey ship alone.
 - **Continuity** (`tests/engine-trail.test.mjs`): the same flight at 10, 30, 60 and 144 fps leaves one chain of spans that join end to end with shared tangents, reaches this frame's nozzle, never more than a sample's spacing (23 m at 460 m/s) between points, and the same length of trail within 30 m.
 
