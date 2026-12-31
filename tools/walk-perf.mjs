@@ -9,11 +9,12 @@
 //     (WALK_CARD.on = false: the processor's picture as before), both written and pixel-diffed.
 //
 //   node tools/walk-perf.mjs [--scene ship,shipwin,concourse,gallery,fight,promenade,keel,moonpool,hangar | all] [--realgpu] [--seconds 5] [--settle 2500]
-//                            [--warm 12000] [--profile] [--shots dir] [--ab] [--gfx "aa=off,bloom=0"] [--eval "expr"] [--json out.json] [--query "a=1&b=2"] [--off]
+//                            [--warm 12000] [--profile] [--shots dir] [--ab] [--noise] [--gfx "aa=off,bloom=0"] [--eval "expr"] [--json out.json] [--query "a=1&b=2"] [--off]
 //     scenes: ship (aboard the survey ship, a cabin wall ahead: no glass in view), shipwin (aboard, at the bridge's glass), concourse (the station's concourse
 //             hall, its crowd walking), gallery (the concourse's bay gallery glass, the hangar below), fight (an infiltration site, the alarm up, guards shooting),
 //             promenade (an aerostat's ring promenade), keel (the carrier's Keel Gallery), moonpool (the ocean station's moon pool concourse),
 //             hangar (the station's hangar hall, free camera: flight, for comparison)
+//     --noise    with --ab: both stills the same way (what moves between two stills with the clock pinned: the A/B's floor)
 //     --off      the walk's card work off for the whole run (the "before" picture and times in the same tree)
 // Each system's scenes share a page (three systems: the station's, the aerostats', the ocean station's). The whole run is about 4 to 6 minutes here, under 3 on a real card.
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
@@ -27,7 +28,7 @@ import { frameStatsOf, selfTop } from './cpu-frame-lib.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 5)), SETTLE = Number(opt('--settle', 2500)), JSON_OUT = opt('--json', ''), QUERY = opt('--query', '');
-const GFX = opt('--gfx', ''), EVAL = opt('--eval', ''), WARM = Number(opt('--warm', 12000)), PROFILE = flag('--profile'), SHOTS = opt('--shots', ''), AB = flag('--ab'), OFF = flag('--off'), PRESET = opt('--preset', 'HIGH');
+const GFX = opt('--gfx', ''), EVAL = opt('--eval', ''), WARM = Number(opt('--warm', 12000)), PROFILE = flag('--profile'), NOISE = flag('--noise'), SHOTS = opt('--shots', ''), AB = flag('--ab'), OFF = flag('--off'), PRESET = opt('--preset', 'HIGH');
 const STATION = 'mw1:0.-1.-1.4', OCEAN = 'mw1:-1.-1.-1.0';
 const GROUPS = [
   { system: STATION, scenes: ['ship', 'shipwin', 'concourse', 'gallery', 'fight', 'hangar'] },
@@ -183,7 +184,8 @@ const SETUPS = {
   },
   moonpool: async (p) => {
     if (!(await p.evaluate(() => (window.__pilot.walkUI.place || '').startsWith('moonpool')))) {
-      await p.evaluate(() => { const k = window.__pilot; if (k.session.ship.mode === 'docked' || k.oceanHere()) k.goConcourse(); });
+      // (the ship on the ocean station's pad (?ocean=pad): the gangway's own way in, else the docked menu's DISEMBARK as tools/ocean-shots.mjs does)
+      await p.evaluate(() => { const k = window.__pilot; if (k.session.fcam) k.leaveFreeCam(); if (k.flying !== 'ship') k.takeHelm(); k.dev.flying = null; try { k.goConcourse(); } catch { /* the menu's way below */ } if (!(k.walkUI.place || '').startsWith('moonpool') && k.dockKey) { for (let i = 0; i < 3; i++) k.dockKey('down'); k.dockKey('choose'); } });
       await p.waitForFunction(() => (window.__pilot.walkUI.place || '').startsWith('moonpool'), null, { timeout: 30000 });
     }
   },
@@ -254,12 +256,12 @@ try {
           const a = await still(p);
           fs.writeFileSync(path.join(SHOTS, `${id}${OFF ? '-off' : ''}.png`), a);
           if (AB) {
-            await p.evaluate(async () => { const K = await import('/src/walk/walk-card.js'); K.WALK_CARD.on = !K.WALK_CARD.on; });
+            if (!NOISE) await p.evaluate(async () => { const K = await import('/src/walk/walk-card.js'); K.WALK_CARD.on = !K.WALK_CARD.on; });
             const b = await still(p);
-            await p.evaluate(async () => { const K = await import('/src/walk/walk-card.js'); K.WALK_CARD.on = !K.WALK_CARD.on; });
+            if (!NOISE) await p.evaluate(async () => { const K = await import('/src/walk/walk-card.js'); K.WALK_CARD.on = !K.WALK_CARD.on; });
             fs.writeFileSync(path.join(SHOTS, `${id}-${OFF ? 'on' : 'off'}.png`), b);
             r.diff = await diffPng(p, a, b);
-            console.log(`  A/B (card on vs off): ${r.diff.bytes} of ${r.diff.of} bytes differ (${r.diff.pixels} pixels), at most ${r.diff.max} levels`);
+            console.log(`  ${NOISE ? 'noise floor (two stills, the same way)' : 'A/B (card on vs off)'}: ${r.diff.bytes} of ${r.diff.of} bytes differ (${r.diff.pixels} pixels), at most ${r.diff.max} levels`);
           }
         }
         out.scenes[id] = r;

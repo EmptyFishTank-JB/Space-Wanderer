@@ -113,3 +113,5 @@ export function picture(ctx, canvas, w, h) {
   if (canvas.width !== w || canvas.height !== h) return false;
   return run('picture', ctx, w, h, (F, C) => C.overlay(F, canvas, 'over'));
 }
+/** For the tests: the end's passes on stand-ins (X: post-gl's, C: compose-gl's, F: a frame) in their order. */
+export { finish as endWith };

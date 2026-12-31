@@ -27,7 +27,7 @@ export const INTERIOR_TIMER = { on: false };
 const VF = 35;
 /** Textures up to this many texels are known by their picture (a hash of the texels), bigger ones by their object. */
 const HASH_MAX = 1 << 14;
-/** The depth: 1/z is written as 1 - (1/z) / IZ_SPAN (1/z at most 1 / 0.05 m = 20). */
+/** The depth: 1/z is written as (1/z) / IZ_SPAN (1/z at most 1 / 0.05 m = 20), the greater nearer: a float's precision is then relative to 1/z itself, as tri()'s comparison of 1/z is (written as 1 - (1/z) / IZ_SPAN, near 1.0, it told 1/z apart only to about 4e-6, and faces nearly in one plane, a door's leaf in its wall, tied on the card where tri() saw the nearer: docs/engine/walk-perf.md). */
 const IZ_SPAN = 64;
 
 // Each triangle is drawn grown by a pixel round (its corners moved out along the weights, so the rasterizer's own snapping and edge rule never leave a pixel out), and every pixel is
@@ -101,7 +101,7 @@ void main() {
     float sh = vP1.w;
     col = sh == 256.0 ? bb : min(vec3(255.0), floor(bb * sh / 256.0));
   }
-  gl_FragDepth = 1.0 - clamp(iz / ${IZ_SPAN}.0, 0.0, 1.0); // (nearest wins, the first drawn on a tie: tri()'s test)
+  gl_FragDepth = clamp(iz / ${IZ_SPAN}.0, 0.0, 1.0); // (nearest wins, the first drawn on a tie: tri()'s test, by GREATER)
   oC = vec4(col / 255.0, 1.0);
   oZ = vec4(uHull > 0.5 ? 0.0 : iz, 0.0, 0.0, 0.0);
 }`;
@@ -383,7 +383,7 @@ export class InteriorCard {
   }
   restore(gl) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); // (the depth test as the other passes expect it: this one draws by GREATER)
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.useProgram(null);
     for (let i = 0; i < 4; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
     gl.activeTexture(gl.TEXTURE0);
@@ -447,8 +447,8 @@ export class InteriorCard {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fDraw);
     gl.viewport(0, 0, w, h);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [0]);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true);
     const D = this.prog.draw, u = this.u.draw;
     gl.useProgram(D);
     gl.uniform2f(u.uSize, w, h); gl.uniform1i(u.uAtlas, 0);
@@ -464,7 +464,7 @@ export class InteriorCard {
     };
     // the hull first, by its own depth; then the interior over it, by its own (where it drew it covers the hull, as the canvas's source-over of an opaque pixel did)
     run(rec.hull, true);
-    if (rec.hull.length) gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    if (rec.hull.length) gl.clearBufferfv(gl.DEPTH, 0, [0]);
     run(rec.list, false);
     passes++;
     gl.disable(gl.DEPTH_TEST);
