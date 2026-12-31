@@ -72,7 +72,7 @@ function texelGl() {
     bindTexture: (t, x) => { bound[t] = x; }, bindFramebuffer: (t, f) => { if (t === C.READ_FRAMEBUFFER) readFb = f; }, bindBuffer: () => {},
     getParameter: (p) => (p === C.READ_FRAMEBUFFER_BINDING ? readFb : 0),
     texStorage2D: (t, l, f, w, h) => { const x = bound[t]; x.w = w; x.h = h; x.px = new Uint8Array(w * h * 4); calls.push(['texStorage2D', w, h]); },
-    texSubImage2D: (t, l, x, y, w, h, f, ty, data, off = 0) => { const T = bound[t]; if (!T || !T.px) return; for (let r = 0; r < h; r++) T.px.set(data.subarray(off + r * w * 4, off + (r + 1) * w * 4), ((y + r) * T.w + x) * 4); },
+    texSubImage2D: (t, l, x, y, w, h, f, ty, data, off = 0) => { const T = bound[t]; if (!T || !T.px) return; if (f === 0x8d94) { for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) T.px[((y + r) * T.w + x + c) * 4] = data[off + r * w + c]; return; } for (let r = 0; r < h; r++) T.px.set(data.subarray(off + r * w * 4, off + (r + 1) * w * 4), ((y + r) * T.w + x) * 4); }, // (RED_INTEGER: a byte a texel, kept in the first of four)
     framebufferTexture2D: (t, a, tt, tex) => { readFb.tex = tex; },
     copyTexSubImage2D: (t, l, dx, dy, sx, sy, w, h) => { const D = bound[t], S = readFb.tex; calls.push(['copyTexSubImage2D', w, h]); for (let r = 0; r < h; r++) D.px.set(S.px.subarray(((sy + r) * S.w + sx) * 4, ((sy + r) * S.w + sx + w) * 4), ((dy + r) * D.w + dx) * 4); },
     deleteTexture: (x) => { calls.push(['deleteTexture', x.t]); x.px = null; }, deleteFramebuffer: () => {},
@@ -145,4 +145,36 @@ test('interiors\' atlas: let go once unused for its idle frames, and made again 
   I.upload({ list: [[0, 0], [1, 0], [0, 1], { tex }] });
   assert.ok(I.atlas && I.atlas !== first, 'made again');
   assert.equal(I.last.sent, 1, 'its texture sent again into the new one');
+});
+
+test('index atlas: a texture kept as palette indices goes to the card as its bytes and its palette (the same colors), never as words; its mips are the same bytes', async () => {
+  const { indexedTexture, mipsOfIndexed, mipsOf } = await import('../src/models/hdm.js');
+  const w = 64, h = 32, idx = new Uint8Array(w * h), pal = new Uint8Array(256 * 3);
+  for (let i = 0; i < idx.length; i++) idx[i] = (i * 37 + (i >> 5)) & 255;
+  for (let i = 0; i < pal.length; i++) pal[i] = (i * 91 + 7) & 255;
+  const t = indexedTexture(w, h, idx, pal);
+  // mips: from the indices, the same bytes as from the words
+  const a = mipsOfIndexed(t), b = mipsOf({ w, h, data: indexedTexture(w, h, idx, pal).data, wrap: false });
+  assert.equal(a.length, b.length);
+  for (let k = 1; k < a.length; k++) assert.deepEqual([...a[k].data], [...b[k].data], `level ${k}`);
+  assert.equal(t.data[5], ((255 << 24) | (pal[idx[5] * 3 + 2] << 16) | (pal[idx[5] * 3 + 1] << 8) | pal[idx[5] * 3]) >>> 0, 'the words, when read, are the palette\'s colors');
+  // the card: the entry in the index atlas, its rect's z = palette row + 1, its upload the index bytes into the index texture
+  const gl = texelGl(), G = Object.create(GpuModels.prototype), store = new ModelStore(undefined, 2048);
+  store.atlas.indexed = true;
+  const atlas = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2048, 64);
+  const idxTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, idxTex); gl.texStorage2D(gl.TEXTURE_2D, 1, 0x8232, 2048, 16);
+  const palTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, palTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 256, 64);
+  Object.assign(G, { gl, store, meshes: new Map(), queue: new UploadQueue({ budgetBytes: 1 << 20, chunkBytes: 1 << 20, budgetMs: 1e9 }), atlasSeq: 0, atlasWait: new Set(), atlasKeyOf: new WeakMap(), pre: { want: [], job: null, seen: new Set() }, uploads: { meshes: 0, atlas: 0, bytes: 0 }, last: { uploads: 0, bytes: 0 }, atlas, atlasRows: 64, idxTex, idxRows: 16, palTex, rects: { r: 1 }, rectsMark: null, feedNow: null });
+  const fresh = indexedTexture(w, h, idx, pal), levels = mipsOfIndexed(fresh);
+  Object.defineProperty(fresh, 'data', { get() { throw new Error('the card path read the words'); } });
+  const first = store.atlas.addSet(levels);
+  const e = store.atlas.entries[first];
+  assert.ok(e.indexed && e.pal === 0, 'the base level indexed, its palette in row 0');
+  assert.ok(!store.atlas.entries[first + 1].indexed, 'its mips in the atlas as words (averaged colors are not the palette\'s)');
+  G.sendAtlas(); G.queue.flush();
+  assert.equal(G.idxRows, 32, 'the index atlas grown to hold it');
+  const T = G.idxTex;
+  for (let y = 0; y < h; y += 5) for (let x = 0; x < w; x += 7) assert.equal(T.px[((e.y + y) * T.w + e.x + x) * 4], idx[y * w + x], 'the index bytes where the entry is'); // (the stand-in keeps 4 bytes a texel; the index is the first)
+  const P = G.palTex.px; for (const i of [0, 9, 200]) assert.deepEqual([P[i * 4], P[i * 4 + 1], P[i * 4 + 2], P[i * 4 + 3]], [pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2], 255]);
+  const r = store.atlas.rects(); assert.equal(r[first * 8 + 6], 1, 'rect z: palette row + 1'); assert.equal(r[(first + 1) * 8 + 6], 0);
 });

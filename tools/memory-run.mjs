@@ -19,6 +19,7 @@
 // At the end: the timeline, the top holders, and LEAKS: any series (the heap, a category, a creation site, a cache) whose lowest value in the last round is above
 // its highest in the first by more than 4 MB and 5% (growth that never comes back).
 //   node tools/memory-run.mjs [--realgpu] [--rounds 2] [--only boot,dock,...] [--skip jump3,...] [--uasm (measureUserAgentSpecificMemory: the page served cross-origin isolated)]
+//     [--sample (the JS heap by the code that made it)] [--buffers (the big typed arrays by where they were made)]
 //     [--json out.json] [--root <checkout> (another worktree: the before numbers)] [--query k=v&k2=v2] [--sites 14]
 // SwiftShader unless --realgpu (tools/browser-launch.mjs). The bytes are what the game asks the card for, the same on any card; the times are SwiftShader's here.
 import http from 'node:http';
@@ -27,7 +28,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
-import { installLedger, ledgerReport } from './gl-ledger-lib.mjs';
+import { installLedger, ledgerReport, installBufferLedger, bufferReport } from './gl-ledger-lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -67,11 +68,25 @@ await ctx.addInitScript((real) => {
   if (!real) window.__terrainShadowSlow = true;
 }, REAL);
 await ctx.addInitScript(installLedger);
+const BUFS = args.includes('--buffers'), SAMPLE = args.includes('--sample');
+if (BUFS) await ctx.addInitScript(installBufferLedger);
 const p = await ctx.newPage();
 let crashed = null;
 p.on('crash', () => { crashed = 'the page crashed'; });
 p.on('pageerror', (e) => console.log('page error:', e.message.slice(0, 300)));
 const cdp = await ctx.newCDPSession(p);
+if (SAMPLE) await cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768 });
+// the sampled heap's live bytes by the two innermost game frames that made them (V8's sampling heap profiler; tools/world-soak.mjs --sample)
+const sampled = async (n = 12) => {
+  const { profile } = await cdp.send('HeapProfiler.getSamplingProfile'), by = new Map();
+  const walk = (node, stack) => {
+    const f = node.callFrame, here = f.url ? `${f.functionName || '(anon)'} ${f.url.replace(/^https?:\/\/[^/]+/, '')}:${f.lineNumber + 1}` : null, st = here ? [here, ...stack].slice(0, 2) : stack;
+    if (node.selfSize && st.length) { const k = st.join(' < '); by.set(k, (by.get(k) || 0) + node.selfSize); }
+    for (const c of node.children || []) walk(c, st);
+  };
+  walk(profile.head, []);
+  return [...by].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, b]) => ({ site: k, mb: +(b / 1048576).toFixed(2) }));
+};
 
 const wait = (ms) => p.waitForTimeout(ms);
 const press = (k, shift = false) => p.evaluate(([k, s]) => window.__pilot.press(k, s), [k, shift]);
@@ -83,7 +98,7 @@ const mb = (b) => +(b / 1048576).toFixed(1);
 
 // a world's ground: the free camera put down 30 m over it (tools/world-soak.mjs placeJs, cut down), then frames until the ground and plants settle (or `frames`)
 const groundJs = async ([body, lat, lon]) => {
-  const W = await import('/src/flight/world3d.js'), pl = window.__pilot, s = pl.session, sc = s.scene, V = W.v3, b = typeof body === 'string' ? sc.byId[body] : sc.bodies.filter((x) => x.type !== 'star' && x.type !== 'gas_giant' && !/giant|belt|ring/.test(x.type || '') && x.R)[body | 0];
+  const W = await import('/src/flight/world3d.js'), pl = window.__pilot, s = pl.session, sc = s.scene, V = W.v3, b = typeof body === 'string' ? sc.byId[body] || sc.bodies.find((x) => (x.name || '').toLowerCase() === body.toLowerCase()) : sc.bodies.filter((x) => x.type !== 'star' && x.type !== 'gas_giant' && !/giant|belt|ring/.test(x.type || '') && x.R)[body | 0];
   if (!b) return `no body ${body} in ${s.systemId}`;
   pl.devOcean({ mode: 'ground' });
   if (!pl.freeCam) pl.enterFreeCam();
@@ -145,7 +160,7 @@ const STEPS = {
   launch: async () => { await atHelm(); await press('l', true); await wait(5000); },
   earth: () => ground('earth', 50.5, 10),
   mars: () => ground('mars', 18.4, -134),
-  moon: () => ground('moon', 0.7, 23.5),
+  moon: () => ground('Moon', 0.7, 23.5), // (by name: the Moon's id in Sol's scene is not 'moon')
   jump1: jump, jump2: jump, jump3: jump, jump4: jump, jump5: jump,
   world1: () => ground(0, 20, 30),
   world2: () => ground(1, -15, 120),
@@ -168,6 +183,8 @@ async function measure(step, round, extra, t0) {
   await cdp.send('HeapProfiler.collectGarbage'); await wait(250); await cdp.send('HeapProfiler.collectGarbage');
   const heap = await cdp.send('Runtime.getHeapUsage');
   const gl = await p.evaluate(ledgerReport, NSITES), game = await p.evaluate(gameJs, UASM);
+  if (BUFS) game.bufs = await p.evaluate(bufferReport, 12);
+  if (SAMPLE) game.heapBy = await sampled(12);
   return { step, round, where: extra, s: +((Date.now() - t0) / 1000).toFixed(1), heapMb: mb(heap.usedSize), backingMb: heap.backingStorageSize != null ? mb(heap.backingStorageSize) : null, gl, nvidiaMb: nvidia(), ...game };
 }
 
@@ -211,6 +228,8 @@ if (L) {
   for (const s of L.gl.sites) console.log(`  ${(s.target ? 'target' : s.kind).padEnd(12)} ${String(s.n).padStart(5)} x ${String(s.mb).padStart(8)} MB  ${s.site}`);
   console.log('the game\'s caches at the end:');
   for (const [k, c] of Object.entries(L.caches.caches || {})) console.log(`  ${String(mb(c.bytes || 0)).padStart(8)} MB  ${k}${c.n != null ? ` (${c.n}${c.cap ? ` of ${c.cap}` : ''})` : ''}`);
+  if (L.bufs) { console.log(`the big typed arrays at the end (${L.bufs.mb} MB in ${L.bufs.n}):`); for (const b of L.bufs.sites) console.log(`  ${String(b.n).padStart(5)} x ${String(b.mb).padStart(8)} MB  ${b.site}`); }
+  if (L.heapBy) { console.log('the sampled JS heap at the end:'); for (const h of L.heapBy) console.log(`  ${String(h.mb).padStart(8)} MB  ${h.site}`); }
   if (L.residency) { console.log(`the residency manager at the end: ${L.residency.mb} MB registered, budgets ${JSON.stringify(L.residency.budgetMb)}, evictions ${L.residency.evictions}`); for (const [k, c] of Object.entries(L.residency.byCategory || {})) console.log(`  ${k.padEnd(10)} ${String(c.mb).padStart(8)} MB in ${c.n}`); for (const t of L.residency.top || []) console.log(`  ${String(t.mb).padStart(8)} MB  ${t.label} (${t.category}${t.pinned ? ', pinned' : ''})`); }
 }
 // LEAKS: a series whose lowest in the last round is above its highest in the first by 4 MB and 5% (growth that never comes back)

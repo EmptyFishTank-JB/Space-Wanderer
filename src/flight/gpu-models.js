@@ -102,6 +102,8 @@ export function atlasSizeFor(maxTexture, memoryGB = 0, search = '') {
   if (!m && memoryGB > 0 && memoryGB <= 2 && n > 4096) n = 4096;
   return n;
 }
+/** Palettes the index atlas's table holds (a row each, 256 colors): textures past this many palettes go into the atlas as words. */
+export const PAL_ROWS = 64;
 export class TexAtlas {
   constructor(size = 2048) {
     this.size = size;
@@ -109,12 +111,43 @@ export class TexAtlas {
     this.x = 0; this.y = 0; this.rowH = 0; // the shelf being filled
     this.pending = []; // entries not sent to the card yet
     this.full = false;
+    // the index atlas (docs/engine/memory.md): a texture kept as palette indices (hdm.js indexedTexture: the built models' baked atlases) has its indices in a second
+    // atlas of bytes, its palette a row of a table, the same colors read for a quarter of the memory. Off until the card's pass says it has them (gpu-models-draw.js).
+    this.indexed = false;
+    this.ix = { x: 0, y: 0, rowH: 0 }; this.pals = new Map(); this.palPending = [];
+  }
+  /** A shelf place w x h in the index atlas, or null where it is full. */
+  allocIndex(w, h) {
+    const S = this.ix;
+    if (w > this.size) return null;
+    if (S.x + w > this.size) { S.x = 0; S.y += S.rowH; S.rowH = 0; }
+    if (S.y + h > this.size) return null;
+    const at = [S.x, S.y]; S.x += w; S.rowH = Math.max(S.rowH, h);
+    return at;
+  }
+  /** A palette's row in the table (added if new; the same array, the same row), or -1 where the table is full. */
+  palRow(pal) {
+    let r = this.pals.get(pal);
+    if (r !== undefined) return r;
+    if (this.pals.size >= PAL_ROWS) return -1;
+    r = this.pals.size; this.pals.set(pal, r); this.palPending.push({ row: r, pal });
+    return r;
   }
   /** A texture's index (added if new), or -1 where the atlas is full. */
   add(tex) {
     let i = this.byTex.get(tex);
     if (i !== undefined) return i;
     const { w, h } = tex;
+    if (this.indexed && tex.idx && tex.pal && !tex.live) {
+      // (kept as indices: its place in the index atlas and its palette's row; where either is full, it goes in as words below)
+      const pr = this.palRow(tex.pal), at = pr >= 0 ? this.allocIndex(w, h) : null;
+      if (at) {
+        i = this.entries.length;
+        const e = { x: at[0], y: at[1], w, h, wrap: tex.wrap ? 1 : 0, tex, rev: 0, indexed: true, pal: pr };
+        this.entries.push(e); this.byTex.set(tex, i); this.pending.push(e);
+        return i;
+      }
+    }
     if (this.x + w > this.size) { this.x = 0; this.y += this.rowH; this.rowH = 0; }
     if (this.y + h > this.size) { this.full = true; return -1; }
     i = this.entries.length;
@@ -136,7 +169,7 @@ export class TexAtlas {
   /** The rectangle table, two texels an entry: x, y, w, h; wrap. */
   rects() {
     const r = new Float32Array(this.entries.length * 8 || 8);
-    this.entries.forEach((e, i) => { r.set([e.x, e.y, e.w, e.h, e.wrap, 0, 0, 0], i * 8); });
+    this.entries.forEach((e, i) => { r.set([e.x, e.y, e.w, e.h, e.wrap, 0, e.indexed ? e.pal + 1 : 0, 0], i * 8); }); // (the second texel's z: an indexed entry's palette row, plus one; 0 for words in the atlas)
     return r;
   }
 }

@@ -16,7 +16,7 @@ import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
-import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
+import { ModelStore, PAL_ROWS, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { queueOf, uploadFrameNo } from '../render/gpu/upload-queue.js';
 import { residency } from '../render/gpu/residency.js';
@@ -25,12 +25,15 @@ import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
 /** The shaders' samplers and the units they're bound to. */
-export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8 }; // (uFeed: the feed's picture, feed-tiles.js)
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8, uIdx: 9, uPal: 10 }; // (uIdx, uPal: the index atlas and its palettes, gpu-models.js TexAtlas) // (uFeed: the feed's picture, feed-tiles.js)
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
 /** The models' atlas's first rows on the card (it is size wide, and grows by doubling as its shelves fill: growAtlas). Most systems use a few hundred rows of the 8192; Sol's built drum most of them. */
 export const ATLAS_ROWS0 = 1024;
+/** The index atlas's first rows (a byte a texel, as wide as the atlas): it grows as the models' atlas does. */
+export const INDEX_ROWS0 = 256;
+const GL_R8UI = 0x8232, GL_RED_INTEGER = 0x8d94;
 /** The ms a frame may spend baking the meshes wanted ahead (prefetchTick). */
 export const PREFETCH_MS = 1.5;
 
@@ -77,6 +80,14 @@ export class GpuModels {
     diagEvent(`the models' atlas: ${size} wide, ${this.atlasRows} rows on the card so far (${diag.atlas.bytesMB} MB)`);
     this.store = new ModelStore(undefined, size);
     this.atlasRes = residency.add('models atlas', { category: 'textures', bytes: size * this.atlasRows * 4, pinned: true });
+    // the index atlas and its palettes (gpu-models.js TexAtlas: a texture kept as palette indices, the built models' baked atlases, read as the same colors for a quarter of the memory)
+    this.idxTex = gl.createTexture(); this.idxRows = Math.min(size, INDEX_ROWS0);
+    gl.bindTexture(gl.TEXTURE_2D, this.idxTex); gl.texStorage2D(gl.TEXTURE_2D, 1, GL_R8UI, size, this.idxRows); this.nearest(gl.TEXTURE_2D);
+    this.palTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.palTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 256, PAL_ROWS); this.nearest(gl.TEXTURE_2D);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this.idxRes = residency.add('models index atlas', { category: 'textures', bytes: size * this.idxRows + 256 * PAL_ROWS * 4, pinned: true });
+    this.store.atlas.indexed = true;
     trackCache('models (gpu-models-draw.js)', () => { const A = this.store.atlas; let bytes = 0; for (const e of A.entries) bytes += bytesDeep(e.tex, 1); for (const m of this.store.meshes.values()) bytes += bytesDeep(m, 1); return { n: this.store.meshes.size, cap: this.store.cap, atlasEntries: A.entries.length, atlasRow: A.y, atlasSize: A.size, atlasRowsOnCard: this.atlasRows, atlasFull: A.full, bytes }; });
     this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex, keys, deps, ready }
     // (the uploads spread over frames, src/render/gpu/upload-queue.js: a new mesh's buffer and table and the atlas's new textures go up a few MB a frame; a mesh is drawn
@@ -232,13 +243,16 @@ export class GpuModels {
    * new one instead, and the old one let go. A card that cannot give the rows reports GL_OUT_OF_MEMORY at the pass's own error check after the draw (glError), as
    * the full square made at the warm-up would have; `?atlas=4096` (or 2048) caps the rows as it caps the square.
    */
-  growAtlas(need) {
-    const gl = this.gl, A = this.store.atlas, W = A.size, old = this.atlas, oldRows = this.atlasRows || W;
+  growAtlas(need) { return this.growRows('atlas', 'atlasRows', gl => gl.RGBA8, 4, need, this.atlasRes, 'models\' atlas'); }
+  /** The index atlas's rows grown as growAtlas grows the atlas's (the same copy on the card; bytes, R8UI). */
+  growIndex(need) { return this.growRows('idxTex', 'idxRows', () => GL_R8UI, 1, need, this.idxRes, 'index atlas', 256 * PAL_ROWS * 4); }
+  growRows(texKey, rowsKey, fmtOf, bpt, need, res, what, extra = 0) {
+    const gl = this.gl, A = this.store.atlas, W = A.size, old = this[texKey], oldRows = this[rowsKey] || W;
     let rows = oldRows; while (rows < need && rows < W) rows *= 2; rows = Math.min(rows, W);
     if (rows <= oldRows) return false;
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, rows); // (no getError here, the frame's budget of them holds: a card out of memory shows at the pass's own check after its draw, glError, and the pass fails over as for any error)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, fmtOf(gl), W, rows); // (no getError here, the frame's budget of them holds: a card out of memory shows at the pass's own check after its draw, glError, and the pass fails over as for any error)
     this.nearest(gl.TEXTURE_2D);
     const rd = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
@@ -249,10 +263,10 @@ export class GpuModels {
     gl.bindTexture(gl.TEXTURE_2D, null);
     for (const j of this.queue.jobs) if (j.tex === old) j.tex = t; // (what was still to be sent goes into the new rows' texture; what was sent is in the copy)
     gl.deleteTexture(old);
-    this.atlas = t; this.atlasRows = rows;
-    if (this.atlasRes) this.atlasRes.setBytes(W * rows * 4);
-    diag.atlas = { ...(diag.atlas || {}), rows, bytesMB: Math.round(W * rows * 4 / 1048576) };
-    diagEvent(`the models' atlas grew to ${rows} rows (${diag.atlas.bytesMB} MB)`);
+    this[texKey] = t; this[rowsKey] = rows;
+    if (res) res.setBytes(W * rows * bpt + extra);
+    if (texKey === 'atlas') diag.atlas = { ...(diag.atlas || {}), rows, bytesMB: Math.round(W * rows * 4 / 1048576) };
+    diagEvent(`the ${what} grew to ${rows} rows (${Math.round(W * rows * bpt / 1048576)} MB)`);
     this.atlasGrew = (this.atlasGrew || 0) + 1;
     return true;
   }
@@ -280,10 +294,17 @@ export class GpuModels {
     if (!A.pending.length && mark === this.rectsMark) return;
     // (the new textures queued, a few rows a chunk (upload-queue.js); `now`: sent at once, for what this frame draws straight after, the posed polygons')
     for (const k of this.atlasWait) if (this.queue.ready(k)) this.atlasWait.delete(k);
-    { let need = 0; for (const e of A.pending) need = Math.max(need, e.y + e.h); if (need > (this.atlasRows || A.size)) this.growAtlas(need); }
+    { let need = 0, needIx = 0; for (const e of A.pending) if (e.indexed) needIx = Math.max(needIx, e.y + e.h); else need = Math.max(need, e.y + e.h); if (need > (this.atlasRows || A.size)) this.growAtlas(need); if (needIx > (this.idxRows || A.size)) this.growIndex(needIx); }
+    if (A.palPending && A.palPending.length) { // (a new palette's row: 256 colors, a kilobyte, sent at once)
+      gl.bindTexture(gl.TEXTURE_2D, this.palTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      for (const { row, pal } of A.palPending) { const b = new Uint8Array(1024); for (let i = 0, n = Math.min(256, pal.length / 3); i < n; i++) { b[i * 4] = pal[i * 3]; b[i * 4 + 1] = pal[i * 3 + 1]; b[i * 4 + 2] = pal[i * 3 + 2]; b[i * 4 + 3] = 255; } gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); }
+      A.palPending.length = 0;
+    }
     for (const e of A.pending) {
-      const d = e.tex.data, key = `atlas:${this.atlasSeq++}`;
-      this.queue.texture2D(gl, { key, tex: this.atlas, x: e.x, y: e.y, w: e.w, h: e.h, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(d.buffer, d.byteOffset, d.byteLength), priority: 1 });
+      const key = `atlas:${this.atlasSeq++}`;
+      if (e.indexed) this.queue.texture2D(gl, { key, tex: this.idxTex, x: e.x, y: e.y, w: e.w, h: e.h, format: GL_RED_INTEGER, type: gl.UNSIGNED_BYTE, data: e.tex.idx, priority: 1 }); // (its indices, a byte a texel: never its words)
+      else { const d = e.tex.data; this.queue.texture2D(gl, { key, tex: this.atlas, x: e.x, y: e.y, w: e.w, h: e.h, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(d.buffer, d.byteOffset, d.byteLength), priority: 1 }); }
+      const d = e.indexed ? e.tex.idx : e.tex.data;
       this.atlasKeyOf.set(e, key);
       if (now) this.queue.finish(key); else this.atlasWait.add(key);
       this.uploads.bytes += d.byteLength; if (this.last) this.last.bytes += d.byteLength;
@@ -406,6 +427,7 @@ export class GpuModels {
     { const hdr = F.colorMode === 'hdr' && !this.warming; gl.uniform4f(u.uEm, emissiveFor('lamp', hdr), emissiveFor('beacon', hdr), emissiveFor('screen', hdr), emissiveFor('station', hdr)); }
     { const P = plan.ps || PS_NONE; gl.uniform4fv(u.uPs, P); gl.uniform1f(u.uPsOn, P[7] > 0.5 || P[15] > 0.5 ? 1 : 0); } // (planetshine: render-post.js planetshineOf, planetshine.js psUniforms; none: all 0)
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
+    bind(SAMPLERS.uIdx, this.idxTex); bind(SAMPLERS.uPal, this.palTex); // (the index atlas and its palettes: bound every frame, another pass may have left a float texture on these units)
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
     { const fp = this.feedNow && this.feedNow.pic; bind(SAMPLERS.uFeed, fp ? fp.tex : this.atlas); gl.uniform2i(u.uFeedP, fp ? fp.w : 0, fp ? fp.h : 0); if (fp) this.last.feeds = 1; } // (no feed: a texture bound all the same, never read; before uXf's: the poses' rows below go up to the texture on the unit left active)
