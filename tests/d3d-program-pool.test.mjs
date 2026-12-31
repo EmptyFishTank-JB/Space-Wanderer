@@ -28,7 +28,7 @@ function card({ polls = 2, parallel = true } = {}) {
     bindAttribLocation: (p, i, n) => { const l = bound.get(p) || []; l[i] = n; bound.set(p, l); },
     linkProgram: (p) => { log.push(`link ${(att.get(p) || []).map((s) => src.get(s)).join('+')}${bound.get(p) ? ' @' + bound.get(p).join(',') : ''}`); done.set(p, 0); },
     getProgramParameter: (p, k) => { if (k === COMPLETION_STATUS_KHR) { const n = (done.get(p) || 0) + 1; done.set(p, n); return n > polls; } log.push('LINK_STATUS'); return true; },
-    getAttachedShaders: (p) => att.get(p) || [], getShaderInfoLog: () => '', getProgramInfoLog: () => '',
+    getAttachedShaders: (p) => att.get(p) || [], getShaderInfoLog: () => '', getProgramInfoLog: () => '', getShaderParameter: () => true,
     deleteProgram: (p) => { log.push(`delete ${p.id} after ${done.get(p) || 0} polls`); live.delete(p); }, deleteShader: () => {},
   };
   return gl;

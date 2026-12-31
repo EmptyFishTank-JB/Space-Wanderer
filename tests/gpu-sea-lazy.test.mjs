@@ -55,17 +55,18 @@ test('a lazy program is kicked on first use, polled while it builds, and there w
   assert.equal(gl.progs.length, 1);
 });
 
-test('a lazy program not there within the pass\'s time is deleted, its pass skipped and kept', () => {
+test('a lazy program not there within the pass\'s time is deleted, its pass skipped and kept', async () => { // (async: round 3's sweep is imported in it)
   reset(); C.setWarmLimitsForTest(150000, 45000, -1);
   const state = { ready: false, link: true }, { g, gl } = drawer(state);
   assert.equal(g.lazy('storm'), null); // (kicked)
   assert.equal(g.lazy('storm'), null); // (polled: past its time)
-  assert.equal(gl.progs[0].deleted, true, 'the program was let go');
+  assert.notEqual(gl.progs[0].deleted, true, 'let go, but not deleted while it builds'); // (round 3: deleting a program mid-build makes ANGLE wait for it on the GPU thread: shader-build.js retireProgram)
   assert.equal(C.gpuFeatureOn('sea storm'), false);
   const s = C.gpuSkippedList().find((x) => x.feature === 'sea storm');
   assert.equal(s.why, 'slow'); assert.equal(s.kept, true);
   assert.equal(Object.values(readSkips().cards)[0]['sea storm'].why, 'slow');
   state.ready = true;
+  (await import('../src/render/gpu/shader-build.js')).sweepRetired(); assert.equal(gl.progs[0].deleted, true, 'deleted once built'); // (round 3: the retired program swept once the card says it is built)
   assert.equal(g.lazy('storm'), null, 'and it stays off');
   assert.equal(gl.progs.length, 1);
 });

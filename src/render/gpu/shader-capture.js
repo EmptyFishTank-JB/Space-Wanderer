@@ -72,7 +72,7 @@ export function stubGl(real) {
 }
 
 /**
- * The [vs, fs] sources of the programs make(stubDev) builds, where stubDev is dev with the stand-in context in place of its own (and a generation no real card has,
+ * The [vs, fs] sources (with a third element, the attribute names bound to locations 0, 1, ..., where it binds any) of the programs make(stubDev) builds, where stubDev is dev with the stand-in context in place of its own (and a generation no real card has,
  * so nothing made on it is kept by a pass as current). make's throw is caught: what it built before is kept. Duplicates (the same pair twice) are given once.
  */
 export function captureSources(dev, make) {

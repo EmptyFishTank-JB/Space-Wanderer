@@ -150,6 +150,8 @@ export function buildProgram(gl, vs, fs, what, opts = {}) {
     return finishProgram(gl, kicked, what, lostOk);
   }
   if (!gl.__stub) { buildStats.cold++; if (buildStats.coldWhat.length < 40) buildStats.coldWhat.push(String(what)); }
-  // (no compile status asked: a shader that did not compile fails the link, and its words are in the error then)
-  return finishProgram(gl, kickProgram(gl, vs, fs, null, attribs), what, lostOk);
+  // (the link asked first, then each shader's compile status: by then both are done, so asking waits for nothing more; a card that says a shader did not compile has its words in the error)
+  const sh = [], p = finishProgram(gl, kickProgram(gl, vs, fs, sh, attribs), what, lostOk);
+  for (const s of sh) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${what}: ${gl.getShaderInfoLog(s) || 'a shader would not compile'}`);
+  return p;
 }
