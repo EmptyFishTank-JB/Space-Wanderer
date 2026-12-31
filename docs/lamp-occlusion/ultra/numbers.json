@@ -1,0 +1,65 @@
+{
+ "card": "SwiftShader (software)",
+ "navPhase": 1,
+ "behind": {
+  "diff": [
+   {
+    "px16": 0,
+    "meanLuma": [
+     66.57,
+     66.57
+    ]
+   },
+   {
+    "px16": 154,
+    "meanLuma": [
+     100.93,
+     100.83
+    ]
+   },
+   {
+    "px16": 209,
+    "meanLuma": [
+     115.96,
+     115.86
+    ]
+   }
+  ],
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 32
+  }
+ },
+ "chase": {
+  "diff": [
+   {
+    "px16": 7674,
+    "meanLuma": [
+     150.96,
+     144.34
+    ]
+   },
+   {
+    "px16": 14595,
+    "meanLuma": [
+     134.61,
+     117.45
+    ]
+   },
+   {
+    "px16": 1264,
+    "meanLuma": [
+     56.76,
+     55.82
+    ]
+   }
+  ],
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 32
+  }
+ },
+ "preset": "ULTRA"
+}
