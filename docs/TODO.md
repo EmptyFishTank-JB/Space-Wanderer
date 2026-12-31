@@ -143,6 +143,11 @@ Next wave:
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
 **The smoothness push (2026-12-30):**
+- [ ] **The job workers, next** `docs/engine/workers.md`): the RTX numbers (the commands are in the note: a jump and a 30-day return, workers against `?jobs=0`), and
+  the desktop shell checked isolated with its workers running (`tools/startup-perf.mjs --electron`: `crossOriginIsolated`, `jobLoad().shared`); the ground's rings
+  and the plant and rock cells' heights on the workers from a scene snapshot (rebuild the body in the worker, test every input `relief()` reads, fill
+  `ground.js vertexCache` ahead of the eye); the traffic's hulls, the HD meshes' bakes and the cities on the same pool; a score's room samples made on a worker
+  (`synth.js makeImpulse`, a third of a score's first-play stall).
 - [ ] **Single-frame hitches on the card** (2026-12-30, `docs/engine/hitches.md`): `node tools/hitch-run.mjs --realgpu --json hitch-after.json` on this branch, and `git worktree add ../sw-main <main before the merge>` then `node tools/hitch-run.mjs --realgpu --root ../sw-main --json hitch-before.json`: per event (cruise, audio, cam, sysmap, map, save, combat, dock, onfoot, undock, dock2, drop, jump) the worst frame, the frames over 16.7 ms and the p99, each slow frame with its cause (`--only` for some events, `--tree` for call trees). Then decide whether the scores' rooms are built ahead (about 50 to 75 MB held).
 
 **Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):

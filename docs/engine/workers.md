@@ -110,7 +110,59 @@ main thread: the before.
 
 ## Numbers (SwiftShader, this container: 4 cores, a load of other agents' runs; frame times are the software card's)
 
-NUMBERS
+**The world jobs in Chromium** (`tools/jobs-check.mjs`; the page isolated, pool of 2 on 4 cores):
+
+| world | worker, wall | the main thread's own build of the same | the main thread's cost to take it in | bytes |
+|---|---|---|---|---|
+| living (earth_like, 6,371 km): plates, faces, drainage, map, fine map | 3,410 ms | 2,332 ms | 0.3 ms (worst message 0.2) | the same: grid, river, valley, map, clouds, sea, fine |
+| rocky (3,400 km): the same | 1,893 ms | 1,423 ms | 0.2 ms | the same |
+| a plain moon's map | 107 ms | 144 ms | 0.1 ms | the same |
+
+The worker's wall time is longer than the main thread's build (a cold worker, its base and fine map one after the other on one worker, and the container's
+load), but none of it is on the main thread: before, each of those was 1.4 to 2.3 s of the main thread's time, a few milliseconds a frame. Without isolation
+(`--no-coi`) the bytes are the same and taking a world in is 0.5 ms. A running job cancelled: its promise rejects in 0.1 ms; with the shared flags the worker is
+free again 30 ms later (it stops at its next step).
+
+**A jump** (`tools/startup-perf.mjs --runs 1 --no-flight --profile`, the jump to `mw1:0.-1.0.36`): the long tasks (over 50 ms) of the tunnel and of the frames
+after the switch, and which of them name the worlds' generation (`planetGen`, `fieldAt`, `runWhole`, the drainage, the maps) among their hot functions:
+
+| run | long tasks naming world generation | worst frame after the switch |
+|---|---|---|
+| `?jobs=0` (the main thread's slices: the before), 4 runs | 1 or 2 a jump: a 910 ms task (`runWhole`, the plates built whole), 367 ms (`planetGen`, `fieldAt`), 187 ms (`terrainUnit`) | 355 to 856 ms |
+| workers, the base job alone (first try) | 1 a jump: 753 ms (`planetGen`, via the lazy coarse map) | 627 to 908 ms |
+| workers, plates first (second try) | 1 a jump: 292 ms of `fieldAt` (the faces built one at a time for the heights) | 464 to 1,098 ms |
+| workers, plates and faces first, the destination's plates sent for before its scene (final), 2 runs | **none** | **306 and 410 ms** |
+
+The time to a stable frame after the switch swings 0.7 to 6.8 s between runs of the same build on this machine (its load from other agents' runs, and SwiftShader
+drawing on the same 4 cores the workers use), so it can't tell the builds apart here. What is left in the long tasks after the switch is the frame's own drawing
+and the garbage collector (`sphereFill`, `skyPoints`, the HUD, the film pass): other rounds' work.
+
+**A returning player** (`tools/startup-perf.mjs --runs 2 --away 8 --no-flight --no-jump`: the second start finds the save 8 days old, 691,200 steps):
+
+| | the catch-up (data in to caught up) | long tasks during it | the menu |
+|---|---|---|---|
+| `?jobs=0&loading=0` (the main thread: the before) | 7.37 s | 3,570 ms in the four listed, the worst 1,262 ms | 18.1 s |
+| workers, `?loading=0` | 7.36 s | one, 102 ms | 19.5 s |
+| workers, with the loading screen (the game's default) | 15.5 s | the loading screen's own frames | 22.2 s |
+| `?jobs=0` with the loading screen (an earlier, lighter-loaded run) | 4.1 s, then the loading screen | 5,225 ms of long tasks in the launch, the worst 674 ms | 9.3 s |
+
+On the worker the catch-up takes as long as on the main thread, and the main thread stays free. Beside the loading screen it took twice as long here, because
+SwiftShader draws the loading screen's station every frame on the processor, on the same 4 cores. On a real card that drawing is the card's, and on 16 cores
+the catch-up has a core of its own, so the catch-up and the loading screen's warm-up should overlap and the menu come sooner. That has to be confirmed on the
+RTX (the commands below). In Node, 8 days cold: main thread 4.9 s, worker 5.3 s (with the galaxy's map sent along; 7.0 s before that, when the worker baked its
+own); warm: 2.75 s and 2.66 s. 120 days, the cap: ~71 s here.
+
+**The coordinator's runs on the owner's RTX 3060 Ti** (each under 8 minutes):
+
+```
+node tools/jobs-check.mjs --realgpu --json jobs-check.json
+node tools/startup-perf.mjs --realgpu --runs 2 --away 30 --no-flight --no-jump --json away-workers.json
+node tools/startup-perf.mjs --realgpu --runs 2 --away 30 --no-flight --no-jump --query jobs=0 --json away-main.json
+node tools/startup-perf.mjs --realgpu --runs 1 --no-flight --profile --json jump-workers.json
+node tools/startup-perf.mjs --realgpu --runs 1 --no-flight --profile --query jobs=0 --json jump-main.json
+node tools/surface-perf.mjs --realgpu --views mavis --json mavis-workers.json
+node tools/surface-perf.mjs --realgpu --views mavis --query jobs=0 --json mavis-main.json
+```
 
 ## Guards
 
