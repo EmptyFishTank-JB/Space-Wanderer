@@ -4,7 +4,7 @@
 //     with nothing bound, which reads (0, 0, 0, 1), changes nothing).
 //   - RESOLVE_FS: the pass that makes that texture, at the reflected view's size, once a frame before the water is drawn: the planar view where it was drawn, the screen-space march
 //     over the frame's depth for the rest (far water, a high eye), each faded by the water's distance.
-import { FADE_M, PUSH, MAX_PUSH } from './water-reflect.js';
+import { FADE_M, PUSH, MAX_PUSH, BLUR, FAR_LOD } from './water-reflect.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -12,34 +12,37 @@ const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 export const REFLECT_UNIT = 26;
 
 /**
- * The water's side. reflOver(sky, n, up, cr, cu, S, focal, k): the water's own sky term (0..255) with the reflected scene over it; n the water's normal, up its mean up, cr and cu the
- * camera's right and up (all in one frame), S the picture's size (px), focal its focal length (px), k the share left by the water's roughness. reflFar(c, mu, S): the far water's color
- * (0..255) with the reflected scene over it by Schlick's Fresnel at the cosine mu (the far sea has no normal of its own: its waves are under a pixel).
+ * The water's side. reflOver(sky, n, up, cr, cu, S, focal, sig2): the water's own sky term (0..255) with the reflected scene over it; n the water's normal (the waves a pixel shows: they move
+ * the lookup), up its mean up, cr and cu the camera's right and up (all in one frame), S the picture's size (px), focal its focal length (px), sig2 the slopes' variance of the waves too small
+ * to draw (they blur the mirror: the texture's mip). reflFar(c, mu, S): the far water's color (0..255) with the reflected scene over it by Schlick's Fresnel at the cosine mu (the far sea has
+ * no normal of its own: its waves are under a pixel).
  */
 export const REFLECT_GLSL = `
-uniform highp sampler2D uRefl; // the water's reflection (water-reflect-view.js): rgb the reflected scene in the frame's encoding, a the sky's share (1: nothing reflected)
-vec3 reflOver(vec3 sky, vec3 n, vec3 up, vec3 cr, vec3 cu, vec2 S, float focal, float k) {
+uniform highp sampler2D uRefl; // the water's reflection (water-reflect-view.js): rgb the reflected scene in the frame's encoding, premultiplied by its share; a the sky's share (1: nothing reflected); mipmapped
+vec3 reflOver(vec3 sky, vec3 n, vec3 up, vec3 cr, vec3 cu, vec2 S, float focal, float sig2) {
   vec3 dn = n - up;
   vec2 o = clamp(vec2(dot(dn, cr), -dot(dn, cu)) * (${f(PUSH)} * focal), vec2(-${f(MAX_PUSH)} * S.y), vec2(${f(MAX_PUSH)} * S.y));
-  vec4 r = textureLod(uRefl, clamp((gl_FragCoord.xy + o) / S, vec2(0.0), vec2(1.0)), 0.0);
-  return mix(sky, r.rgb * 255.0, (1.0 - r.a) * k);
+  // (the waves too small to draw blur the mirror: their slopes' spread, as an angle on the reflected view's texels, picks the mip)
+  float lod = log2(max(1.0, sqrt(max(sig2, 0.0)) * focal * (float(textureSize(uRefl, 0).y) / S.y) * ${f(BLUR)}));
+  vec4 r = textureLod(uRefl, clamp((gl_FragCoord.xy + o) / S, vec2(0.0), vec2(1.0)), lod);
+  return sky * r.a + r.rgb * 255.0;
 }
 vec3 reflFar(vec3 c, float mu, vec2 S) {
-  vec4 r = textureLod(uRefl, gl_FragCoord.xy / S, 0.0);
+  vec4 r = textureLod(uRefl, gl_FragCoord.xy / S, ${f(FAR_LOD)});
   float m = 1.0 - clamp(mu, 0.0, 1.0), m2 = m * m, F = 0.02 + 0.98 * m2 * m2 * m;
-  return mix(c, r.rgb * 255.0, (1.0 - r.a) * F);
+  return c * (1.0 - (1.0 - r.a) * F) + r.rgb * (255.0 * F);
 }
 `;
 
 /** The near sea's calls (its block's names: the picture's size and focal length, the camera's axes in the sea's frame). */
 export const REFLECT_SEA_GLSL = `${REFLECT_GLSL}
-vec3 reflSky(vec3 sky, vec3 n, vec3 u, float sig2) { return reflOver(sky, n, u, uS[SH_CR].xyz, uS[SH_CU].xyz, uS[SH_VIEW].xy, uS[SH_VIEW].z, clamp(1.0 - sig2 * 8.0, 0.3, 1.0)); }
+vec3 reflSky(vec3 sky, vec3 n, vec3 u, float sig2) { return reflOver(sky, n, u, uS[SH_CR].xyz, uS[SH_CU].xyz, uS[SH_VIEW].xy, uS[SH_VIEW].z, sig2); }
 vec3 reflSeaFar(vec3 c, float mu) { return reflFar(c, mu, uS[SH_VIEW].xy); }
 `;
 
 /** The lakes' calls (their block's names, body frame). */
 export const REFLECT_LAKES_GLSL = `${REFLECT_GLSL}
-vec3 reflLake(vec3 sky, vec3 N, vec3 up, float rough) { return reflOver(sky, N, up, uL[LH_RGT].xyz, uL[LH_UPC].xyz, uL[LH_VIEW].xy, uL[LH_VIEW].z, clamp(1.0 - rough * 8.0, 0.3, 1.0)); }
+vec3 reflLake(vec3 sky, vec3 N, vec3 up, float rough) { return reflOver(sky, N, up, uL[LH_RGT].xyz, uL[LH_UPC].xyz, uL[LH_VIEW].xy, uL[LH_VIEW].z, rough); }
 `;
 
 /** The march's steps over the picture (each farther than the last by MARCH_GROW) and the refinement's halvings after a crossing. */
@@ -48,7 +51,7 @@ export const MARCH_STEPS = 24, MARCH_GROW = 1.45, REFINE = 5;
 /**
  * The resolve: one full-screen triangle at the reflected view's size. For each pixel, the ray of the main picture's matching pixel meets the water's sphere (or misses it: nothing);
  * the planar view's pixel there where it has something (its depth over 0), else, with the march on, the ray reflected off the mean water marched over the main frame's depth.
- * Out: rgb the reflected scene, a the sky's share.
+ * Out: rgb the reflected scene premultiplied by its share, a the sky's share.
  */
 export const RESOLVE_FS = `#version 300 es
 precision highp float;
@@ -123,5 +126,5 @@ void main() {
     }
   }
   cov = clamp(cov, 0.0, 1.0) * fade;
-  oColor = vec4(col, 1.0 - cov);
+  oColor = vec4(col * cov, 1.0 - cov); // (premultiplied: the mips blur the reflected scene and its share together)
 }`;

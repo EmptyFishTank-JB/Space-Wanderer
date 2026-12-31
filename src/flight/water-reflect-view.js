@@ -53,8 +53,9 @@ export class GpuReflect {
     gl.activeTexture(gl.TEXTURE0 + IN.uPC);
     this.tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, this.float ? gl.RGBA16F : gl.RGBA8, w, h);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.levels = 1 + Math.floor(Math.log2(Math.max(w, h))); // (mipmapped: the water's roughness blurs the mirror by reading a coarser level)
+    gl.texStorage2D(gl.TEXTURE_2D, this.levels, this.float ? gl.RGBA16F : gl.RGBA8, w, h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.bindTexture(gl.TEXTURE_2D, null);
     this.fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
@@ -88,6 +89,7 @@ export class GpuReflect {
     gl.bindVertexArray(null);
     for (const k of Object.values(IN)) bind(k, null); // (the frames' slots let go: the next pass draws into one of them)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    bind(IN.uPC, this.tex); gl.generateMipmap(gl.TEXTURE_2D); bind(IN.uPC, null); // (the mips: the rough water's blur)
   }
   /** The reflection the water reads, on its unit: the resolve's target, or nothing reflected. */
   bindOut(on) {
@@ -187,8 +189,10 @@ function viewClass(Base) {
 /** The state (one: the reflected view is the main view's, and there is one card). */
 const S = { F: null, gen: -1, view: null, ctx: null, plan: null, owner: null, frame: 0, done: -1, ok: false, size: null };
 
-/** The level the game asks (the setting, or the address's ?reflect=). */
-export const reflectLevel = () => levelOf(gfx('waterReflect'));
+/** For the tools and the tests: a level ('off', 'low', 'high') over the setting's, or undefined for the setting's again. */
+export const REFLECT_FORCE = { level: undefined };
+/** The level the game asks (the setting, or the address's ?reflect=; REFLECT_FORCE over both). */
+export const reflectLevel = () => levelOf(REFLECT_FORCE.level ?? gfx('waterReflect'), REFLECT_FORCE.level ? '' : undefined);
 
 /**
  * Before a flight frame (render-post.js GraphicsRenderer.render, first thing): the reflected view drawn where this frame has water to reflect in. main: the renderer about to draw;
@@ -266,3 +270,19 @@ export function reflectBind(main, R, F) {
 
 /** For the tools: the reflected view's frame and the plan of the last frame (null where none). */
 export const reflectState = () => ({ F: S.F, plan: S.plan, ok: S.ok, size: S.size, view: S.view, frameOf: () => (S.F ? S.F : frameOf(gpuDevice())) });
+/**
+ * For the tools' pictures only (a readback, counted as a capture): the reflected view's picture and the resolve's, RGBA8 rows top down: { w, h, view, out } (out's alpha: the sky's share),
+ * or null where none was drawn.
+ */
+export function reflectCapture() {
+  const G = gpuReflect();
+  if (!G || !G.tex || !S.size) return null;
+  const gl = G.gl, { w, h } = S.size, out = new Uint8Array(w * h * 4);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, G.fb);
+  gl.readBuffer(gl.COLOR_ATTACHMENT0);
+  if (G.float) { const f = new Float32Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, f); for (let i = 0; i < f.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(f[i] * 255))); }
+  else gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  const view = S.F && S.F.slots && S.F.w === w && S.F.h === h ? S.F.capture() : null;
+  return { w, h, view: view ? Array.from(view) : null, out: Array.from(out) };
+}

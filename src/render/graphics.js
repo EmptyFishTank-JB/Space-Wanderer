@@ -25,7 +25,7 @@ export const GFX = [
   { id: 'shadows', label: 'SHADOWS', values: [false, true], names: ['OFF', 'ON'], note: 'SHIPS CAST THEIR SHADOWS ON THE GROUND' },
   { id: 'detail', label: 'GROUND DETAIL', values: ['low', 'high'], names: ['LOW', 'HIGH'], note: 'HIGH: ROCKS, PLANTS AND HERDS ON THE GROUND CLOSE UP' },
   { id: 'clouds3d', label: 'CLOUDS', values: ['sheet', 'low', 'high'], names: ['FLAT SHEET', 'VOLUME LOW', 'VOLUME HIGH'], note: 'GPU: CLOUDS A DECK TO FLY THROUGH, LIT, WITH SHADOWS. THE SHEET IS CHEAPER' },
-  { id: 'waterReflect', label: 'WATER REFLECTIONS', values: ['off', 'low', 'high'], names: ['OFF', 'LOW', 'HIGH'], note: 'GPU: THE SEA AND LAKES MIRROR SHIPS, STATIONS AND THE SHORE. HIGH: SHARPER, FAR WATER TOO' }, // (src/flight/water-reflect.js)
+  { id: 'waterReflect', label: 'WATER REFLECTIONS', values: ['off', 'low', 'high'], names: ['OFF', 'LOW', 'HIGH'], note: 'GPU: SEA AND LAKES MIRROR SHIPS, STATIONS, SHORES. HIGH: SHARPER, FAR WATER TOO' }, // (src/flight/water-reflect.js)
   { id: 'dof', label: 'DEPTH OF FIELD', values: [false, true], names: ['OFF', 'ON'], note: 'THE CHASE CAMERA ONLY: IN FOCUS AT YOUR CRAFT, WHAT IS FAR BEHIND IT BLURRED' },
   { id: 'upscale', label: 'UPSCALING', values: ['pixel', 'sharp', 'smooth'], names: ['PIXEL', 'SHARP', 'SMOOTH'], note: 'PIXEL: HARD SQUARES. SHARP: SQUARES ALL ONE SIZE, SOFT JOINS. SMOOTH: BLENDED' },
   { id: 'sharpen', label: 'SHARPENING', values: [false, true], names: ['OFF', 'ON'], note: 'EDGES AND DETAIL CRISPER, AFTER THE ANTI-ALIASING' },

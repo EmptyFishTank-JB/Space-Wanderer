@@ -26,7 +26,10 @@ export const CLIP_EPS = 0.05;
 /** The reflection faded with the distance to the water it is seen in (m, where it starts and where it is gone): far off, the waves a pixel holds break the mirror up. */
 export const FADE_M = [9000, 45000];
 /** The waves' push on the lookup: pixels of the picture per unit of the normal's tilt, at the reference focal length (the picture's 320 x 180 at 1X); capped at MAX_PUSH of the picture's height. */
-export const PUSH = 0.9, MAX_PUSH = 0.06;
+export const PUSH = 0.6, MAX_PUSH = 0.05;
+/** The blur of the waves under a pixel: the reflected ray's spread (twice the slopes' deviation) times the share of it an object near the water shows (about a sixth), as texels of the reflected view.
+ * The far water's blur: a fixed mip (its waves are all under a pixel, their spread unknown there). */
+export const BLUR = 0.35, FAR_LOD = 1.5;
 
 /** The level asked: ?reflect=off|low|high on the address, else the setting's (gfx('waterReflect')), else 'high'. */
 export function levelOf(setting, search = (typeof location !== 'undefined' && location.search) || '') {
