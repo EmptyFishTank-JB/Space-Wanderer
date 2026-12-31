@@ -40,6 +40,8 @@ import { STATION_TYPES } from './stationtypes.js';
 import { previewMesh } from './preview.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 import { shipHeading, drawDart } from './sysmap-ship.js';
+import { giantStorms, stormPlace, hasWeather } from './storm-finder.js';
+import { giantMapFace, weatherClock } from './giant-mapface.js';
 import { paintStar3d, paintZone, habitableZone, companionOf, starKind } from './sysmap-star.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
@@ -344,9 +346,10 @@ const balls = new Map();
  * toward the world), turned by its own spin, lit from `light` (world, toward the star) over `amb` of ambient.
  * Returns a canvas 2r+1 square, the world centered on it. key: kept and repainted only when it changes. win: only a
  * window of that square painted ({ x, y, w, h }, px from its top left, reaching past it as it likes), onto a canvas the
- * window's size: a ball much bigger than the view costs only what shows.
+ * window's size: a ball much bigger than the view costs only what shows. face: a giant's face from the flight's own clouds (giant-mapface.js:
+ * { data } on the texture's grid) in place of its texture, its storms where the flight has them.
  */
-export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null, win = null) {
+export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null, win = null, face = null) {
   const id = win ? `${b.id}:w` : `${b.id}:${r}`, n = 2 * r + 1; // (a window's canvas kept by its world alone: its size and radius change as the view glides, the key says when to repaint)
   const x0 = win ? win.x : 0, y0 = win ? win.y : 0, w = win ? win.w : n, h = win ? win.h : n;
   const k = key && win ? `${key}|${x0},${y0},${w},${h}` : key;
@@ -377,8 +380,9 @@ export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null, win 
       const lat = Math.asin(Math.max(-1, Math.min(1, a))), lon = Math.atan2(e2, e1);
       const fu = Math.floor((((lon / (Math.PI * 2)) * TEX_W) % TEX_W + TEX_W) % TEX_W), fv = Math.max(0, Math.min(TEX_H - 1, Math.floor((lat / Math.PI + 0.5) * (TEX_H - 1))));
       const t = (fv * TEX_W + fu) * 3;
-      let c0 = flat ? flat[0] : tex.data[t], c1 = flat ? flat[1] : tex.data[t + 1], c2 = flat ? flat[2] : tex.data[t + 2];
-      if (tex && tex.clouds) { const k = tex.clouds[fv * TEX_W + fu] / 255; c0 += (CC[0] - c0) * k; c1 += (CC[1] - c1) * k; c2 += (CC[2] - c2) * k; }
+      const D = face ? face.data : tex && tex.data;
+      let c0 = flat ? flat[0] : D[t], c1 = flat ? flat[1] : D[t + 1], c2 = flat ? flat[2] : D[t + 2];
+      if (tex && tex.clouds && !face) { const k = tex.clouds[fv * TEX_W + fu] / 255; c0 += (CC[0] - c0) * k; c1 += (CC[1] - c1) * k; c2 += (CC[2] - c2) * k; }
       const lam = Lr * dx + Lu * dy + Lb * nz, sh = amb + (1 - amb) * clamp01(lam * 1.05 + 0.05);
       let o0 = c0 * sh, o1 = c1 * sh, o2 = c2 * sh;
       if (thick) { const k = Math.pow(1 - nz, 3) * rimK; o0 += (rim[0] - o0) * k; o1 += (rim[1] - o1) * k; o2 += (rim[2] - o2) * k; }
@@ -955,6 +959,19 @@ export const focusBack = (F) => (F && F.back) || null;
  * from the world's middle), item (as the map's items are, for the panels) }]. With ui.focus.seek set and the pick round
  * the far side, ui.focus.seekTo is left with the yaw and pitch that would bring it round.
  */
+/** A giant's storm's color on its map: an electric violet, the lightning's, apart from the ports' and the waypoints'. */
+export const STORM_C = [205, 170, 255];
+/**
+ * A storm's mark (storm-finder.js): a broken ring round it as wide as its clouds are on the ball (rr px, at least 4), so the storm itself shows inside,
+ * flickering white now and then (as often as it flashes), on a dark backing.
+ */
+function stormIcon(ctx, x, y, rr, t, sm) {
+  const n = Math.max(12, Math.round(rr * 6)), flick = hash(Math.floor(t * 8), 7, (sm.lat * 1000) | 0) < Math.min(0.5, (sm.perMin / 60 / 8) * 4);
+  const pts = [];
+  for (let i = 0; i < n; i++) { if (i % 4 === 3) continue; const a = (i / n) * Math.PI * 2; pts.push([Math.round(x + Math.cos(a) * rr), Math.round(y + Math.sin(a) * rr)]); }
+  for (const [px, py] of pts) rectOf(ctx, [0, 0, 0], px - 1, py - 1, 3, 3, 0.3);
+  for (const [px, py] of pts) rectOf(ctx, flick ? [255, 255, 255] : STORM_C, px, py, 1, 1, 0.95);
+}
 /** Your own marker's color on the maps: a pale cyan, apart from the ports' and the settlements'. */
 const YOU_C = [190, 255, 235];
 /** A surface waypoint's color on the globe, and the one in use (src/flight/waypoint.js). */
@@ -998,6 +1015,8 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     ...aerostatsOf(scene).filter((sp) => sp.body === b).map((sp) => ({ id: `spire:${sp.id}`, kind: 'aerostat', name: sp.name, p: v3.mul(spinOf(v3.norm(sp.P)), b.R + sp.altKm), k: 1, sp })),
     ...sts.map((st) => ({ id: stationKey(scene, st), kind: 'station', name: st.name, p: st.off, k: null, st })),
     ...moons.map((m) => ({ id: m.id, kind: 'moon', name: m.name, p: v3.sub(m.c, b.c), k: null, m })),
+    // (a giant's storms, where the weather has them now: storm-finder.js; picked, targeted and flown to as a port is)
+    ...giantStorms(b, scene.mt || 0).map((sm) => ({ id: sm.id, kind: 'storm', name: sm.name, p: v3.mul(fromBody(b, stormPlace(b, sm).n), b.R), k: 1, sm })),
   ];
   // (as shown: radii from the world's middle; round the far side: behind the world's middle and, for what's off the
   // ground, behind the ball too; that's the same however the view's moved or zoomed)
@@ -1068,6 +1087,11 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   // (a moon's ball grows as the view comes in on it, past the size it has from out at the whole world)
   const mCap = Math.round(5 * Math.max(1, Rpx / Math.max(8, Math.min(RPX_CAP, fit))));
   for (const s of spots) {
+    if (s.kind === 'storm') {
+      const n = v3.norm(s.p), q = toScreen(s.p, 1);
+      things.push({ id: s.id, kind: 'storm', name: s.name, at: [q.x, q.y], r: Math.max(4, Math.min(40, Math.round((s.sm.widthKm / 2 / b.R) * Rpx))), hidden: q.z < 0, dir: n, item: { id: s.id, name: s.name, kind: 'storm', storm: s.sm, bodyId: b.id } });
+      continue;
+    }
     if (s.kind === 'settlement' || s.kind === 'aerostat') {
       // a settlement on the ground where it stands; an aerostat high in its air (Sagan Spire, over Mavis 1102), over the
       // clouds where it holds station
@@ -1132,13 +1156,14 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   sheet(false);
   ringPass(false);
   for (const fn of behind) fn();
-  const bw = winOf(Rpx);
-  ctx.drawImage(paintBall(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), 0.38, key, bw), bw ? 0 : bx0 - Rpx, bw ? VY : by0 - Rpx);
+  const bw = winOf(Rpx), face = hasWeather(b) ? giantMapFace(b, map.texSeed, weatherClock(scene), scene.mt || 0) : null; // (a giant: its face from the flight's own clouds once made, giant-mapface.js)
+  ctx.drawImage(paintBall(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), 0.38, face ? `${key}:face${face.stamp}` : key, bw, face), bw ? 0 : bx0 - Rpx, bw ? VY : by0 - Rpx);
   sheet(true);
   ringPass(true);
   for (const fn of front) fn();
   // its settlements, standing on the ground where they are (round the far side, not shown)
   for (const th of things) {
+    if (th.kind === 'storm' && !th.hidden) { const sm = th.item.storm; stormIcon(ctx, Math.round(th.at[0]), Math.round(th.at[1]), th.r, t, sm); label(`${String(th.name).toUpperCase()} ${Math.max(1, Math.round(sm.perMin))}/MIN`, th.at[0] + th.r + 3, th.at[1] - th.r - 4, th.id === target ? AMBER : STORM_C, true); continue; }
     if (th.kind === 'aerostat' && !th.hidden) {
       // its icon: the envelope, a stem down to the pads
       const x = Math.round(th.at[0]), y = Math.round(th.at[1]);
@@ -1207,7 +1232,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   if (F.seek && pick.dir) {
     // round the far side: the yaw and pitch that face it (a settlement or an aerostat head on; what orbits, a little to
     // the side)
-    const surf = pick.kind === 'settlement' || pick.kind === 'aerostat', d = pick.dir, yaw = Math.atan2(d[0], -d[1]) + (surf ? 0 : 0.55);
+    const surf = pick.kind === 'settlement' || pick.kind === 'aerostat' || pick.kind === 'storm', d = pick.dir, yaw = Math.atan2(d[0], -d[1]) + (surf ? 0 : 0.55);
     const pitch = surf ? Math.max(-1.2, Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, d[2]))))) : F.pitch;
     F.seekTo = pick.hidden || surf ? { yaw, pitch } : null;
     if (!F.seekTo) F.seek = false;
@@ -1250,13 +1275,14 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   } else {
     (map.describe ? map.describe(pick.item) : [pick.name]).forEach((l, i) => { for (const s2 of wrap(l, 24)) { if (yy > H - 34) return; text(ctx, s2.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
     // where it is: a settlement's or an aerostat's coordinates, a station's over the ground below it
-    if ((pick.kind === 'settlement' || pick.kind === 'aerostat' || pick.kind === 'station') && pick.dir) {
+    if ((pick.kind === 'settlement' || pick.kind === 'aerostat' || pick.kind === 'station' || pick.kind === 'storm') && pick.dir) {
       const ll = latLonOfDir(b, toBody(b, pick.dir)), l = fmtLatLon(ll.lat, ll.lon, pick.kind === 'station' ? 1 : 3);
       text(ctx, pick.kind === 'station' ? 'OVER' : 'AT', 218 + SX, H - 32, DIM);
       text(ctx, l, 312 + SX - textWidth(l), H - 32, WHITE);
     }
-    // (a moon, or a port: zoomed on in, its own view; map.intoLine says how with a controller)
-    text(ctx, map.intoLine || `${map.zoomKey || 'SPACE'}: ZOOM INTO IT`, 218 + SX, H - 24, LAND_C);
+    // (a moon, or a port: zoomed on in, its own view; map.intoLine says how with a controller; a storm: targeted, and flown to)
+    if (pick.kind === 'storm') text(ctx, map.stormLine || 'HOLD ENTER: PLOT A COURSE', 218 + SX, H - 24, STORM_C);
+    else text(ctx, map.intoLine || `${map.zoomKey || 'SPACE'}: ZOOM INTO IT`, 218 + SX, H - 24, LAND_C);
   }
   text(ctx, sep(map.hint || 'DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  ENTER TARGET  ESC BACK'), 4, H - 9, DIM);
   return things;

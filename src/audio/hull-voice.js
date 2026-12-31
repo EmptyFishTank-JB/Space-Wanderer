@@ -41,6 +41,13 @@ export const popRate = (x, f) => Math.min(HULL.POP_MAX, HULL.POP_K * Math.max(0,
 /** The pitch the hull's sounds take at f: thin and high in the upper air, deep near the rating and past (a share of the sound's own pitch). */
 export const pitchOf = (f) => 1.2 - 0.5 * Math.min(1, f / HULL.FULL);
 
+/**
+ * How loud each sound is at f (0..1, before the pilot's own share): a floor that is heard over the engines even near the cloud tops (2026-12-31: the owner heard none,
+ * the creaks there at a tenth of the engines' level), climbing to full at the rating. A tick is quieter, a scatter of small ones.
+ */
+export const LOUD = { hullCreak: [0.6, 0.4], hullGroan: [0.65, 0.35], hullPop: [0.55, 0.45], hullTick: [0.45, 0.25] };
+export const loudOf = (name, f) => { const [a, b] = LOUD[name] || [0.5, 0.5]; return a + b * clamp01(f); };
+
 /** A new voice's state. seed: anything (a craft's, a session's): two hulls side by side don't creak together. */
 export const newHullVoice = (seed = 1) => ({ seed: seed | 0, t: null, bar: null, x: 0, strain: 0, levelT: 0, ticks: [], quietUntil: -1 });
 
@@ -64,7 +71,7 @@ export function hullVoiceStep(V, { t, bar, rated, burn = false, redline = false 
     if (V.levelT >= HULL.LEVEL_S && V.strain >= 0.5) {
       const n = Math.min(6, Math.round(V.strain) + 1);
       let at = t;
-      for (let i = 0; i < n; i++) { at += 0.15 + 0.55 * h01(Math.floor(t * 20), i, V.seed ^ 0x71c); V.ticks.push({ at, k: 0.25 + 0.35 * h01(Math.floor(t * 20), i + 9, V.seed) * (0.5 + 0.5 * clamp01(f)) }); }
+      for (let i = 0; i < n; i++) { at += 0.15 + 0.55 * h01(Math.floor(t * 20), i, V.seed ^ 0x71c); V.ticks.push({ at, k: loudOf('hullTick', f) * (0.7 + 0.3 * h01(Math.floor(t * 20), i + 9, V.seed)) }); }
       V.strain = 0;
     }
   } else V.levelT = 0;
@@ -72,9 +79,9 @@ export function hullVoiceStep(V, { t, bar, rated, burn = false, redline = false 
   for (let s = Math.floor(V.t / SLOT_S) + 1, s1 = Math.floor(t / SLOT_S); s <= s1; s++) {
     if (quiet) break;
     const jitter = (k) => 1 + 0.16 * (h01(s, k, V.seed) - 0.5);
-    if (h01(s, 1, V.seed) < gr * SLOT_S) out.push({ name: 'hullGroan', k: 0.5 + 0.5 * clamp01(f), pitch: p0 * jitter(2), rumble: 0.35 + 0.5 * clamp01(f) });
-    else if (h01(s, 3, V.seed) < cr * SLOT_S) out.push({ name: 'hullCreak', k: 0.3 + 0.7 * clamp01(f), pitch: p0 * jitter(4), rumble: 0 });
-    if (h01(s, 5, V.seed) < pr * SLOT_S) out.push({ name: 'hullPop', k: 0.35 + 0.65 * clamp01(f), pitch: p0 * jitter(6), rumble: 0.15 * clamp01(f) });
+    if (h01(s, 1, V.seed) < gr * SLOT_S) out.push({ name: 'hullGroan', k: loudOf('hullGroan', f), pitch: p0 * jitter(2), rumble: 0.35 + 0.5 * clamp01(f) });
+    else if (h01(s, 3, V.seed) < cr * SLOT_S) out.push({ name: 'hullCreak', k: loudOf('hullCreak', f), pitch: p0 * jitter(4), rumble: 0 });
+    if (h01(s, 5, V.seed) < pr * SLOT_S) out.push({ name: 'hullPop', k: loudOf('hullPop', f), pitch: p0 * jitter(6), rumble: 0.15 * clamp01(f) });
   }
   // the settling ticks as they come due (dropped while quiet)
   for (let i = V.ticks.length - 1; i >= 0; i--) if (V.ticks[i].at <= t) { const tk = V.ticks.splice(i, 1)[0]; if (!quiet) out.push({ name: 'hullTick', k: tk.k, pitch: p0, rumble: 0 }); }

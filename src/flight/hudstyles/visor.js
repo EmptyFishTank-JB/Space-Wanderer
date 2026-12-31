@@ -133,7 +133,7 @@ export function altLines(S) {
     const off = g.alt - (g.shown ?? g.alt), ok = g.alt >= g.min;
     if (g.star) rows.push([`DROP ${fmtAlt(g.min, body)}`, g.warn ? C.red : INK, g.warn ? 1 : 0.7]);
     else if (g.glideEnd != null) rows.push([`GLIDE END ${fmtAlt(Math.max(0, g.glideEnd), body)}`, C.blue, 0.9]);
-    else rows.push([ok ? 'SC READY' : `SC ABOVE ${fmtAlt(Math.max(0.01, g.min - off), body)}`, ok ? C.blue : INK, ok ? 0.9 : 0.6]);
+    else rows.push([ok ? 'GC READY' : `GC ABOVE ${fmtAlt(Math.max(0.01, g.min - off), body)}`, ok ? C.blue : INK, ok ? 0.9 : 0.6]);
     if (c.mode === 'glide') rows.push(['GLIDING', C.blue, 0.9]);
     else if (c.mode === 'gravity' && !g.star && g.alt < g.min * 1.6) rows.push([`DROPS AT ${fmtAlt(g.min, body)}`, C.amber, 1]);
   }

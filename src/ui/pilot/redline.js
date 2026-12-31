@@ -42,7 +42,7 @@ export function redlineOps(pl) {
    * descent, ticking as it settles; held while the burn is lit and just after one of its own hull sounds (rl). The groans rumble.
    */
   function hullVoice(rl) {
-    const s = pl.session, c = s && pl.flying && s[pl.flying];
+    const s = pl.session, c = s && (pl.flying ? s[pl.flying] : s.ship); // (walking about aboard, flying null: the ship's hull is heard round you all the more)
     if (!c || !c.air || !(c.air.rated > 0)) { if (hv) hv.t = null; return; }
     hv = hv || newHullVoice(Math.floor((s.t || 0) * 1000) ^ 0x5a17);
     for (const e of hullVoiceStep(hv, { t: s.t, bar: c.air.bar, rated: c.air.rated, burn: !!(c.redline && c.redline.on), redline: rl })) {

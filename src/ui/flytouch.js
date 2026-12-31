@@ -21,7 +21,7 @@ body.flying .walk-touch { display: none !important; }
 /** The buttons: [label, command (or 'fire', held), class]. */
 export const FLY_BUTTONS = [
   ['FIRE', 'fire', 'fire'], ['BOOST', 'boost'], ['TARGET', 'ahead'], ['NEXT', 'next'],
-  ['JUMP', 'jump'], ['SC', 'sconly'], ['DOCK', 'dock'], ['GEAR', 'gear'],
+  ['JUMP', 'jump'], ['GC', 'sconly'], ['DOCK', 'dock'], ['GEAR', 'gear'],
   ['HARDPT', 'hardpoints'], ['NAV', 'nav'], ['MAP', 'galaxy'], ['SYS', 'sysmap'],
   ['VIEW', 'view'], ['STOP', 'stop'], ['SHIP', 'right'], ['PAUSE', 'pause'],
 ];
