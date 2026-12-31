@@ -190,11 +190,17 @@ async function measure(step, round, extra, t0) {
 
 const t00 = Date.now();
 const QUERY = opt('--query', '');
-await p.goto(`${base}/?skipmenu=1&hudshot=1&system=real:sol&renderer=gpu&gpuframe=1${REAL ? '' : '&gpureal=1&terrainmat=0'}&loading=1&nearcloud=0&cloudshadow=0${QUERY ? `&${QUERY}` : ''}`);
-await until(() => !!(window.__pilot && window.__pilot.session && window.__pilot.session.scene), 300000);
-await until(() => window.__loading && !window.__loading.shown, 900000);
-await until(() => window.__pilot.session.systemId === 'real:sol', 120000);
-await wait(2000);
+try {
+  await p.goto(`${base}/?skipmenu=1&hudshot=1&system=real:sol&renderer=gpu&gpuframe=1${REAL ? '' : '&gpureal=1&terrainmat=0'}&loading=1&nearcloud=0&cloudshadow=0${QUERY ? `&${QUERY}` : ''}`);
+  await until(() => !!(window.__pilot && window.__pilot.session && window.__pilot.session.scene), 300000);
+  await until(() => window.__loading && !window.__loading.shown, 900000);
+  await until(() => window.__pilot.session.systemId === 'real:sol', 120000);
+  await wait(2000);
+} catch (e) { // (the page lost while it loads: said so, and the run ends; on a shared machine, another browser's memory may be why)
+  console.log(`the page was lost while booting: ${String(e.message || e).split('\n')[0]}`);
+  fs.mkdirSync(path.dirname(JSON_OUT), { recursive: true }); fs.writeFileSync(JSON_OUT, JSON.stringify({ card: REAL ? 'the real card' : 'SwiftShader', crashed: `at boot: ${String(e.message || e).split('\n')[0]}`, rows: [] }, null, 1));
+  await browser.close(); srv.close(); process.exit(1);
+}
 console.log(`booted in ${((Date.now() - t00) / 1000).toFixed(0)} s on ${REAL ? 'the real card' : 'SwiftShader'}`);
 const card = await p.evaluate(async () => { try { const R = await import('/src/render/gpu/residency.js'); return R.cardEstimate ? R.cardEstimate() : null; } catch { return null; } });
 if (card) console.log(`the card as the residency manager sees it: ${JSON.stringify(card)}`);

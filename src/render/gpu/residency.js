@@ -118,3 +118,11 @@ export class Residency {
 export const residency = new Residency();
 /** The page's report (tools/memory-run.mjs). */
 export const residencyReport = (n) => residency.report(n);
+// (bytes a texel of the sized formats the passes use: RGBA8, RGB8, R8, RG8, R8UI, R16F, RG16F, RGBA16F, R32F, RG32F, RGBA32F, R32UI, RGBA32UI, R11G11B10F, DEPTH24, DEPTH32F)
+const TEXEL = { 0x8058: 4, 0x8051: 3, 0x8229: 1, 0x822b: 2, 0x8232: 1, 0x822d: 2, 0x822f: 4, 0x881a: 8, 0x822e: 4, 0x8230: 8, 0x8814: 16, 0x8236: 4, 0x8d70: 16, 0x8c3a: 4, 0x81a6: 4, 0x8cac: 4 };
+/** An estimate of a texture's bytes: a sized format, its size, layers (or depth) and mip levels (each a quarter of the last). */
+export function texBytes(fmt, w, h, layers = 1, levels = 1) {
+  let b = 0;
+  for (let l = 0; l < levels; l++) b += Math.max(1, w >> l) * Math.max(1, h >> l);
+  return b * Math.max(1, layers) * (TEXEL[fmt] || 4);
+}

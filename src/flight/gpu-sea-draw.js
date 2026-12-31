@@ -10,6 +10,7 @@
 import { onSystemLeft } from '../render/resource-life.js';
 import { setHand } from './handoff-fade.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudLayers, gpuFeatureOn, gpuSkipFeature, gpuSkipKept, BUDGET_MS } from '../render/gpu/context.js';
+import { residency, texBytes } from '../render/gpu/residency.js';
 import { hashText } from '../render/gpu/skips.js';
 import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZLean } from '../render/gpu/frame.js';
@@ -352,6 +353,7 @@ export class GpuSea {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(target, t);
       if (layers) gl.texStorage3D(target, levels, fmt, w, h, layers); else gl.texStorage2D(target, levels, fmt, w, h);
+      residency.add('sea waves', { category: 'targets', bytes: texBytes(fmt, w, h, layers, levels), pinned: true }); // (reported: residency.js)
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
       return t;
     };
