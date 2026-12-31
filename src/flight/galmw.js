@@ -3,7 +3,7 @@
 // galmacro.js: the galaxy's light, the proxy points, each star a dot, the settled ones ringed, their stems and
 // footprints close in, the jump lanes), then the landmarks: the settled regions, the arms' names, Sol and Sagittarius
 // A*. drawGalaxy (panels.js) draws the rest: the route, you, the names, the side panel.
-import { text, textWidth, css, mix } from '../render/gfx.js';
+import { text, textWidth, css, mix, hypot2, hypot3 } from '../render/gfx.js';
 import { mapLayer, addPx, addDisc, addLine } from '../render/galmacro.js';
 import { SECTOR_LY, sectorName, sectorIndex } from './sectors.js';
 import { GLINT } from './galview.js';
@@ -49,7 +49,7 @@ export function drawMwGrid(ctx, v, z0, proj, near = 0.3, card = false) {
 function layGrid(v, z0, proj, near, card = false) {
   const sets = card ? gridTiersCard(v.dist) : gridTiers(v.dist), buckets = new Map(), cx = v.center[0], cy = v.center[1], { C, f, r, u } = v, m = card && gridCardMix(v.dist) > 0 ? 16 : 10; // (the card's middle zooms: finer, for the fade from the focus)
   // (how far a step along x, and along y, moves on the screen at unit depth: the lines' crowding)
-  const kx = FOC * Math.hypot(r[0], u[0]), ky = FOC * Math.hypot(r[1], u[1]);
+  const kx = FOC * hypot2(r[0], u[0]), ky = FOC * hypot2(r[1], u[1]);
   // (stage 5: the points in arrays kept for the purpose, projected with no array made for a point: the same numbers as before)
   const X = GX, Y = GY, Z = GZ, PJ = proj.xyz || ((x, y, z) => proj([x, y, z]));
   let best = null;
@@ -74,7 +74,7 @@ function layGrid(v, z0, proj, near, card = false) {
         for (let i = 0; i < m; i++) {
           const za = Z[i], zb = Z[i + 1];
           if (za < near && zb < near) continue;
-          const rr = Math.hypot((X[i] + X[i + 1]) / 2 - cx, (Y[i] + Y[i + 1]) / 2 - cy), zm = Math.max(near, (za + zb) / 2);
+          const rr = hypot2((X[i] + X[i + 1]) / 2 - cx, (Y[i] + Y[i + 1]) / 2 - cy), zm = Math.max(near, (za + zb) / 2);
           const q8 = Math.round(G.a * zero * (1 - smoothstep(f0, f1, rr)) * smoothstep(c0, c1, spread / zm) * 40);
           if (q8 <= 0) continue;
           const ax = X[i], ay = Y[i], bx = X[i + 1], by = Y[i + 1];
@@ -166,7 +166,8 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   const sel = gal.stars[ui.sel];
   // the jump lanes, faint; brighter where they meet the pick
   if (gal.lanes && M.laneA > 0) {
-    for (const [a, b] of gal.lanes) {
+    for (let li = 0; li < gal.lanes.length; li++) {
+      const a = gal.lanes[li][0], b = gal.lanes[li][1];
       const pa = proj(a.pos), pb = proj(b.pos);
       if (!pa || !pb) continue;
       const hot = sel && (a.id === sel.id || b.id === sel.id), fade = Math.max(0.04, Math.min(0.16, (0.16 * cam.dist) / Math.min(pa.z, pb.z)));
@@ -190,12 +191,13 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   // sight is over (panels.js: pickAt over the feet round the sight's middle, the same rule and order: gal.mwOver, for the middle gal.mwOverAt))
   const bub = (gal.mwBub = []), T0 = v.target, cq = T0 ? (proj.xyz ? proj.xyz(T0[0], T0[1], z0) : proj([T0[0], T0[1], z0])) : null, ocx = cq ? cq.x : v.cx, ocy = cq ? cq.y : v.cy;
   let over = null, overD = MAP_PICK_R;
-  for (const s of gal.stars) {
+  for (let si = 0, all = gal.stars; si < all.length; si++) { // (indexed: a for-of of 12,000 a frame made an iterator result each where V8 leaves this unoptimized: docs/engine/cpu-frame2.md)
+    const s = all[si];
     s.at = null; s.foot = null; s.rpx = 0;
     if (s.isHere) { // (your own system: drawn as yours by panels.js; here only placed, its foot and its dot, so the sight, the mouse and the keys pick it)
       if (s.hidden) continue;
       const ft = proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0]), q = proj(s.pos);
-      if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); const dd = Math.hypot(ft.x - ocx, ft.y - ocy); if (dd < overD) { overD = dd; over = s; } }
+      if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); const dd = hypot2(ft.x - ocx, ft.y - ocy); if (dd < overD) { overD = dd; over = s; } }
       if (inWin(q)) s.at = [q.x, q.y];
       continue;
     }
@@ -209,7 +211,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
       const p = s.pos, d0 = p[0] - PC.C0, d1 = p[1] - PC.C1, d2 = p[2] - PC.C2;
       if (k > 0.25) {
         const e2 = z0 - PC.C2, fz = d0 * PC.f0 + d1 * PC.f1 + e2 * PC.f2;
-        if (fz >= 0.3) { const fx = PC.cx + (PC.FOC * (d0 * PC.r0 + d1 * PC.r1 + e2 * PC.r2)) / fz, fy = PC.cy - (PC.FOC * (d0 * PC.u0 + d1 * PC.u1 + e2 * PC.u2)) / fz; if (fx > -4 && fx < v.MW + 4 && fy > 14 && fy < v.H) { s.foot = [fx, fy]; footList.push(s); const dd = Math.hypot(fx - ocx, fy - ocy); if (dd < overD) { overD = dd; over = s; } } }
+        if (fz >= 0.3) { const fx = PC.cx + (PC.FOC * (d0 * PC.r0 + d1 * PC.r1 + e2 * PC.r2)) / fz, fy = PC.cy - (PC.FOC * (d0 * PC.u0 + d1 * PC.u1 + e2 * PC.u2)) / fz; if (fx > -4 && fx < v.MW + 4 && fy > 14 && fy < v.H) { s.foot = [fx, fy]; footList.push(s); const dd = hypot2(fx - ocx, fy - ocy); if (dd < overD) { overD = dd; over = s; } } }
       }
       const z = d0 * PC.f0 + d1 * PC.f1 + d2 * PC.f2;
       if (z < 0.3) continue;
@@ -223,7 +225,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
     } else {
       q = proj(s.pos);
       // (where its stem meets the grid, drawn or not, even with the star itself off the screen: what the sight snaps to)
-      if (k > 0.25) { const ft = (proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0])); if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); const dd = Math.hypot(ft.x - ocx, ft.y - ocy); if (dd < overD) { overD = dd; over = s; } } }
+      if (k > 0.25) { const ft = (proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0])); if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); const dd = hypot2(ft.x - ocx, ft.y - ocy); if (dd < overD) { overD = dd; over = s; } } }
       if (!inWin(q)) continue;
       if (k > 0.25) { s.at = [q.x, q.y]; atList.push(s); }
     }
@@ -235,7 +237,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
       // the far side of the cube isn't a forest of them)
       // (only the systems within the stem radius of the grid's center have them, fading out toward its edge: a sphere
       // round the center, so a system far above or below the grid doesn't stem to it either)
-      const off = Math.hypot(s.pos[0] - v.center[0], s.pos[1] - v.center[1], s.pos[2] - z0);
+      const off = hypot3(s.pos[0] - v.center[0], s.pos[1] - v.center[1], s.pos[2] - z0);
       const fade = stemFade(cam.dist, q.z) * k * stemRadiusFade(off, stemR), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
       if (foot && fade > 0.05) {
         stemmed = true; footR = Math.max(0.2, cam.dist * 0.016);
@@ -248,14 +250,15 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
       }
     }
     // the settled mark's own reach, from its own radius (the footprint mark is drawn without a stem; it follows this, not the stem's)
-    const markA = s.inhabited && marker !== 'off' && markR > 0 ? stemRadiusFade(Math.hypot(s.pos[0] - v.center[0], s.pos[1] - v.center[1], s.pos[2] - z0), markR) : 0;
+    const markA = s.inhabited && marker !== 'off' && markR > 0 ? stemRadiusFade(hypot3(s.pos[0] - v.center[0], s.pos[1] - v.center[1], s.pos[2] - z0), markR) : 0;
     if (markA > 0.02 && marker === 'foot') footR = Math.max(0.2, cam.dist * 0.016);
     if (deck && (realV || !(markA > 0.02))) continue; // (the deck draws the star; only a settled mark is the processor's)
     todo.push({ s, q, k, c, stemmed, footR, isJ, markA });
   }
   if (deck) deck.end();
   gal.mwOver = over; gal.mwOverAt = [ocx, ocy];
-  for (const { s, q, k, c, footR, isJ, markA } of todo) {
+  for (let ti = 0; ti < todo.length; ti++) {
+    const { s, q, k, c, footR, isJ, markA } = todo[ti];
     // (fainter the farther from the camera, so the near ones read; settled ones bigger while close in)
     const depth = s.exempt || s === sel || isJ ? 1 : Math.max(0.3, Math.min(1, (1.8 * cam.dist) / q.z));
     if (!deck) drawStar(R, s, q, k, depth, s.exempt || s === sel || isJ, c, realV, popK, sizeK);
@@ -380,7 +383,7 @@ export function drawMwMarks(ctx, gal, ui, proj, boxes) {
       const q = proj(r.pos);
       if (!q || q.x < 20 || q.x > v.MW - 20 || q.y < 30 || q.y > v.H - 30) continue;
       if (!places.has(r.name)) places.set(r.name, []);
-      places.get(r.name).push({ q, d: Math.hypot(q.x - v.cx, q.y - v.cy) });
+      places.get(r.name).push({ q, d: hypot2(q.x - v.cx, q.y - v.cy) });
     }
     for (const [name, list] of places) {
       const label = name.toUpperCase(), tw = textWidth(label);
@@ -427,7 +430,7 @@ export function drawMwSectors(ctx, v, z0, proj, near = 0.3, card = false) {
       let prev = null, pr = 0;
       for (let i = 0; i <= m; i++) {
         const w = (axis ? cx : cy) - ext + (2 * ext * i) / m, x = axis ? w : at, y = axis ? at : w;
-        const z = (x - C[0]) * f[0] + (y - C[1]) * f[1] + (z0 - C[2]) * f[2], rr = Math.hypot(x - cx, y - cy);
+        const z = (x - C[0]) * f[0] + (y - C[1]) * f[1] + (z0 - C[2]) * f[2], rr = hypot2(x - cx, y - cy);
         const pt = z >= near ? proj([x, y, z0]) : null;
         if (prev && pt) {
           const q8 = Math.round(A * (1 - smoothstep(0.6 * ext, ext, (rr + pr) / 2)) * (card ? gridFocusFade(v.dist, (rr + pr) / 2) : 1) * 16);
@@ -461,7 +464,7 @@ export function drawMwSectorNames(ctx, ui, v, z0, proj, boxes, max = 14, card = 
   for (let i = here[0] - r; i <= here[0] + r; i++) for (let j = here[1] - r; j <= here[1] + r; j++) {
     const idx = [i, j, here[2]], q = proj([i * S, j * S, z0]);
     if (!q || q.x < 6 || q.x > v.MW - 6 || q.y < 24 || q.y > v.H - 24) continue;
-    cand.push({ idx, q, d: Math.hypot(q.x - v.cx, q.y - v.cy) });
+    cand.push({ idx, q, d: hypot2(q.x - v.cx, q.y - v.cy) });
   }
   cand.sort((p, o) => p.d - o.d);
   const out = [];

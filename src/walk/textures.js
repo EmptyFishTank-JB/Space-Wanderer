@@ -190,7 +190,11 @@ export class TextureStore {
     }
     sc.drawImage(cache.propsC, 0, 0); // what's left of the drawing: flat on the wall
     cutOpenings(sc, null, room, room.openings[room.back], lenPx, back.len, CEIL, this.world.rooms);
-    const out = { shell: texOf(cache.shellC, 0, CEIL, lenPx, BAND), items, picks: found, at: t, lenPx, shellC: cache.shellC, propsC: cache.propsC };
+    // (the wall's picture into the same texture object, its rev bumped, where it is the same size: the card's atlas sends it into the slot it had (interior-gl.js AtlasPlan), where a new
+    // object every redraw took a new slot each time, filled the atlas in seconds and made a frame send every texture again; the processor's raster reads its texels either way)
+    const fresh = texOf(cache.shellC, 0, CEIL, lenPx, BAND), old = e && e.shell;
+    const shell = old && old.w === fresh.w && old.h === fresh.h && !old.wrap ? (old.data.set(fresh.data), old.rev = (old.rev | 0) + 1, old) : fresh;
+    const out = { shell, items, picks: found, at: t, lenPx, shellC: cache.shellC, propsC: cache.propsC };
     this.backs.set(room.id, out);
     return out;
   }

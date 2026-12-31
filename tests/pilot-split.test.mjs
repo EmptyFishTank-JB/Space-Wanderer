@@ -18,7 +18,7 @@ const MODULES = {
   'cloudrace.js': 'cloudRaceOps', // (added with gas giant cloud racing: a module made the way the doc's "Where the hooks go" says)
 };
 const src = (f) => read(`src/ui/pilot/${f}`);
-const plStart = P.indexOf('\n  const pl = {\n'), plBlock = P.slice(plStart, P.indexOf('\n  };\n', plStart));
+const plStart = P.indexOf('\n  const pl = Object.defineProperties({}, Object.getOwnPropertyDescriptors({\n'), plBlock = P.slice(plStart, P.indexOf('\n  }));\n', plStart)); // (pl is its literal copied onto a plain object, for fast properties: docs/engine/cpu-frame2.md)
 const getters = new Set([...plBlock.matchAll(/get (\w+)\(\)/g)].map((m) => m[1]));
 const setters = new Set([...plBlock.matchAll(/set (\w+)\(/g)].map((m) => m[1]));
 

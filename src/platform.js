@@ -221,6 +221,11 @@ export function createWebPlatform(env = globalThis) {
       if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') markWaiting(reg); });
     });
   };
+  /** A few seconds after the page's load, at an idle moment (at most ~20 s after the load). */
+  const quietMoment = (w, d) => new Promise((ok) => {
+    const idle = () => setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(() => ok(), { timeout: 15000 }) : ok()), 4000);
+    if (!d || d.readyState === 'complete' || !w.addEventListener) idle(); else w.addEventListener('load', idle, { once: true });
+  });
   async function start() {
     if (st.started || !sw || !win) return null;
     st.started = true;
@@ -232,6 +237,9 @@ export function createWebPlatform(env = globalThis) {
         return null;
       }
       if (isLoopbackHost(loc && loc.hostname) && !/[?&]sw\b/.test(search)) return null; // (a developer's own server: files change under it)
+      // (registered once the game is up: a first visit's install downloads the whole game, six files at a time, and on the way to the menu that competed with the
+      // game's own loading; a page the worker already serves loses only an early update check. ?swnow: at once, as before. docs/engine/startup-perf.md)
+      if (!/[?&]swnow\b/.test(search)) await quietMoment(win, doc);
       const reg = await sw.register(new URL('sw.js', ROOT).href, { scope: ROOT.href, updateViaCache: 'none' });
       st.reg = reg;
       watch(reg);

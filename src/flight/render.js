@@ -29,7 +29,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
-import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM } from './lightning3d.js';
+import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM, warmGrowWorker } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -123,10 +123,31 @@ export function detailWindow(dc, li, ll, dth, nCell, cell) {
   }
   return (dc.wins[li] = { nCell, ic: i0, i0: iLo, rows });
 }
+/** The cells worked out ahead of a layer coming into reach (detail()): from DETAIL_WARM.k times its reach's height down, DETAIL_WARM.ms of a frame (all layers together). */
+export const DETAIL_WARM = { k: 3, ms: 0.6 };
+/**
+ * A layer's window's cells (the ones detailWindow will gather where the eye is now) put through cell() a slice at a time, until the frame's time (dc.warmUntil) is spent: cell() keeps what it works out, so
+ * the window gathered later is the same, only cheaper. Begun again where the eye has moved past DETAIL_KEEP cells. True when the window round the eye is all worked out.
+ */
+export function warmCells(dc, li, ll, dth, nCell, cell) {
+  const ic = Math.floor(ll.lat / dth), jc = Math.floor(ll.lon / (dth / Math.max(0.15, Math.cos((ic + 0.5) * dth))));
+  let W = (dc.warm ??= [])[li];
+  if (!W || W.nCell !== nCell || Math.abs(ic - W.ic) > DETAIL_KEEP || Math.abs(jc - W.jc) > DETAIL_KEEP) dc.warm[li] = W = { ic, jc, nCell, gen: warmCellsGen(ll, dth, nCell, cell), done: false };
+  while (!W.done && performance.now() < (dc.warmUntil || 0)) if (W.gen.next().done) W.done = true;
+  return W.done;
+}
+function* warmCellsGen(ll, dth, nCell, cell) {
+  const i0 = Math.floor(ll.lat / dth), keep = DETAIL_KEEP;
+  for (let i = i0 - nCell - keep; i <= i0 + nCell + keep; i++) {
+    const lat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(lat)), jc = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1;
+    for (let j = jc - m - keep, k = 0; j <= jc + m + keep; j++, k++) { cell(i, j); if ((k & 7) === 7) yield; }
+    yield;
+  }
+}
 const CELLS_COMP = 2.6;
 const exCache = new WeakMap(), castCache = new WeakMap(), castVehicle = new Map();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
-function castTris(m) {
+export function castTris(m) {
   if (m.mesh === 'speeder' && m.craft && isVehicle(m.craft)) {
     // (a Blender-made craft: its collision boxes' triangles, 60 to 84, not all its thousands)
     // (with its skids stowed, without their boxes)
@@ -146,8 +167,20 @@ function castTris(m) {
   for (const tr of t) for (const p of tr) size = Math.max(size, Math.hypot(p[0], p[1], p[2]));
   t.size = size;
   // (the corners once each: shadowCasts works a corner out once, not once for every triangle that has it)
+  // (found by x, then y, then z in maps of numbers, not by a string made for every corner: the same corners in the same order, -0 and 0 one as before,
+  // ~10 times cheaper: a Latchwing's 4,736 triangles were ~23 ms the first frame one cast a shadow, docs/engine/hitches.md)
   const at = new Map(), vs = [], ti = new Uint32Array(t.length * 3);
-  t.forEach((tr, i) => tr.forEach((p, k) => { const key = `${p[0]},${p[1]},${p[2]}`; let j = at.get(key); if (j === undefined) { j = vs.length / 3; at.set(key, j); vs.push(p[0], p[1], p[2]); } ti[i * 3 + k] = j; }));
+  for (let i = 0; i < t.length; i++) {
+    const tr = t[i];
+    for (let k = 0; k < 3; k++) {
+      const p = tr[k];
+      let ay = at.get(p[0]); if (!ay) at.set(p[0], (ay = new Map()));
+      let az = ay.get(p[1]); if (!az) ay.set(p[1], (az = new Map()));
+      let j = az.get(p[2]);
+      if (j === undefined) { j = vs.length / 3; az.set(p[2], j); vs.push(p[0], p[1], p[2]); }
+      ti[i * 3 + k] = j;
+    }
+  }
   t.vi = Float64Array.from(vs); t.ti = ti;
   castCache.set(mesh, t);
   return t;
@@ -1179,6 +1212,7 @@ export class SpaceRenderer {
     const t = o.t || 0, tick = Math.floor(t * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
     const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
     this.boltEye = this.eyeInGiant(b, o.cam);
+    warmGrowWorker(); // (the flashes' growth worker started before the first flash: lightning3d.js)
     if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, t); }
     // (and on a roll of its own, a tenth as often, a deep flash in the water deck: a big glow far under you, too far to hear: the storm's background, not a bolt near you;
     // seen from high over the decks too, as Galileo saw them, out toward the horizon: lightning3d.js deepDist)
@@ -2089,6 +2123,7 @@ export class SpaceRenderer {
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;
     if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map(), wins: [], scatter: {} };
     const cache = this.detailCache.cells, seed = body.seed || 1;
+    this.detailCache.warmUntil = performance.now() + DETAIL_WARM.ms; // (the frame's time for the cells worked out ahead, all layers together: warmCells)
     const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
     let drawn = 0;
     const cityFlats = (body.flats || []).filter((fl) => fl.city);
@@ -2101,7 +2136,29 @@ export class SpaceRenderer {
       if (kind === 'herd' && kin) return;
       if (kind === 'plant' && !sink) floraShown(false); // (the processor's blades and cones: nothing of the flora is solid, flora-collide.js)
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
-      if (alt * 1000 > reach * 1.4) return; // too high up to see these
+      // (the layer's cells: what stands in each, worked out once and kept; version 1's grid)
+      const cellOf = (i, j) => {
+        // (the cell's dice first: most cells hold nothing, and that needs no key or lookup; only a cell that holds something is kept, the same items as before)
+        if (!(hash(i, j, seed + li * 977) < dens)) return null;
+        const key = `${li}:${i}:${j}`;
+        let it = cache.get(key);
+        if (it === undefined) {
+          const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
+          if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
+          if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
+          const G = v3.mul(nn, R0 + relief(body, nn));
+          const { east, north } = rockFrame(body, nn); // (the touch's own frame, pole-safe: world3d.js rockFrame)
+          it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
+          cache.set(key, it);
+          if (cache.size > 12000) cache.delete(cache.keys().next().value);
+        }
+        return it;
+      };
+      if (alt * 1000 > reach * 1.4) { // too high up to see these
+        // (coming down toward them: the window's cells worked out ahead, a slice a frame, so the frame the layer comes into reach finds them made, not a thousand of the ground's heights at once)
+        if (!v2 && alt * 1000 < reach * 1.4 * DETAIL_WARM.k) warmCells(this.detailCache, li, ll, dth, nCell, cellOf);
+        return;
+      }
       // (one thing of the layer, drawn or noted: a rock, a plant, a herd; i, j its cell on version 1's grid)
       const one = (it, i, j) => {
       const rel = v3.mul(v3.sub(it.G, eyeB), 1000), dist = v3.len(rel);
@@ -2167,24 +2224,7 @@ export class SpaceRenderer {
       if (v2 && kind !== 'herd') { if (hasScatter(body) && scatterLayer(kind).dens(body) > 0) for (const it of scatterWindow(this.detailCache.scatter, body, scatterLayer(kind), eyeN, reach)) one(it); return; }
       const i0 = Math.floor(ll.lat / dth);
       // (the cells of the layer's window that hold something, kept while the eye stays within a few cells of where they were gathered: a frame then walks only those, not a string key a cell of the whole square)
-      const win = detailWindow(this.detailCache, li, ll, dth, nCell, (i, j) => {
-        const key = `${li}:${i}:${j}`;
-        let it = cache.get(key);
-        if (it === undefined) {
-          it = null;
-          if (hash(i, j, seed + li * 977) < dens) {
-            const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
-            if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
-            if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
-            const G = v3.mul(nn, R0 + relief(body, nn));
-            const { east, north } = rockFrame(body, nn); // (the touch's own frame, pole-safe: world3d.js rockFrame)
-            it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
-          }
-          cache.set(key, it);
-          if (cache.size > 12000) cache.delete(cache.keys().next().value);
-        }
-        return it;
-      });
+      const win = detailWindow(this.detailCache, li, ll, dth, nCell, cellOf);
       for (let i = i0 - nCell; i <= i0 + nCell; i++) {
         const row = win.rows[i - win.i0], dph = row.dph, j0 = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1, jlo = j0 - m, jhi = j0 + m;
         for (let q = row.start(jlo); q < row.js.length; q++) {
@@ -3000,7 +3040,8 @@ export class SpaceRenderer {
       for (const L of lampPoints(mesh)) {
         const c = colorOf(L.p), lum = Math.max(c[0], c[1], c[2]) / 255;
         if (lum < 0.12) continue;
-        const w = v3.add(org, v3.mul(v3.add(v3.add(v3.mul(f, L.v[0]), v3.mul(r, L.v[1])), v3.mul(u, L.v[2])), 0.001));
+        const x = L.v[0], y = L.v[1], z = L.v[2]; // (the lamp in the world: v3.add(org, v3.mul(f x + r y + u z, 0.001)) written out, the same sums in the same order, no array made on the way)
+        const w = [org[0] + ((f[0] * x + r[0] * y) + u[0] * z) * 0.001, org[1] + ((f[1] * x + r[1] * y) + u[1] * z) * 0.001, org[2] + ((f[2] * x + r[2] * y) + u[2] * z) * 0.001];
         push(w, c, smoothstep(0.12, 0.9, lum), Math.max(0.3, L.r));
       }
     };

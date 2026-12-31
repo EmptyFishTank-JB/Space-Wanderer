@@ -234,9 +234,9 @@ export function panelsOps(pl) {
       pl.panel.gal = pl.galaxyData();
       pl.panel.gal.realistic = pl.galMapView() === 'realistic';
       pl.panel.gal.names = pl.namesOn(); pl.panel.gal.bubbles = pl.bubblesOn(); applyTolerances(profile);
-      if (pl.panel.gal.bubbles) for (const s of pl.panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = pl.popOf(s);
+      if (pl.panel.gal.bubbles) for (let k = 0, st = pl.panel.gal.stars; k < st.length; k++) { const s = st[k]; if (s.inhabited && s.pop == null) s.pop = pl.popOf(s); } // (indexed: a for-of of 12,000 made an iterator result each, docs/engine/cpu-frame2.md)
       pl.panel.gal.sysSize = sysSizeOf(profile.galSysSize); pl.panel.gal.popScale = popScaleOf(profile.galPopScale);
-      for (const s of pl.panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = pl.popOf(s); // (the population scales a system's size)
+      for (let k = 0, st = pl.panel.gal.stars; k < st.length; k++) { const s = st[k]; if (s.inhabited && s.pop == null) s.pop = pl.popOf(s); } // (the population scales a system's size)
       pl.panel.gal.stemR = pl.stemRadius(); pl.panel.gal.markR = pl.markRadius(); pl.panel.gal.marker = pl.marker();
       pl.panel.gal.t = pl.session.t;
       pl.panel.gal.marks = bookmarkedSystems(profile);

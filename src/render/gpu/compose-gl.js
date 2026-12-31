@@ -26,6 +26,7 @@ import { quantTables } from '../post.js';
 import { TONE, shoulderS } from '../tone.js';
 import { pack } from '../../walk/raster.js';
 import { sizedPair } from './size-pair.js';
+import { fitDevice } from './device-canvas.js';
 /** A program's uniform location, looked up once and kept on the program (the per-frame passes set their uniforms through it: no lookup a frame). */
 const uLoc = (gl, p, n) => { const m = p.__loc || (p.__loc = new Map()); let l = m.get(n); if (l === undefined) { l = gl.getUniformLocation(p, n); m.set(n, l); } return l; };
 
@@ -558,7 +559,7 @@ export class GpuCompose {
    */
   present(F) {
     const gl = this.gl, c = this.dev.canvas, w = F.w, h = F.h;
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    fitDevice(c, w, h); // (grown, never set to each pass's size in turn: the picture is the bottom-left w x h of it, device-canvas.js drawDevice puts that corner on a page canvas)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.SCISSOR_TEST);
     gl.viewport(0, 0, w, h);

@@ -304,12 +304,19 @@ const cub = (t, p0, p1, p2, p3) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p
 /** One face's four fields, bicubic, at a unit direction (into out); returns the larger of the direction's |u| and |v| on that face (1 at the face's edge). */
 function sampleFace(P, f, x, y, z, out) {
   if (!P.built[f]) buildFace(P, f);
-  const [nn, ss, tt] = FACES[f], dn = x * nn[0] + y * nn[1] + z * nn[2];
+  const FA = FACES[f], nn = FA[0], ss = FA[1], tt = FA[2], dn = x * nn[0] + y * nn[1] + z * nn[2];
   const u = Math.atan((x * ss[0] + y * ss[1] + z * ss[2]) / dn) * 4 / Math.PI, v = Math.atan((x * tt[0] + y * tt[1] + z * tt[2]) / dn) * 4 / Math.PI;
   const gu = (u + 1) * 0.5 * N - 0.5 + PAD, gv = (v + 1) * 0.5 * N - 0.5 + PAD, i0 = Math.floor(gu), j0 = Math.floor(gv), fu = gu - i0, fv = gv - j0, g = P.grid, base = f * M * M;
+  // (the four columns written out, in the order the arguments were: a closure made for each channel on every call was a world's map's biggest garbage after the noise's: docs/engine/cpu-frame2.md)
   for (let c = 0; c < CH; c++) {
-    const col = (j) => { const o = (base + j * M + i0 - 1) * CH + c; return cub(fu, g[o], g[o + CH], g[o + 2 * CH], g[o + 3 * CH]); };
-    out[c] = cub(fv, col(j0 - 1), col(j0), col(j0 + 1), col(j0 + 2));
+    let o = (base + (j0 - 1) * M + i0 - 1) * CH + c;
+    const c0 = cub(fu, g[o], g[o + CH], g[o + 2 * CH], g[o + 3 * CH]);
+    o = (base + j0 * M + i0 - 1) * CH + c;
+    const c1 = cub(fu, g[o], g[o + CH], g[o + 2 * CH], g[o + 3 * CH]);
+    o = (base + (j0 + 1) * M + i0 - 1) * CH + c;
+    const c2 = cub(fu, g[o], g[o + CH], g[o + 2 * CH], g[o + 3 * CH]);
+    o = (base + (j0 + 2) * M + i0 - 1) * CH + c;
+    out[c] = cub(fv, c0, c1, c2, cub(fu, g[o], g[o + CH], g[o + 2 * CH], g[o + 3 * CH]));
   }
   return Math.max(Math.abs(u), Math.abs(v));
 }

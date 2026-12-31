@@ -21,6 +21,39 @@ export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const cl = (v) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 export const css = (c, a = 1) => (a >= 1 ? `rgb(${cl(c[0])},${cl(c[1])},${cl(c[2])})` : `rgba(${cl(c[0])},${cl(c[1])},${cl(c[2])},${a})`);
 export const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+/**
+ * Math.hypot of two or three numbers, the same double to the bit, made without its garbage: V8's own builtin (src/builtins/math.tq MathHypot, the
+ * same steps since 2019: each |x| over the largest, their squares summed with Kahan's compensation, the root times the largest) writes the arguments
+ * into a new array and boxes its result, about 160 bytes a call, which the galaxy map's 12,000 stars a frame and a world's map texels made garbage of
+ * (docs/engine/cpu-frame2.md). tests/cpu-frame2.test.mjs holds these equal to Math.hypot on millions of numbers, the edge cases among them.
+ */
+export function hypot2(a, b) {
+  a = Math.abs(a); b = Math.abs(b);
+  if (a !== a || b !== b) return a === Infinity || b === Infinity ? Infinity : NaN; // (an infinity wins over a NaN, as in the builtin)
+  const max = a > b ? a : b;
+  if (max === Infinity) return Infinity;
+  if (max === 0) return 0;
+  let sum = 0, comp = 0, n = a / max, s = n * n - comp, p = sum + s;
+  comp = (p - sum) - s; sum = p;
+  n = b / max; s = n * n - comp; p = sum + s; comp = (p - sum) - s; sum = p;
+  return Math.sqrt(sum) * max;
+}
+/** Math.hypot of three numbers, the same double to the bit, without its garbage (hypot2). */
+export function hypot3(a, b, c) {
+  a = Math.abs(a); b = Math.abs(b); c = Math.abs(c);
+  let max = 0, nan = false;
+  if (a !== a) nan = true; else if (a > max) max = a;
+  if (b !== b) nan = true; else if (b > max) max = b;
+  if (c !== c) nan = true; else if (c > max) max = c;
+  if (max === Infinity) return Infinity;
+  if (nan) return NaN;
+  if (max === 0) return 0;
+  let sum = 0, comp = 0, n = a / max, s = n * n - comp, p = sum + s;
+  comp = (p - sum) - s; sum = p;
+  n = b / max; s = n * n - comp; p = sum + s; comp = (p - sum) - s; sum = p;
+  n = c / max; s = n * n - comp; p = sum + s; comp = (p - sum) - s; sum = p;
+  return Math.sqrt(sum) * max;
+}
 
 /**
  * The grain the pixel drawing keeps to: 1, the picture's own pixels; or a render scale, so many of a canvas's pixels to
@@ -230,16 +263,42 @@ const sm = (t) => t * t * (3 - 2 * t);
 export function noise3(x, y, z, s = 0) {
   const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z);
   const tx = sm(x - x0), ty = sm(y - y0), tz = sm(z - z0);
-  const h = (i, j, k) => hash(x0 + i + (z0 + k) * 7919, y0 + j, s);
-  return lerp(
-    lerp(lerp(h(0, 0, 0), h(1, 0, 0), tx), lerp(h(0, 1, 0), h(1, 1, 0), tx), ty),
-    lerp(lerp(h(0, 0, 1), h(1, 0, 1), tx), lerp(h(0, 1, 1), h(1, 1, 1), tx), ty),
-    tz,
-  );
+  // (the eight corners' hashes written out: a closure made on every call was the game's biggest allocation, tens of MB a second in flight; the same integers, the same result: docs/engine/cpu-frame.md)
+  const a0 = x0 + z0 * 7919, a1 = x0 + (z0 + 1) * 7919, y1 = y0 + 1;
+  // (and hash(x, y, s) itself written out for each, the same integer steps in the same order: called, where V8 had spent its inlining budget on the
+  // callers (terrain.js shape, celestial.js rockColor), each hash boxed its double, half of a world's map's garbage: docs/engine/cpu-frame2.md)
+  const hy0 = Math.imul(y0 | 0, 668265263), hy1 = Math.imul(y1 | 0, 668265263), hs = Math.imul(s | 0, 2147483647);
+  let h = (Math.imul(a0 | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c000 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = (Math.imul((a0 + 1) | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c100 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = (Math.imul(a0 | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c010 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = (Math.imul((a0 + 1) | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c110 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = (Math.imul(a1 | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c001 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = (Math.imul((a1 + 1) | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c101 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = (Math.imul(a1 | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c011 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = (Math.imul((a1 + 1) | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c111 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  return lerp(lerp(lerp(c000, c100, tx), lerp(c010, c110, tx), ty), lerp(lerp(c001, c101, tx), lerp(c011, c111, tx), ty), tz);
 }
 export function fbm3(x, y, z, s = 0, oct = 3) {
   let a = 0.5, f = 1, v = 0, n = 0;
-  for (let i = 0; i < oct; i++) { v += a * noise3(x * f, y * f, z * f, s + i * 31); n += a; a *= 0.5; f *= 2.03; }
+  // (each octave noise3(x * f, y * f, z * f, s + i * 31) written out, its steps and their order the same, so the same doubles: called, its three
+  // coordinates and its answer were boxed every octave where V8 left it uninlined, a quarter of a world's map's garbage: docs/engine/cpu-frame2.md)
+  for (let i = 0; i < oct; i++) {
+    const X = x * f, Y = y * f, Z = z * f, S = s + i * 31;
+    const x0 = Math.floor(X), y0 = Math.floor(Y), z0 = Math.floor(Z);
+    const tx = sm(X - x0), ty = sm(Y - y0), tz = sm(Z - z0);
+    const a0 = x0 + z0 * 7919, a1 = x0 + (z0 + 1) * 7919, y1 = y0 + 1;
+    const hy0 = Math.imul(y0 | 0, 668265263), hy1 = Math.imul(y1 | 0, 668265263), hs = Math.imul(S | 0, 2147483647);
+    let h = (Math.imul(a0 | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c000 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    h = (Math.imul((a0 + 1) | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c100 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    h = (Math.imul(a0 | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c010 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    h = (Math.imul((a0 + 1) | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c110 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    h = (Math.imul(a1 | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c001 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    h = (Math.imul((a1 + 1) | 0, 374761393) + hy0 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c101 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    h = (Math.imul(a1 | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c011 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    h = (Math.imul((a1 + 1) | 0, 374761393) + hy1 + hs) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); const c111 = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    v += a * lerp(lerp(lerp(c000, c100, tx), lerp(c010, c110, tx), ty), lerp(lerp(c001, c101, tx), lerp(c011, c111, tx), ty), tz);
+    n += a; a *= 0.5; f *= 2.03;
+  }
   return v / n;
 }
 export function noise1(x, s = 0) {

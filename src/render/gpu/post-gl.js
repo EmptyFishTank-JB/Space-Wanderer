@@ -23,6 +23,7 @@ import { TONE, shoulderS, shoulderSlope1 } from '../tone.js';
 import { bloomHdrOptions } from '../picture-fx.js';
 import { EYE } from '../hdr-look.js';
 import { sizedPair, dropPair } from './size-pair.js';
+import { fitDevice } from './device-canvas.js';
 
 /** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
 export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
@@ -1231,7 +1232,7 @@ export class GpuPost {
       f.src = src; f.stamp = p.stamp ?? null;
       this.filmFrom.upload++;
     }
-    if (c.width !== mw || c.height !== mh) { c.width = mw; c.height = mh; }
+    fitDevice(c, mw, mh, !!p.exact); // (the bottom-left mw x mh of the card's canvas: device-canvas.js, the frame's present shares it at another size; exactly that size where it is drawn smoothed)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.SCISSOR_TEST);
     gl.viewport(0, 0, mw, mh);

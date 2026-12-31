@@ -234,7 +234,7 @@ raster at the helm, every triangle handed over, the same pick, the fallbacks fil
 ### What is rough (2026-12-27)
 
 - Rooms with no glass in view (on foot deep inside the ship, a station's inner rooms) are still the processor's raster, uploaded by the film look: the same pass could draw them
-  as the frame's whole picture (a frame with no view outside), not done.
+  as the frame's whole picture (a frame with no view outside), not done. *(Done 2026-12-30: `docs/engine/walk-perf.md`, `src/walk/walk-card.js`.)*
 - A fight's flashes (`drawFx`, pixels into the raster's color) keep a frame on the processor's raster; the duct crawl too.
 - The card's own time for the pass is read where the card has `EXT_disjoint_timer_query_webgl2` (the tool turns it on); SwiftShader has none.
 

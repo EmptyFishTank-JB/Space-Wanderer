@@ -417,6 +417,25 @@ export function foamBias(sea, cover) {
   const job = foamBiasGen(sea, cover);
   for (;;) { const r = job.next(); if (r.done) return r.value; }
 }
+/**
+ * The k-th smallest number of `a` (0-based), the very one `a.slice().sort()[k]` gives (a typed array's numerical order: -0 before +0, NaNs last), in linear
+ * time (Hoare's selection); `a` is reordered (its NaNs dropped from the front part).
+ */
+export function kthSmallest(a, k) {
+  const n = a.length;
+  let m = 0, nNeg = 0, nNegZero = 0;
+  for (let i = 0; i < n; i++) { const v = a[i]; if (v !== v) continue; if (v < 0) nNeg++; else if (v === 0 && 1 / v < 0) nNegZero++; a[m++] = v; } // (the NaNs left out: they sort last)
+  if (k >= m) return NaN;
+  let lo = 0, hi = m - 1;
+  while (hi > lo) {
+    const mid = (lo + hi) >> 1, x = a[lo], y = a[mid], z = a[hi], piv = x < y ? (y < z ? y : x < z ? z : x) : (x < z ? x : y < z ? z : y); // (the middle of three)
+    let i = lo, j = hi;
+    while (i <= j) { while (a[i] < piv) i++; while (a[j] > piv) j--; if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; } }
+    if (k <= j) hi = j; else if (k >= i) lo = i; else break;
+  }
+  const v = a[k];
+  return v === 0 ? (k < nNeg + nNegZero ? -0 : 0) : v; // (a zero: -0 where the sort put one there)
+}
 /** foamBias as a job: it hands the frame back after each of its transforms (makeOceanGen). */
 export function* foamBiasGen(sea, cover) {
   const soft = 0.05, K = Math.floor((FOAM_TAU * Math.LN2) / FOAM_DT), parts = [];
@@ -430,13 +449,14 @@ export function* foamBiasGen(sea, cover) {
     }
     parts.push(B);
   }
-  // (one typed array, sorted numerically: the same order as the plain array's, at a fifth of the cost)
+  // (one typed array; of its numerical order only the one quantile is wanted: picked in linear time (kthSmallest), the very number the sort put there, in a
+  // frame of its own. The sort was ~25 ms of one frame near a world with seas on a loaded machine: docs/engine/cpu-frame2.md)
   const need = new Float64Array(parts.reduce((n, B) => n + B.length, 0));
   for (let q = 0, at = 0; q < parts.length; q++) { need.set(parts[q], at); at += parts[q].length; }
-  need.sort();
+  yield;
   // (the picture adds the two grids' foam at a point, each laid out apart: each white over p of the sea, the two together
   // over 1 − (1 − p)², the cover)
-  const p = 1 - Math.sqrt(Math.max(0, 1 - cover)), bias = need[Math.min(need.length - 1, Math.max(0, Math.floor(p * need.length)))];
+  const p = 1 - Math.sqrt(Math.max(0, 1 - cover)), bias = kthSmallest(need, Math.min(need.length - 1, Math.max(0, Math.floor(p * need.length))));
   return { bias: Math.max(-1, Math.min(1.4, bias)), soft };
 }
 
