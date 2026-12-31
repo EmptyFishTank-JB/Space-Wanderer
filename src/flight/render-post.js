@@ -1512,6 +1512,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
+    this.psNow = ps; // (the trails' smoke takes the same light: render.js drawTrails)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
     const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left });
     if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;

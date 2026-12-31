@@ -62,6 +62,8 @@ const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { coneFalloff, rangeFalloff, sunSoft, softOn, smoothstep, bayer, glassGloss } from './lighting.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
+import { TrailBank, contrailK, smokeStrength, boostOf } from './engine-trail.js';
+import { sunVisible } from './planetshine.js';
 import { holeGas, makeView, traceRay, photonRing, reachB, reachOf, COMPANION_C, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
@@ -530,6 +532,7 @@ export class SpaceRenderer {
     this.airFrame = null; // (a giant's air this frame, once marched: giantAir)
     this.seaSun = null; // (the sea's sunlit share by pixel, once its pass has drawn it: a shadow on water takes only that)
     const air = this.skyFill(o);
+    this.airNow = air; this.psNow = null; // (the trails' light: the sky's, and the worlds' once the models' pass has worked it out: render-post.js)
     this.drawSky(o, air);
     // the worlds, farthest first
     const near = this.groundBody(o);
@@ -2735,6 +2738,7 @@ export class SpaceRenderer {
       if (dm > 25) continue; // (25 km: past that a burn is a point too small to see)
       const toW = (v) => v3.add(m.p, v3.mul(v3.add(v3.add(v3.mul(m.f, v[0]), v3.mul(m.r, v[1])), v3.mul(m.u, v[2])), 0.001));
       const dirW = (v) => v3.add(v3.add(v3.mul(m.f, v[0]), v3.mul(m.r, v[1])), v3.mul(m.u, v[2]));
+      const airK = FXL && dm < 8 ? this.contrailAt(o, m.p) : 0; // (the card's trails: how strongly the air it flies in takes a contrail)
       exhaustsOf(m).forEach((e, ei) => {
         const P = toW(e.p), D = dirW(e.d), fl = 0.9 + 0.1 * Math.sin(t * 37 + e.p[1] * 7) + 0.06 * Math.sin(t * 61 + e.p[2] * 5);
         const L = e.r * (4 + 16 * k) * fl, n = Math.min(30, Math.max(8, Math.ceil(L / (e.r * 0.45))));
@@ -2753,7 +2757,16 @@ export class SpaceRenderer {
         }
         // the trail: puffs from the plume's end, laid along the way it came since the last frame (so a fast ship leaves
         // a stream, not beads), drifting on down the stream
-        const tail = v3.add(P, v3.mul(D, (L * 0.8) / 1000)), key = `${m.id || m.mesh}:${ei}`, was = last.get(key);
+        const key = `${m.id || m.mesh}:${ei}`;
+        if (FXL) { // (the card's: the trail as ribbons, engine-trail.js; the processor keeps its puffs below)
+          if (dm < 8) {
+            const TB = this.trails || (this.trails = new TrailBank()), X0 = xf(m.fr), head = v3.add(P, v3.mul(D, (e.r * (4 + 16 * k) * 0.7) / 1000)); // (from inside the plume, its flicker left out: the ribbon's head steady)
+            const v = v3.mul(D, 0.004 + 0.008 * k), lp = X0 ? X0.toLocal(head) : head, lv = X0 ? v3.sub(X0.toLocal(v3.add(head, v)), lp) : v;
+            TB.feed(key, m.fr, X0 ? `${m.fr.kind}:${m.fr.id || ''}` : 'w', t, lp, lv, e.r, boostOf(m, k) * Math.min(1, k + 0.2), smokeStrength(k, airK), airK, m.redline || 0);
+          }
+          return;
+        }
+        const tail = v3.add(P, v3.mul(D, (L * 0.8) / 1000)), was = last.get(key);
         const X0 = xf(m.fr);
         last.set(key, { p: tail, lp: X0 ? X0.toLocal(tail) : null, fr: m.fr, t });
         if (dt > 0 && dm < 8 && trail.length < 1600) {
@@ -2774,11 +2787,68 @@ export class SpaceRenderer {
         for (let i = 1; i <= 5; i++) { const s = i / 5; disc(v3.add(P, v3.mul(D, (L * s) / 1000)), j.r * (3.2 - 1.9 * s), [215, 235, 255], 0.5 * j.k * (1 - 0.75 * s)); }
       }
     }
+    if (FXL) { this.drawTrails(o, FXL, xf); return; } // (the card's trails; the puffs below are the processor's)
     for (const q of trail) {
       const a = 1 - q.age / TRAIL_S;
       disc(q.p, q.r * (1.4 + q.age * 3.2), [90, 110, 240], 0.2 * q.k * a * a);
       if (q.age < 0.35) disc(q.p, q.r * (0.8 + q.age * 2), [200, 220, 255], 0.22 * q.k * (1 - q.age / 0.35));
     }
+  }
+
+  /** How strongly the air at p (world km) takes a contrail (engine-trail.js contrailK): the world whose air it is in, the most of any. */
+  contrailAt(o, p) {
+    let best = 0;
+    for (const b of o.scene.bodies) {
+      const a = atmoOf(b);
+      if (!a) continue;
+      const D = airDepth(b), alt = v3.len(v3.sub(p, b.c)) - b.R;
+      if (alt > D) continue;
+      best = Math.max(best, contrailK(a, alt, D, b.type === 'gas_giant' || b.type === 'ice_giant'));
+    }
+    return best;
+  }
+  /**
+   * The card's trails (engine-trail.js TrailBank: the samples kept in their crafts' frames) as ribbons in the particle list, with the light the smoke takes: the star (its share seen, a world in
+   * the way: planetshine.js), the worlds' light (planetshine, where the models' pass worked it out), and the sky's inside a world's air. Each track's points are made eye-relative from one of its
+   * own put through its frame exactly, the rest by the frame's axes from there (offsets of a few km: no precision lost far from the star).
+   */
+  drawTrails(o, FXL, xf) {
+    const TB = this.trails;
+    if (!TB) return;
+    const { cam, t } = o, sc = o.scene;
+    TB.prune(t);
+    const st = sc.star, Lt = FXL.trailLight;
+    if (st) { const d = v3.norm(v3.sub(st.c, cam.p)); Lt.sun[0] = d[0]; Lt.sun[1] = d[1]; Lt.sun[2] = d[2]; }
+    Lt.sunC[3] = st ? (this.psNow ? this.psNow.ecl : sunVisible(cam.p, sc.bodies, st.R)) : 0;
+    const air = this.airNow, ak = air ? Math.min(1, air.k) : 0;
+    for (let c = 0; c < 3; c++) Lt.amb[c] = 0.03 + (air ? (air.c[c] / 255) * 0.55 * ak : 0);
+    Lt.ps = this.psNow && this.psNow.F ? this.psNow.F.lights : [];
+    const tint = air && ak > 0.05 ? [236 + (air.c[0] - 236) * 0.2 * ak, 238 + (air.c[1] - 238) * 0.2 * ak, 242 + (air.c[2] - 242) * 0.2 * ak] : null; // (a contrail takes a little of its sky's color)
+    const A = this.trailAnc || (this.trailAnc = { i: -1, n: 0, dead: false, a: new Float64Array(3), e: new Float64Array(3), B: new Float64Array(9) });
+    const stamp = (this.trailStamp = (this.trailStamp || 0) + 1), q = this.trailQ || (this.trailQ = [0, 0, 0]);
+    const toEye = (i, p, out, oo) => {
+      if (A.i !== i || A.n !== stamp) {
+        A.i = i; A.n = stamp;
+        const world = TB.frKey[i] === 'w', X = world ? null : xf(TB.fr[i]);
+        A.dead = !world && !X;
+        if (A.dead) return false;
+        const W0 = X ? X.toWorld(p) : p;
+        for (let c = 0; c < 3; c++) { A.a[c] = p[c]; A.e[c] = (W0[c] - cam.p[c]) * 1000; }
+        for (let k = 0; k < 3; k++) {
+          if (!X) { for (let c = 0; c < 3; c++) A.B[k * 3 + c] = k === c ? 1 : 0; continue; }
+          q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; q[k] += 1;
+          const W1 = X.toWorld(q);
+          for (let c = 0; c < 3; c++) A.B[k * 3 + c] = W1[c] - W0[c];
+        }
+      }
+      if (A.dead) return false;
+      const dx = (p[0] - A.a[0]) * 1000, dy = (p[1] - A.a[1]) * 1000, dz = (p[2] - A.a[2]) * 1000, B = A.B;
+      out[oo] = A.e[0] + dx * B[0] + dy * B[3] + dz * B[6];
+      out[oo + 1] = A.e[1] + dx * B[1] + dy * B[4] + dz * B[7];
+      out[oo + 2] = A.e[2] + dx * B[2] + dy * B[5] + dz * B[8];
+      return true;
+    };
+    this.trailStats = TB.ribbons(t, FXL, toEye, tint);
   }
 
   // ───────── fire ─────────

@@ -12,6 +12,7 @@
 // Gate: `gpuFxWanted` (src/render/gpu/context.js): RENDERER on GPU and a real card; `?gpufx=1` asks for it on a software one. Off, every drawer is the processor's, byte for byte as before.
 
 import { SMOKE } from './race-smoke.js';
+import { TRAIL } from './engine-trail.js';
 /** The card's limits: particles a frame (more are dropped, nearest first kept by the order they were recorded in). */
 export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16, smoke: SMOKE.max * 2, lamps: 8 };
 /** The halos' own numbers (render.js halos: the card reads them from here): the floor and ceiling of a halo's radius in render-scale pixels, and its radius from the lamp's size. */
@@ -27,11 +28,21 @@ export class FxList {
     this.S = new Float64Array(FX.floats * 128); this.ns = 0; // smoke: [dx, dy, dz, rm][r, g, b, dens][seed, k, hot, wet]  (race-smoke.js; drawn by the smoke pass: alpha, lit, by depth)
     this.Lp = new Float64Array(2 * 4 * FX.lamps); this.nlp = 0; // lamps that light the smoke: [x, y, z (m from the eye, world axes), range][dx, dy, dz, k] each (race-smoke.js lampGlow)
     this.sun = null; // { dir (world, toward the star), k (0..1: how much the star lights the puffs here) }
+    // the drives' trails (engine-trail.js): ribbon spans, TRAIL.floats each, made once: [P0 xyz, aA][P1 xyz, wA][P2 xyz, wB][P3 xyz, aB][r, g, b, kind][uA, uB, zMin, seed] (points eye-relative m)
+    this.Rgl = new Float32Array(TRAIL.floats * TRAIL.ribbons.glow); this.ngl = 0; // the glow (added)
+    this.Rsm = new Float32Array(TRAIL.floats * TRAIL.ribbons.smoke); this.nsm = 0; // the smoke (lit, laid over)
+    this.trailLight = { sun: [0, 0, 1], sunC: [1, 0.97, 0.92, 0], amb: [0.03, 0.035, 0.05], ps: [] }; // (world axes: toward the star, its color and share; the ambient light; the worlds' light [{ D, rgb }])
     this.view = null;
     this.dropped = 0;
   }
-  get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0 && this.ns === 0; }
-  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.ns = 0; this.nlp = 0; this.dropped = 0; }
+  get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0 && this.ns === 0 && this.ngl === 0 && this.nsm === 0; }
+  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.ns = 0; this.nlp = 0; this.dropped = 0; this.ngl = 0; this.nsm = 0; }
+  /** A trail ribbon's span: the offset to write its TRAIL.floats at in Rgl (kind 0, the glow) or Rsm (1, the smoke), or -1 where the frame's are all taken. */
+  ribbonSlot(kind) {
+    if (kind) { if (this.nsm >= TRAIL.ribbons.smoke) { this.dropped++; return -1; } return this.nsm++ * TRAIL.floats; }
+    if (this.ngl >= TRAIL.ribbons.glow) { this.dropped++; return -1; }
+    return this.ngl++ * TRAIL.floats;
+  }
   /** The racers' lamps for the smoke (render.js o.lamps: { p world km, d, range m, k }): at most FX.lamps kept, the headlamp (a long range) first and then the nearest to the eye. */
   setLamps(lamps) {
     const cam = this.view, a = (lamps || []).filter((l) => l && l.d && l.k > 0 && l.range > 0).map((l) => ({ l, dist: Math.hypot(l.p[0] - cam.p[0], l.p[1] - cam.p[1], l.p[2] - cam.p[2]) * 1000 }));
@@ -162,6 +173,16 @@ export class FxList {
         prev = P;
       }
       nl++;
+    }
+    for (let kind = 0; kind < 2; kind++) { // (the trails' ribbons, where the card cannot draw them: a disc at each span's start, the glow added, the smoke faint)
+      const A = kind ? this.Rsm : this.Rgl, n = kind ? this.nsm : this.ngl;
+      for (let i = 0; i < n; i++) {
+        const o = i * TRAIL.floats, x = A[o + 4], y = A[o + 5], zz = A[o + 6], z = x * f[0] + y * f[1] + zz * f[2];
+        if (z < 0.6) continue;
+        const sx = W / 2 + (FOCAL * (x * r[0] + y * r[1] + zz * r[2])) / z, sy = H / 2 - (FOCAL * (x * u[0] + y * u[1] + zz * u[2])) / z, pr = Math.min(40, (FOCAL * A[o + 7]) / z);
+        if (sx < -pr || sy < -pr || sx > W + pr || sy > H + pr) continue;
+        BL.disc(sx, sy, Math.max(0.7, pr), 1 / z, A[o + 3] * (kind ? 0.25 : 0.6), [A[o + 16], A[o + 17], A[o + 18]]); nd++;
+      }
     }
     return { discs: nd, lines: nl };
   }
