@@ -12,6 +12,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-31: Direct3D 11 warm-up, round 2 (docs/engine/d3d-shaders.md "Round 2", Claude)
+- **FXC is measured here now**: ANGLE's own D3D11 backend and Microsoft's `d3dcompiler_47.dll` (both from Electron 33) under Wine (`tools/fxc-wine.mjs`): the same HLSL and compiler as Chrome on Windows; its times rank like the owner's (about 1.8 times his on this machine).
+- **The clouds' value noise reads its lattice from a texture** (`wx-noise.js`: the same hash on 128 cells a side, repeating, R16F, one filtered fetch). Same noise, frequencies and octaves; the cells (Worley, cumulus) keep the exact hash, so the clouds stay where they were and their billows and patches are the new lattice's. The processor's rain twin reads the same lattice.
+- **No loop more than two deep once calls are put in** in the near sea's fragment shaders (FXC builds nested loops many times slower): one cell's work is a loop-free step walked by one flat loop; every flattening keeps the same values in the same order (or a maximum over the same set), pixel-checked. Not in the hot path where it bought no build time (the wind's grids and the swell's trains: taken back, slower to draw).
+- **Passes split where a program held independent heavy work**: the fogs (`SEA_FS_CLOUDF`, before the march) and the nodes' shade (the shade pass's node mode). Exact: the same function at the same point, kept in float targets.
+- **The near sea's programs are kicked at the warm-up's first step, the biggest first.**
+- **`noUnroll` by the backend**: Direct3D (or an unknown card) hides every counted loop; other backends only a fragment shader's up-counts, as on main (round 1's hidden vertex loops are the likeliest cause of its 0.5 to 0.8 ms a frame on OpenGL). `?looprule=d3d|gl|none` to compare.
+- **Not taken**: the sea pixel's `nearClouds` from the shade pass too (a row at the waterline changed by up to 23 levels for 3 s of FXC).
+
 ## 2026-12-30: shaders built for Direct3D 11 too (docs/engine/d3d-shaders.md, Claude)
 - **The cause of the 241 s warm-up on Direct3D 11** (Chrome's and Electron's default on Windows; 6 s on OpenGL) is FXC's inlining: it puts a copy of a function in at every call site and its work grows much faster than the result's size. Measured on the owner's card with `tools/shader-build-times.mjs` and `tools/shader-variants.mjs`: the cloud stack's density (`wxDens` and its noise) is 75 to 90% of every slow sea program's build.
 - **One call site per heavy function** in every shader: calls of the same function at several places are folded into a loop with one call (the sea's vertex shader, the swell's trains, the shore search, the cloud taps, the giant's relief taps, the air's `sampleAt`, the models' air light), always with the same points and the same sums in the same order. `tests/d3d-shader-budget.test.mjs` holds each shader's size with its calls put in under a cap; a change that needs a bigger cap should fold its calls instead.

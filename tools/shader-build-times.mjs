@@ -1,6 +1,6 @@
 // How long each program of the GPU warm-up takes to build on this machine's card, one at a time: the tool for the Direct3D 11 compile problem (docs/engine/d3d-shaders.md).
 //
-//   node tools/shader-build-times.mjs [--realgpu] [--angle d3d11|gl|...] [--out docs/engine/d3d-shaders] [--sources file.json] [--only text] [--parallel] [--dump dir] [--repeat n] [--from N]
+//   node tools/shader-build-times.mjs [--realgpu] [--angle d3d11|gl|...] [--looprule d3d|gl|none] [--out docs/engine/d3d-shaders] [--sources file.json] [--only text] [--parallel] [--dump dir] [--repeat n] [--from N]
 //
 // 1. Collect: the game opened cold with ?loading=1&renderer=gpu (?gpureal=1&looprule=d3d on SwiftShader, so every pass of a real card is warmed, its loops as Direct3D's are) and every program linked on a real WebGL2 context until the
 //    loading screen ends is recorded ([vs, fs], the warm-up step that built it, the file that asked for it). The card's own warm-up (context.js) and the loading screen's (warm-list.js) are both
@@ -81,7 +81,7 @@ async function collect() {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   const t0 = Date.now();
-  await p.goto(`${base}/?loading=1&renderer=gpu${REAL ? '' : '&gpureal=1&looprule=d3d'}`);
+  await p.goto(`${base}/?loading=1&renderer=gpu${REAL ? '' : '&gpureal=1'}${opt('--looprule') ? `&looprule=${opt('--looprule')}` : REAL ? '' : '&looprule=d3d'}`); // (the loops hidden as the card's backend has them; --looprule d3d|gl|none forces one)
   await p.waitForFunction(() => window.__loading && window.__loading.frames > 1, null, { timeout: 600000 });
   await p.waitForFunction(() => window.__loading && !window.__loading.shown, null, { timeout: 1800000, polling: 500 });
   await p.waitForTimeout(500);

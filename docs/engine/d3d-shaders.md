@@ -108,12 +108,72 @@ Which part of a sea program FXC spends its time on (`tools/shader-variants.mjs`:
 
 The cloud stack's density (`wxDens`, `wxBroad`, `wxFine`: the ten genera's shapes and their hashed noise) is 75 to 90% of every sea program's build. Its cost compounds with the program it sits in: alone in nodes about 18 s, inside the sea pixel about 77 s. Dynamic indexing is minor. SwiftShader's warm-up on screen: 32.9 s on main, 24.2 s after (SwiftShader's numbers, nothing skipped either way).
 
+## Round 2 (2026-12-31, branch `claude/wip-d3d-shaders2`)
+
+The owner's numbers for round 1 (RTX 3060 Ti, D3D11): far 24.8 s, nodes 22.3, shade px 18.6, mesh 16.0, cloud layers 71.4 to build each alone, the loading screen 100.5 s (241.8 s on main), nothing skipped; and the sea's frame about 0.5 to 0.8 ms slower than main's on the OpenGL backend (windDay 3 to 3.8 ms, under2 1.1 to 1.6 ms).
+
+### The local FXC (`tools/fxc-wine.mjs`)
+
+Every number in round 1 needed the owner's PC. Round 2 has a stand-in here: ANGLE's own Direct3D 11 backend (Electron 33's `libEGL.dll` and `libGLESv2.dll`) and Microsoft's FXC (`d3dcompiler_47.dll` from the same Electron build) run under Wine on Linux, Wine giving ANGLE a Direct3D 11 device over Mesa in Xvfb. A small harness (`tools/fxc-wine/angle-time.c`) compiles and links each program and times the link: the same HLSL ANGLE gives Chrome on Windows, the same compiler, the same flags (ANGLE passes `D3DCOMPILE_OPTIMIZATION_LEVEL2`, `0xC000`; the cloud layers' program gets IEEE strictness too, `0xE000`, for its `isnan`). `tools/fxc-wine/fxc-log-proxy.c` is a `d3dcompiler_47.dll` that logs each call's flags and time and can save the HLSL; `tools/fxc-wine/hlsl-time.c` compiles one HLSL file (and disassembles it), for trying changes on the HLSL itself in seconds. `node tools/fxc-wine.mjs --setup` prints the setup.
+
+The times are this machine's processor's (a shared 4-core cloud machine; the processor time of the link is reported, steadier than the wall's when other work runs): round 1's programs took 27.4 / 38.0 / 31.3 / 32.6 / 138.5 s here against the owner's 24.8 / 22.3 / 18.6 / 16.0 / 71.4, so about 1.1 to 2 times his, 1.8 on the whole. The ranking matches; the absolute numbers are his to measure. `--parallel` kicks every program in one context and polls `COMPLETION_STATUS_KHR`: ANGLE's Direct3D 11 backend does build them side by side (three 30 s programs all finished within 25 s of each other).
+
+### What FXC spends its time on (found with the local FXC)
+
+- **Code inside loops, and loops inside loops.** In the nodes' program, `wxBroad` + `wxFine` built alone took 1.6 s; with one `wxDens` 18.5 s; the same inside the shade column's 7-step loop 34 s. In the cloud layers' 900-step march, `wxBroad` and `wxFine` cost about 18 s where alone they cost 1.6. A loop nested in another (once calls are put in place) is far worse than one flat loop of the same work: Worley's 2 x 2 x 2 loops made one 8-step loop took the nodes' program from 27.5 to 15.1 s with the texture noise. `[loop]` and `[branch]` attributes change nothing (tried on the HLSL).
+- **The noise.** Each hashed `wxN` is about 100 instructions; 21 to 39 copies a program.
+- **Not unrolling.** Round 1's `noUnroll` already kept every loop a loop; the DXBC is a few thousand instructions, not hundreds of thousands.
+- **The time is not additive and is noisy**: removing a small block can make a build slower (FXC's heuristics), and the same file varies by 20% between runs on a busy machine. Every change below was timed, kept only if it helped.
+
+### The remedies
+
+1. **The clouds' noise from a lattice texture** (`src/flight/wx-noise.js`). `wxN` was a value noise over the integer lattice, hashed at 8 corners. Now the lattice is a 128 x 128 x 128 R16F texture of the same hash (`wxH(c & 127)`, the 16-bit value rounded to a half float), read with one filtered `textureLod` whose coordinate carries the smoothstep (`mod(floor(p), 128) + smooth(fract(p)) + 0.5` texels: wrapped first, so it stays small and exact however far out `p` is). The same kind of noise at the same frequencies and octaves, on a lattice that repeats every 128 cells (384 km for the stratus's 3 km cells, 17 km for the finest billows, always under other noises at other scales). The processor's twin (`wx-here.js wxN`, the rain shafts the eye stands in) reads the same lattice (`wxLattice`). The cells (Worley `wxWor`, the cumulus cells) keep the exact hash, so every cloud stays where it was; the billows and patches inside them are the new lattice's. 4 MB, built once in about 40 ms (the hash's 65,536 values to halves in a table first), on its own unit (20, `TEXTURE_3D`), bound by the sea's drawer at each pass (`wxBind`). Picture: see below.
+2. **Loops flat, one call site each** (all exact: the same values summed in the same order, or a maximum over the same set):
+   - Worley's 2 x 2 x 2 cells: one 8-step loop, x fastest as before;
+   - the cells of the old deck's cumulus (`cuCellStep`, `cumulusAt`: both lattices' 18 cells in one loop) and of the weather's cumulus, congestus and cumulonimbus (`cbCellStep`: `wxFine`'s three kinds in one 27-step loop; `wxAnvil`'s three steps upwind and the overhang, 36 steps);
+   - `wxBroad`'s three winds, its four sea-share texels and its five slow noises (one call each, in a loop);
+   - the shore search's 7 x 7 texels. (The wind sea's grids and the swell's trains were flattened too, then taken back: no faster to build, about 20% slower to draw on SwiftShader, and they run for every vertex and pixel of the sea.)
+   - `cloudBase`: `cloudCover` with a footprint no octave resolves (1e9 m, in `wxBroad`, `nearClouds`, `seaFar` and the shadow) was its base and an octave loop that never ran.
+   No loop in the near sea's fragment shaders is nested more than two deep once calls are in place (it was three: the march or the shade column > `wxFine` > the cells; the mesh's vertex shader keeps three); `tools/glsl-audit.mjs` now reports that depth (`loopDepth`, `loopChain`).
+3. **The fogs a pass of their own** (`SEA_FS_CLOUDF`, `cloud fog`). The pooled fog and the fog canyons' sheets (`wxPool`, `wxCanyon`, each with its own loop and its own `wxBroad`) depend only on the pixel's ray and the frame's depth, not on the march; they were in the march's program after its loop. Now a pass draws them just before the march, at its size and the same ray (one shared `CL_RAY`), into two RGBA32F targets (the color and opacity; where the fog starts and where it is half opaque), and the march reads them at its pixel: the same numbers, exactly. The march's program lost two loops and two copies of `wxBroad`.
+4. **The nodes without the cloud stack.** The nodes' program worked out the volume's shade at each node itself (the 7-height column of `wxBroad`, `wxFine` and `wxDens`). The shade pass (`SEA_FS_SHADEPX`) has a second mode (`uNodeMode`) that works it out at each node's point and footprint, as the nodes found them, into an R32F target of the nodes' size, drawn just before the nodes (only with the volume's shade on, the only time the nodes read it); the nodes read it. Each mode finds its point, then one call of `shade3dAt` (two calls made the program's build four times as long). The nodes' program: 14 s to 0.6 s here.
+5. **The near sea's passes kicked first** (`context.js prefetchStep`). Round 1 kicked the passes' programs a pass a warm-up step in the warm-up's order; the near sea (the slowest builds) came about 85 programs in, so its slowest program started late and the warm-up waited for it after everything else was done (100 s for a 71 s program). Now every pass whose programs are known without running anything (its `pairs`: the near sea's two groups) is kicked at the first step, the pass with the biggest program first and its programs biggest first, so the browser's threads start the longest builds at once.
+6. **`noUnroll` by the card's backend** (`frame.js setLoopRule`, from the real renderer's name when the context is made). Direct3D (`Direct3D` or `D3D9/11` in the name) and a card whose name is not known: every counted loop is hidden from the compiler, vertex shaders and down-counts too (round 1's rule). Every other backend: a fragment shader's up-counting loops only, as on main before the Direct3D work: the OpenGL, Vulkan and Metal compilers unroll small loops well, and round 1's hidden vertex loops (the sea's geomorph, swell and wind loops, run for every vertex in every view, under water too) are the likeliest cause of its 0.5 to 0.8 ms. `?looprule=d3d|gl|none` forces one (none hides nothing: to compare frame times on the card).
+
+### The numbers
+
+The near sea's programs built alone, cold, through ANGLE's Direct3D 11 backend and FXC (`tools/fxc-wine.mjs`, processor time of the link here, seconds; the owner's own numbers for the same code on his card in brackets where measured):
+
+| program | main | round 1 (8de25d6b) | round 2 |
+|---|---:|---:|---:|
+TBDTABLE
+
+The whole warm-up's 131 programs, each alone (`--sources` of a SwiftShader collect with `?looprule=d3d`): TBDALL
+
+The picture (SwiftShader, pixel-diffed):
+- The ocean rework's 18 views (`tools/ocean-pack-shots.mjs rework`, deterministic): every view identical to the pixel after each of the exact changes (the fogs' pass, the nodes' shade, the flat loops, the backend's loop rule on SwiftShader). These views have no visible near clouds; they check the sea's programs.
+- The noise: the clouds' gallery (`tools/cloud-layers-shots.mjs --set gallery`, earth1, one picture a genus) against round 1, with the noise floor measured first (the same build twice: 94% of pixels differ by up to 24 levels, mean 4.1, the pictures' grain): cirrus, cirrostratus, stratus and stratocumulus mean 4.2 to 5.2, max 18 to 26 (the floor); cirrocumulus, cumulonimbus, altostratus mean 7.7 to 10.5; nimbostratus, altocumulus, cumulus mean 15 to 31, max up to 145: the same cells, cover and bases in the same places, the billows and patches inside them drawn from the new lattice (the cumulus towers' outlines and inner shading differ). Not the same picture; the same clouds by kind, size and place.
+- A step tried and taken back: the sea pixel's `nearClouds` from the shade pass too (far 21 to 15.6 s) changed a row at the waterline seen from under it (under2: 2.7% of pixels, up to 23 levels); not worth it.
+
+Frame time (SwiftShader here, ms a frame, median of 10, not a card's number): TBDFRAMES
+
+### Not done
+
+- **The weather's broad fields (`wxBroad`) as a texture.** In the march and the shade column it is still most of the build (about 12 s of the march's 24 here). Its fields are a 2D function of the column (the world's maps, the sun's height, slow noises at 400 to 1900 km): a tile round the eye would take it out of every program, but changes the picture slightly (bilinear between texels, the march's 3.5 km cache gone) and its thresholds need care.
+- **`cloudAt` in the sea's pixel** (five copies in the mesh and the far sea, about 10 s of each): its call sites are in five functions; folding them means restructuring the sea pixel.
+- The mesh's vertex shader still takes about 7 s here.
+- **Damian 1020's "blocks" by day** (the TODO) are Blackwater's towers (`SEA_FS_STORM`), traced by the surface agent; read from the shader, the cause is the tower's shape (its footprint stood up, a wall threshold that barely moves with height, a flat base and top), not its march (the hit's binary search narrows a wall to about 40 m at 2 to 3 km steps). A look change, left for picture work: docs/TODO.md.
+
 ## How to measure (the owner's PC)
 
 ```
 node tools/shader-build-times.mjs --realgpu --angle gl --parallel
-node tools/shader-build-times.mjs --realgpu --angle d3d11 --sources docs/engine/d3d-shaders/sources-gl.json --parallel --dump C:/tmp/sbt-hlsl
+node tools/shader-build-times.mjs --realgpu --angle d3d11 --parallel
 SW_ANGLE=d3d11 node tools/loading-shots.mjs --realgpu --scales 1
+node tools/ocean-pack-shots.mjs rework --realgpu --reps 30
+node tools/ocean-pack-shots.mjs rework --realgpu --reps 30 --q "&looprule=none"
 ```
 
-The first collects the warm-up's programs (a cold start of the game, `?loading=1`) and builds each alone, cold (a unique `#define` defeats every cache), timing compile and link until `KHR_parallel_shader_compile` says done. With `--parallel` it also kicks them all at once, as the loading screen does. It writes `docs/engine/d3d-shaders/times-<angle>.md` (ranked) and `.json`. The second reuses that list on Direct3D 11 (skipping its long warm-up); `--dump` writes the HLSL ANGLE gives FXC. The third is the whole warm-up as a player has it. `node tools/shader-audit.mjs docs/engine/d3d-shaders/sources-<angle>.json --loops` prints the static ranking, with the measured times beside it when the times file is there.
+The first collects the warm-up's programs (a cold start of the game, `?loading=1`) and builds each alone, cold (a unique `#define` defeats every cache), timing compile and link until `KHR_parallel_shader_compile` says done; with `--parallel` it also kicks them all at once, as the loading screen does. It writes `docs/engine/d3d-shaders/times-<angle>.md` (ranked) and `.json`. The second does the same on Direct3D 11, collecting there (since round 2 the loops a program hides depend on the backend: a list collected on OpenGL has the vertex shaders' loops open, which FXC would write out; `--looprule d3d` on an OpenGL collect gives Direct3D's sources). The third is the whole warm-up as a player has it (`shownMs`; the passes left on the processor, none expected). The fourth is the sea's frame time per view (median, p90, p99, the worst, frames over 16.7 ms); the fifth the same with no loop hidden from the compiler, to see whether the OpenGL backend draws faster still with every small loop unrolled.
+
+Here (no card): `node tools/fxc-wine.mjs` (the near sea's slow programs through ANGLE's D3D11 and FXC under Wine; `--sources <list>` for the whole warm-up, `--repeat n`, `--parallel`), and `node tools/shader-audit.mjs docs/engine/d3d-shaders/sources-<angle>.json --loops` for the static ranking.

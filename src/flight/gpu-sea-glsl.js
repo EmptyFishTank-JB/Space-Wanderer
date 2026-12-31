@@ -152,18 +152,22 @@ float anW(int k, vec2 d) {
 }
 // one patch's trains, moved onto the eye's plane, at a plane point d, read at a texel s: [h, slope east, slope north], unweighted. ko: the depth's cut (openFactor's) on every train the reef does not turn;
 // coast (the eye's own patch on a surveyed coast, d on its grid at g): the long trains as the reef has made them (coastWavesOf: the height by C and S, the wave number by K), uncut
-// one train i of patch k at d (sTrainsK's turn: sSwellAtD walks every term's trains in one flat loop, no loop in here)
-vec3 sTrainStep(int k, int i, vec2 d, float s, float ko, bool coast, vec2 g) {
-  vec4 A = anA(k, AN_TR + 2 * i), B = anA(k, AN_TR + 2 * i + 1);
-  float w = trainFadeG(B.y / s);
-  if (w <= 0.0) return vec3(0.0);
-  float p = A.x * d.x + A.y * d.y + A.w, a = A.z * w, sn = sin(p), c = cos(p);
-  int li = coast ? int(uS[SH_CI + (i >> 2)][i & 3] + 0.5) : 0;
-  if (li > 0) {
-    vec4 t = coastTex(li, g);
-    return vec3(a * (sn * t.x + c * t.y), a * A.x * t.z * (c * t.x - sn * t.y), a * A.y * t.z * (c * t.x - sn * t.y));
+vec3 sTrainsK(int k, vec2 d, float s, float ko, bool coast, vec2 g) {
+  int n = int(anA(k, AN_P).w + 0.5);
+  vec3 r = vec3(0.0);
+  for (int i = 0; i < MAXTR; i++) {
+    if (i >= n) break;
+    vec4 A = anA(k, AN_TR + 2 * i), B = anA(k, AN_TR + 2 * i + 1);
+    float w = trainFadeG(B.y / s);
+    if (w <= 0.0) continue;
+    float p = A.x * d.x + A.y * d.y + A.w, a = A.z * w, sn = sin(p), c = cos(p);
+    int li = coast ? int(uS[SH_CI + (i >> 2)][i & 3] + 0.5) : 0;
+    if (li > 0) {
+      vec4 t = coastTex(li, g);
+      r += vec3(a * (sn * t.x + c * t.y), a * A.x * t.z * (c * t.x - sn * t.y), a * A.y * t.z * (c * t.x - sn * t.y));
+    } else r += vec3(a * sn, a * A.x * c, a * A.y * c) * ko;
   }
-  return vec3(a * sn, a * A.x * c, a * A.y * c) * ko;
+  return r;
 }
 // the swell at a plane point: the patches' trains weighted where the processor has grids (2 m texels to 96 m, 8 m to 480 m: eased where they step), the eye's own patch's alone, unweighted, past them
 // at the pixel's half; cellFloor: the vertex's cell, under which no wave is held; dep: the floor's depth there (sBedAt), which cuts the near grids' waves (the shallows) and turns the coast's
@@ -175,49 +179,39 @@ vec3 sSwellAtD(vec2 d, float foot, float cellFloor, float dep) {
   vec2 g;
   bool onCoast = coastAt(vec2(uS[SH_PL0].x, uS[SH_PL0].y) + d, g);
   vec3 r = vec3(0.0);
-  // (the three kinds of term in the order they were summed: the near grids' patches k (while b < 1), the eye's own patch a0 past them (b > 0), then Blackwater's trains past the grids (b > 0);
-  // every term's trains in one flat loop with one call of sTrainStep (Direct3D's compiler builds a copy at every call, and nested loops many times slower: docs/engine/d3d-shaders.md).
-  // A term's numbers are set at its first train; its trains summed from zero in order, the sum put in times its weight after its last, as the old call returned it; the counter jumps past a
-  // term that is not wanted, and past the trains a patch does not have)
-  vec3 rt = vec3(0.0);
-  int k = 0, ntr = 0;
-  float s = 1.0, kk = 1.0, wt = 0.0;
-  bool co = false;
-  for (int n = 0; n < (2 * MAXA + 1) * MAXTR; n++) {
-    int t = n / MAXTR, i = n - t * MAXTR;
-    if (i == 0) {
-      bool on = true;
-      co = false;
-      if (t < MAXA) {
-        k = t;
-        float wk = 0.0;
-        if (!(b < 1.0) || k >= K) on = false; else wk = anW(k, d);
-        if (on && wk <= 0.0) on = false;
-        if (on) { bool st = anA(k, AN_S).z > 0.5; s = sN; kk = st ? 1.0 : ko; co = onCoast && k == a0 && !st; wt = wk * (1.0 - b); }
-      } else if (t == MAXA) {
-        // (the eye's own patch, unweighted, past the grids)
-        k = a0;
-        if (!(b > 0.0)) on = false; else { s = sF; kk = 1.0; wt = b; }
-      } else {
-        // (Blackwater's trains past the grids, by the storm's reach alone: sea-draw.js farWaves)
-        k = t - MAXA - 1;
-        float sw = 0.0;
-        if (!(b > 0.0) || k >= K || !(anA(k, AN_S).w > 0.5)) on = false; else sw = anStorm(k, d);
-        if (on && !(sw > 0.0)) on = false;
-        if (on) { s = sF; kk = 1.0; wt = sw * b; }
-      }
-      if (!on) { n = t * MAXTR + MAXTR - 1; continue; }
-      ntr = int(anA(k, AN_P).w + 0.5); rt = vec3(0.0);
+  // (one loop and one call of sTrainsK for the three kinds of term, in the order they were summed: the near grids' patches k (while b < 1), the eye's own patch a0 past them (b > 0), then
+  // Blackwater's trains past the grids (b > 0). Direct3D's compiler puts a copy of sTrainsK and its 16-train loop in at every call it sees: docs/engine/d3d-shaders.md)
+  for (int t = 0; t < 2 * MAXA + 1; t++) {
+    int k;
+    float s, kk, wt;
+    bool co = false;
+    if (t < MAXA) {
+      k = t;
+      if (!(b < 1.0) || k >= K) continue;
+      float wk = anW(k, d);
+      if (wk <= 0.0) continue;
+      bool st = anA(k, AN_S).z > 0.5;
+      s = sN; kk = st ? 1.0 : ko; co = onCoast && k == a0 && !st; wt = wk * (1.0 - b);
+    } else if (t == MAXA) {
+      // (the eye's own patch, unweighted, past the grids)
+      k = a0;
+      if (!(b > 0.0)) continue;
+      s = sF; kk = 1.0; wt = b;
+    } else {
+      // (Blackwater's trains past the grids, by the storm's reach alone: sea-draw.js farWaves)
+      k = t - MAXA - 1;
+      if (!(b > 0.0) || k >= K || !(anA(k, AN_S).w > 0.5)) continue;
+      float sw = anStorm(k, d);
+      if (!(sw > 0.0)) continue;
+      s = sF; kk = 1.0; wt = sw * b;
     }
-    if (i < ntr) rt += sTrainStep(k, i, d, s, kk, co, g);
-    if (i + 1 >= ntr) { r += rt * wt; n = t * MAXTR + MAXTR - 1; }
+    r += sTrainsK(k, d, s, kk, co, g) * wt;
   }
   return r;
 }
 vec3 sSwellAt(vec2 d, float foot, float cellFloor) { return sSwellAtD(d, foot, cellFloor, sBedAt(d)); }
 // one patch's wind grid (cascade ci) at a plane point d: the processor's windAt for one grid: its mips blended as the pixel's foot says, adding h, the slopes, the hidden variance, the foam and the sway
-// (one mip level q of one of a patch's two grids, of the two levels blended: sWindAll walks the four in one flat loop, ci then q, as the old two calls and their loop had them)
-void sWindStep(int k, int ci, int q, vec2 d, float foot, inout float h, inout float sx, inout float sy, inout float vv, inout float fo, inout vec2 sw) {
+void sWindC(int k, int ci, vec2 d, float foot, inout float h, inout float sx, inout float sy, inout float vv, inout float fo, inout vec2 sw) {
   vec4 a = anA(k, ci == 0 ? AN_C0 : AN_C1), b = anA(k, ci == 0 ? AN_C0B : AN_C1B), M = anA(k, AN_M);
   float texel = a.w;
   vec2 c = vec2(a.x + M.x * d.x + M.z * d.y, a.y + M.y * d.x + M.w * d.y);
@@ -225,14 +219,15 @@ void sWindStep(int k, int ci, int q, vec2 d, float foot, inout float h, inout fl
   float lod = foot > texel ? log2(foot / texel) : 0.0;
   if (lod >= float(nm - 1)) {
     // (the whole grid under the pixel: none of its slopes can be shown, all are roughness)
-    if (q == 0) { vec4 T = texelFetch(uWA, ivec3(0, 0, layer), nm), U = texelFetch(uWV, ivec3(0, 0, layer), nm); vv += U.x; fo += T.w; }
+    vec4 T = texelFetch(uWA, ivec3(0, 0, layer), nm), U = texelFetch(uWV, ivec3(0, 0, layer), nm);
+    vv += U.x; fo += T.w;
     return;
   }
   int m0 = int(lod);
   float fr = lod - float(m0);
-  {
+  for (int q = 0; q < 2; q++) {
     float wq = q == 1 ? fr : 1.0 - fr;
-    if (wq < 0.004) return;
+    if (wq < 0.004) continue;
     int mi = min(m0 + q, nm);
     int n = N0 >> mi;
     float mtexel = texel * float(1 << mi), off = 0.5 - 0.5 / float(1 << mi);
@@ -255,20 +250,13 @@ void sWindStep(int k, int ci, int q, vec2 d, float foot, inout float h, inout fl
 void sWindAll(vec2 d, float foot, float ko, out float h, out float sx, out float sy, out float vv, out float fo, out float wsum, out vec2 sway) {
   h = 0.0; sx = 0.0; sy = 0.0; vv = 0.0; fo = 0.0; wsum = 0.0; sway = vec2(0.0);
   int K = int(uS[SH_GRID2].z + 0.5);
-  // (every patch's four steps in one flat loop: a patch's weight and sums set at its first step, put in at its last, in the old order)
-  float w = 0.0, ah = 0.0, asx = 0.0, asy = 0.0, avv = 0.0, afo = 0.0;
-  vec2 asw = vec2(0.0);
-  bool skip = true;
-  for (int n = 0; n < MAXA * 4; n++) {
-    int k = n >> 2, j = n & 3;
+  for (int k = 0; k < MAXA; k++) {
     if (k >= K) break;
-    if (j == 0) {
-      w = anW(k, d) * ko; skip = w <= 1e-4 || anA(k, AN_S).z > 1.5;
-      ah = 0.0; asx = 0.0; asy = 0.0; avv = 0.0; afo = 0.0; asw = vec2(0.0);
-    }
-    if (skip) continue;
-    sWindStep(k, j >> 1, j & 1, d, foot, ah, asx, asy, avv, afo, asw);
-    if (j < 3) continue;
+    float w = anW(k, d) * ko;
+    if (w <= 1e-4 || anA(k, AN_S).z > 1.5) continue;
+    float ah = 0.0, asx = 0.0, asy = 0.0, avv = 0.0, afo = 0.0;
+    vec2 asw = vec2(0.0);
+    sWindC(k, 0, d, foot, ah, asx, asy, avv, afo, asw); sWindC(k, 1, d, foot, ah, asx, asy, avv, afo, asw);
     vec4 M = anA(k, AN_M);
     h += w * ah; sx += w * (M.x * asx + M.y * asy); sy += w * (M.z * asx + M.w * asy);
     float det = M.x * M.w - M.z * M.y;
