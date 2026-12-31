@@ -144,18 +144,35 @@ The times are this machine's processor's (a shared 4-core cloud machine; the pro
 
 The near sea's programs built alone, cold, through ANGLE's Direct3D 11 backend and FXC (`tools/fxc-wine.mjs`, processor time of the link here, seconds; the owner's own numbers for the same code on his card in brackets where measured):
 
-| program | main | round 1 (8de25d6b) | round 2 |
-|---|---:|---:|---:|
-TBDTABLE
+| program | owner's RTX, main | owner's RTX, round 1 | here, round 1 (8de25d6b) | here, round 2 | round 2 on the RTX, estimated (here / 1.8) |
+|---|---:|---:|---:|---:|---:|
+| sea mesh (vertex + fragment) | 139.3 | 16.0 | 32.6 | 20.7 | about 11 |
+| sea far | 122.5 | 24.8 | 27.4 | 19.1 | about 11 |
+| sea nodes | 44.1 | 22.3 | 38.0 | 0.5 | under 1 |
+| sea shade px (nodes' mode added) | | 18.6 | 31.3 | 9.8 | about 5 |
+| sea cloud layers | 345.2 | 71.4 | 138.5 | 24.5 | about 14 |
+| sea cloud fog (new) | | | | 3.2 | about 2 |
+| the six together | | | 267.8 | 77.9 | |
 
-The whole warm-up's 131 programs, each alone (`--sources` of a SwiftShader collect with `?looprule=d3d`): TBDALL
+(here: processor seconds of the link, best of two; the owner's: wall seconds, each program alone and cold, `tools/shader-build-times.mjs`.)
+
+The whole warm-up's 131 programs, each alone (a SwiftShader collect with `?looprule=d3d`, then `tools/fxc-wine.mjs --sources`): 123.3 s of processor time here, the near sea's six 78 of it. The slowest: cloud layers 25.6, mesh 22.3, far 20.1, shade px 10.4, cloud3d 5.4, giant 5.4, hole 5.1, ground 3.9 and 3.8, cloud fog 3.3, ocean 3.0, models 2.6 s; everything else under 1.7 s. With the browser building side by side on the owner's 16 cores and the near sea kicked first, the warm-up's wall should be near its slowest program, about 14 s on his card (25.6 / 1.8) plus the frames of the warm-up's own steps: his `loading-shots` run is the number.
 
 The picture (SwiftShader, pixel-diffed):
 - The ocean rework's 18 views (`tools/ocean-pack-shots.mjs rework`, deterministic): every view identical to the pixel after each of the exact changes (the fogs' pass, the nodes' shade, the flat loops, the backend's loop rule on SwiftShader). These views have no visible near clouds; they check the sea's programs.
 - The noise: the clouds' gallery (`tools/cloud-layers-shots.mjs --set gallery`, earth1, one picture a genus) against round 1, with the noise floor measured first (the same build twice: 94% of pixels differ by up to 24 levels, mean 4.1, the pictures' grain): cirrus, cirrostratus, stratus and stratocumulus mean 4.2 to 5.2, max 18 to 26 (the floor); cirrocumulus, cumulonimbus, altostratus mean 7.7 to 10.5; nimbostratus, altocumulus, cumulus mean 15 to 31, max up to 145: the same cells, cover and bases in the same places, the billows and patches inside them drawn from the new lattice (the cumulus towers' outlines and inner shading differ). Not the same picture; the same clouds by kind, size and place.
 - A step tried and taken back: the sea pixel's `nearClouds` from the shade pass too (far 21 to 15.6 s) changed a row at the waterline seen from under it (under2: 2.7% of pixels, up to 23 levels); not worth it.
 
-Frame time (SwiftShader here, ms a frame, median of 10, not a card's number): TBDFRAMES
+Frame time (SwiftShader here, ms a frame, median of 10 frames, round 1 and round 2 run side by side so both see the same load; not a card's number):
+
+| view | round 1 | round 2 |
+|---|---:|---:|
+| windDay | 1082 | 1543 |
+| stormSea | 1092 | 1264 |
+| coastBeach | 733 | 854 |
+| under2 | 549 | 719 |
+
+Inconclusive: this machine is shared and the same build's frame swings by 30% from one run to the next (windDay 1177 to 2119 ms on round 2 alone). What was checked: the backend's loop rule makes no difference here (`?looprule=d3d` 2111 against 2119 ms), nor the noise texture (`?wxhash=1`, the same lattice hashed: 1243 against 1177 ms); the wind's grids and the swell's trains flattened were about 20% slower (a bisect, run side by side) and were taken back. Each pass added costs one draw: the fogs' at half the picture's size where the cloud layers draw, the nodes' shade at the nodes' 80 x 45 where the volume's shade is on. The card's frame time is the owner's to measure (`ocean-pack-shots rework --realgpu`, below), with `--q "&looprule=none"` and `--q "&wxhash=1"` as the comparisons.
 
 ### Not done
 
