@@ -28,8 +28,8 @@ export const STUDIO = 'EMPTYFISHTANK', TITLE = 'DEEP-SPACE WANDERER';
 export const MIN_MS = { card: 900, software: 500 };
 /** How long the full bar stays up before it hands over (ms). */
 export const HOLD_MS = 250;
-/** How long a frame may spend finding and kicking items' programs ahead of their turns (ms; at least one a frame). */
-export const PREFETCH_MS = 6;
+/** How long a frame may spend finding and kicking items' programs ahead of their turns (ms; at least one a frame): the screen is up, and an item kicked late builds late. */
+export const PREFETCH_MS = 20;
 /** The record of a warm-up that ran to its end on this machine (localStorage), what makes a later start skippable. */
 export const RECORD_KEY = 'space-wanderer.loadingDone';
 

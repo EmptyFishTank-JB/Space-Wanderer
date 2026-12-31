@@ -30,8 +30,9 @@ const tnow = () => (typeof performance !== 'undefined' ? performance.now() : Dat
  * gives the GPU up), and the time a generator warmer (a parallel shader build, polled a frame at a time) is given for itself (past it its programs are deleted and the pass is left on the processor).
  */
 export let WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000;
-/** How long a warm-up step may spend finding and kicking later passes' programs (ms; at least one pass a step). */
-export const PREFETCH_MS = 6;
+/** How long a warm-up step may spend finding and kicking later passes' programs (ms; at least one pass a step). Long on purpose: the loading screen is up, and a pass kicked frames late builds that much later
+ * (the browser's threads take the programs in the order kicked); 6 ms kicked one pass a frame and the last some 20 frames in. */
+export const PREFETCH_MS = 40;
 /** For the tests: the watchdog's limits. */
 export function setWarmLimitsForTest(warmMs, stepMs, budgetMs = 60000) { WARM_LIMIT_MS = warmMs; STEP_LIMIT_MS = stepMs; BUDGET_MS = budgetMs; }
 const testHooks = {}; // label -> { budgetMs, stepMs, throws, slow }: a warmer made to go over its time, or to throw (the tests)
