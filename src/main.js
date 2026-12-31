@@ -8,6 +8,7 @@
 // Append ?debug to the URL for a developer inspector (not part of the experience), and ?credits=N to top
 // your credits up to N for testing (once: the address is tidied after).
 import { bootSimulation, LiveRunner } from './sim/index.js';
+import { workerChunks } from './jobs/sim-jobs.js';
 import { loadData, fetchJson } from './load.js';
 import { registerTubeTrack, registerTubeFile } from './flight/tubetrack.js';
 import { registerWaterFile } from './flight/watertrack.js';
@@ -70,27 +71,36 @@ async function main() {
   const status = Object.assign(document.createElement('div'), { className: 'boot-status' });
   document.body.appendChild(status);
   const firstVisit = !snapshots.load();
-  const { state, plan } = await bootSimulation({
-    data, snapshots, journal,
+  // (with job workers the time away is lived on one of them (src/jobs/sim-jobs.js: the same loop, the same history) while the page mounts and its loading screen
+  // runs: the runner holds play until it lands, the state changed in place a chunk at a time; without, here first, as before)
+  const chunks = workerChunks(data);
+  let catchPct = 0;
+  const { state, plan, catchingUp } = await bootSimulation({
+    data, snapshots, journal, runChunk: chunks, defer: !!chunks,
     onProgress: (f) => {
+      catchPct = Math.round(f * 100);
       document.documentElement.style.setProperty('--catchup', String(f));
-      status.textContent = `catching up on ship life · ${Math.round(f * 100)}%`;
+      status.textContent = `catching up on ship life · ${catchPct}%`;
       status.classList.add('shown');
     },
   });
-  status.classList.remove('shown');
-  setTimeout(() => status.remove(), 2000);
-  mark('sw:sim');
-  if (plan.simulate > 0) console.info(`terrarium: caught up ${(plan.simulate / 3600).toFixed(1)} h of ship life`);
+  const caughtUp = () => {
+    status.classList.remove('shown');
+    setTimeout(() => status.remove(), 2000);
+    mark('sw:sim');
+    if (plan.simulate > 0) console.info(`terrarium: caught up ${(plan.simulate / 3600).toFixed(1)} h of ship life`);
+  };
+  if (!catchingUp) caughtUp();
 
   const listeners = new Set();
   const runner = new LiveRunner({
-    state, data,
+    state, data, chunker: workerChunks,
     onEvents: (evs) => {
       journal.append(evs).catch((e) => console.warn('terrarium: journal write failed', e));
       for (const fn of listeners) fn(evs);
     },
   });
+  if (catchingUp) runner.catchingUp = catchingUp.then(caughtUp, (e) => { console.warn('terrarium: catching up failed', e); caughtUp(); }).finally(() => { runner.catchingUp = null; });
   runner.start();
 
   // the observation window
@@ -150,7 +160,10 @@ async function main() {
           yield;
         }
       } };
-    loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, placeItem, ...WARM_LIST], warmItem, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
+    // (the time away lived on a job worker while the screen is up: the screen stays until it lands, its share on the bar)
+    const lifeItem = { id: 'life', name: 'SHIP LIFE', card: 'any', kind: 'tables', wanted: () => !!runner.catchingUp, run: () => true,
+      *more() { while (runner.catchingUp) yield; } };
+    loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, lifeItem, placeItem, ...WARM_LIST], warmItem, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
       cardKey: (r) => recordKeyOf(r && r.gpu, gpuBuildId()), search: location.search, clock: () => performance.now() });
     renderer.loading = loading;
     if (station && !station.failed) loading.scene = null; // (the station is the graphic: drawn into the picture under the screen's layer)
@@ -198,6 +211,7 @@ async function main() {
   // the game: aboard, as you left it (or the first time, where the voyage has the ship), under the main menu, held still
   // until CONTINUE; straight aboard with ?skipmenu, or when the page has just loaded again into a game it made (a new
   // career, an import, the other galaxy's career)
+  if (runner.catchingUp) await runner.catchingUp; // (the ship's life caught up first: a new flight starts where the voyage has the ship; the loading screen runs meanwhile)
   if (game && walk && renderer.pilot) {
     walk.enter(runner.state);
     renderer.pilot.resume(runner.state);

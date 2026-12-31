@@ -4,6 +4,7 @@ export const KINDS = {
   'world-base': { load: () => import('./world-jobs.js'), fn: 'worldBase' },
   'world-hi': { load: () => import('./world-jobs.js'), fn: 'worldHi' },
   'plain-tex': { load: () => import('./world-jobs.js'), fn: 'plainTex' },
+  'sim-chunk': { load: () => import('./sim-jobs.js'), fn: 'simChunk' },
   echo: { load: () => import('./test-jobs.js'), fn: 'echo' },
   spin: { load: () => import('./test-jobs.js'), fn: 'spin' },
 };
