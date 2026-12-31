@@ -45,7 +45,7 @@ const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--use-an
 fs.mkdirSync(OUT, { recursive: true });
 async function open(query = '') {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
-  await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } });
+  await ctx.addInitScript((still) => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); if (still) for (const k of ['filmGrain', 'colorFringes', 'darkCorners']) localStorage.setItem(`space-wanderer.${k}`, '0'); } catch { /* fine */ } }, args.includes('--still')); // (--still: no film grain, fringes or corners: two runs' pictures compared pixel for pixel, docs/engine/memory.md)
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 240)); });
