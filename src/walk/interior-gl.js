@@ -14,6 +14,7 @@
 // Anything wrong (no WebGL2, no float color buffers, a shader that won't build, an error) and the card does not take the frame: the walk fills the same triangles on the processor.
 // Importable in Node: nothing runs on load but the warm-up's registration.
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
+import { residency } from '../render/gpu/residency.js';
 
 const MAX_FAILS = 3;
 /** Whether the pass times itself on the card (the check tool turns it on). */
@@ -363,6 +364,8 @@ export class AtlasPlan {
   }
 }
 
+/** Frames the interiors' atlas is kept unused before it is let go (about a minute at 60 fps): residency.js. */
+export const IDLE_FRAMES = 3600;
 export class InteriorCard {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
@@ -377,8 +380,8 @@ export class InteriorCard {
     for (const [n, p] of Object.entries(this.prog)) { const m = (this.u[n] = {}); for (const k of ['uSize', 'uAtlas', 'uHull', 'uZ', 'uAo', 'uA', 'uC', 'uT', 'uS', 'uAvg', 'uFog', 'uPow', 'uTint0', 'uTint1']) m[k] = gl.getUniformLocation(p, k); }
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     this.atlasW = Math.min(4096, max); this.atlasH = Math.min(2048, max);
-    this.atlas = this.tex(gl.RGBA8, this.atlasW, this.atlasH);
-    this.plan = new AtlasPlan(this.atlasW, this.atlasH);
+    this.atlas = null; this.plan = new AtlasPlan(this.atlasW, this.atlasH);
+    this.atlasNow(); // (made at the warm-up, as before; let go after a minute unused, made again at the next interior drawn: atlasNow)
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     for (let i = 0; i < 8; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, VF * 4, i * 16); gl.vertexAttribDivisor(i, 1); }
@@ -454,7 +457,20 @@ export class InteriorCard {
     gl.activeTexture(gl.TEXTURE0);
   }
   /** The frame's textures into the atlas (those not there yet). */
+  /**
+   * The atlas on the card: it is a cache of the textures the interiors draw (AtlasPlan), so while the player is flying it is let go after IDLE_FRAMES unused
+   * (residency.js: 32 MB at 4096 x 2048) and made again, empty, the next time an interior is drawn: the plan starts afresh and the frame's textures go up in it, as they
+   * do when the plan fills (the same texels sampled; only their places in the atlas differ).
+   */
+  atlasNow() {
+    if (this.atlas) { this.atlasRes.touch(); return this.atlas; }
+    this.atlas = this.tex(this.gl.RGBA8, this.atlasW, this.atlasH);
+    this.plan.start();
+    this.atlasRes = residency.add('interior atlas', { category: 'textures', bytes: this.atlasW * this.atlasH * 4, idleFrames: IDLE_FRAMES, evict: () => { if (this.atlas) this.gl.deleteTexture(this.atlas); this.atlas = null; } });
+    return this.atlas;
+  }
   upload(rec) {
+    this.atlasNow();
     const L = rec.list, texs = new Set();
     for (let i = 3; i < L.length; i += 4) if (L[i].tex) texs.add(L[i].tex);
     const P = this.plan.place(texs);

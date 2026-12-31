@@ -19,6 +19,7 @@ import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { queueOf, uploadFrameNo } from '../render/gpu/upload-queue.js';
+import { residency } from '../render/gpu/residency.js';
 import { stationPrefetchParts } from './drumhd.js';
 import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
@@ -28,6 +29,8 @@ export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, u
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
+/** The models' atlas's first rows on the card (it is size wide, and grows by doubling as its shelves fill: growAtlas). Most systems use a few hundred rows of the 8192; Sol's built drum most of them. */
+export const ATLAS_ROWS0 = 1024;
 /** The ms a frame may spend baking the meshes wanted ahead (prefetchTick). */
 export const PREFETCH_MS = 1.5;
 
@@ -62,18 +65,19 @@ export class GpuModels {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.getError();
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, Math.min(size, ATLAS_ROWS0)); // (the rows the shelves reach, not the whole square: it grows as they fill, growAtlas)
       const err = gl.getError();
-      if (!err) { this.atlas = t; break; }
+      if (!err) { this.atlas = t; this.atlasRows = Math.min(size, ATLAS_ROWS0); break; }
       gl.deleteTexture(t);
       diagEvent(`the models' atlas of ${size} x ${size} could not be allocated (GL error 0x${err.toString(16)})`);
       if (size <= 2048 || gl.isContextLost()) throw new Error(`the models' atlas could not be allocated (GL error 0x${err.toString(16)})`);
       size >>= 1;
     }
-    diag.atlas = { size, bytesMB: Math.round(size * size * 4 / 1048576), maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
-    diagEvent(`the models' atlas: ${size} x ${size} (${diag.atlas.bytesMB} MB)`);
+    diag.atlas = { size, rows: this.atlasRows, bytesMB: Math.round(size * this.atlasRows * 4 / 1048576), maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
+    diagEvent(`the models' atlas: ${size} wide, ${this.atlasRows} rows on the card so far (${diag.atlas.bytesMB} MB)`);
     this.store = new ModelStore(undefined, size);
-    trackCache('models (gpu-models-draw.js)', () => { const A = this.store.atlas; let bytes = 0; for (const e of A.entries) bytes += bytesDeep(e.tex, 1); for (const m of this.store.meshes.values()) bytes += bytesDeep(m, 1); return { n: this.store.meshes.size, cap: this.store.cap, atlasEntries: A.entries.length, atlasRow: A.y, atlasSize: A.size, atlasFull: A.full, bytes }; });
+    this.atlasRes = residency.add('models atlas', { category: 'textures', bytes: size * this.atlasRows * 4, pinned: true });
+    trackCache('models (gpu-models-draw.js)', () => { const A = this.store.atlas; let bytes = 0; for (const e of A.entries) bytes += bytesDeep(e.tex, 1); for (const m of this.store.meshes.values()) bytes += bytesDeep(m, 1); return { n: this.store.meshes.size, cap: this.store.cap, atlasEntries: A.entries.length, atlasRow: A.y, atlasSize: A.size, atlasRowsOnCard: this.atlasRows, atlasFull: A.full, bytes }; });
     this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex, keys, deps, ready }
     // (the uploads spread over frames, src/render/gpu/upload-queue.js: a new mesh's buffer and table and the atlas's new textures go up a few MB a frame; a mesh is drawn
     // only once all of it is in, or finished at once when a frame must draw it; the stations' LODs and hangar are baked and sent ahead, while still far: prefetchStation)
@@ -123,7 +127,7 @@ export class GpuModels {
   /** A mesh's buffers on the card: made the first time it's drawn, again if its version moved on. */
   meshOf(entry, priority = 0) {
     let g = this.meshes.get(entry.id);
-    if (g && g.version === entry.version) return g;
+    if (g && g.version === entry.version) { if (g.res) g.res.touch(); return g; }
     const gl = this.gl, q = this.queue || (this.queue = queueOf(gl)); // (made in the constructor; a stand-in object without it gets the context's)
     if (!this.atlasWait) { this.atlasWait = new Set(); this.atlasKeyOf = new WeakMap(); }
     if (g) this.dropMesh(g);
@@ -140,6 +144,9 @@ export class GpuModels {
     if (entry.skin) g.corner = this.table(entry.skin.corners, entry.skin.rows); // (a creature the card poses: its corners' rest points, bones and morph deltas, once)
     this.meshes.set(entry.id, g);
     const bytes = entry.verts.byteLength + entry.table.byteLength + (entry.skin ? entry.skin.bytes : 0);
+    // (the card copy registered: one not wanted for a while, past the meshes' budget, is let go; the store keeps its baked arrays, so it is queued again when next wanted: residency.js)
+    const id = entry.id, cardBytes = entry.verts.byteLength + ROW * rows * 16 + (entry.skin ? entry.skin.bytes : 0);
+    g.res = residency.add(`models mesh (${entry.kind || 'poly'})`, { category: 'meshes', bytes: cardBytes, evict: () => { if (this.meshes.get(id) === g) { this.dropMesh(g); this.meshes.delete(id); } } });
     this.uploads.meshes++; this.last.uploads++; this.uploads.bytes += bytes; this.last.bytes += bytes;
     return g;
   }
@@ -219,7 +226,37 @@ export class GpuModels {
       if (r.done) { this.sendAtlas(); this.meshOf(r.value, 5); P.seen.delete(P.job.part.label); P.job = null; }
     }
   }
-  dropMesh(g) { const gl = this.gl; if (g.keys) for (const k of g.keys) this.queue.cancel(k); gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); if (g.corner) gl.deleteTexture(g.corner); }
+  /**
+   * The atlas's shelves have reached past the rows on the card: a taller texture (the rows doubled until they hold `need`, at most the square), the old rows copied
+   * into it on the card (copyTexSubImage2D from a framebuffer over the old: no readback, the same texels), the uploads still on their way to the old one sent to the
+   * new one instead, and the old one let go. A card that cannot give the rows reports GL_OUT_OF_MEMORY at the pass's own error check after the draw (glError), as
+   * the full square made at the warm-up would have; `?atlas=4096` (or 2048) caps the rows as it caps the square.
+   */
+  growAtlas(need) {
+    const gl = this.gl, A = this.store.atlas, W = A.size, old = this.atlas, oldRows = this.atlasRows || W;
+    let rows = oldRows; while (rows < need && rows < W) rows *= 2; rows = Math.min(rows, W);
+    if (rows <= oldRows) return false;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, rows); // (no getError here, the frame's budget of them holds: a card out of memory shows at the pass's own check after its draw, glError, and the pass fails over as for any error)
+    this.nearest(gl.TEXTURE_2D);
+    const rd = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, old, 0);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, oldRows);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rd);
+    gl.deleteFramebuffer(fb);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    for (const j of this.queue.jobs) if (j.tex === old) j.tex = t; // (what was still to be sent goes into the new rows' texture; what was sent is in the copy)
+    gl.deleteTexture(old);
+    this.atlas = t; this.atlasRows = rows;
+    if (this.atlasRes) this.atlasRes.setBytes(W * rows * 4);
+    diag.atlas = { ...(diag.atlas || {}), rows, bytesMB: Math.round(W * rows * 4 / 1048576) };
+    diagEvent(`the models' atlas grew to ${rows} rows (${diag.atlas.bytesMB} MB)`);
+    this.atlasGrew = (this.atlasGrew || 0) + 1;
+    return true;
+  }
+  dropMesh(g) { const gl = this.gl; if (g.res) { g.res.drop(); g.res = null; } if (g.keys) for (const k of g.keys) this.queue.cancel(k); gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); if (g.corner) gl.deleteTexture(g.corner); }
   /** The atlas's new textures up, and its rectangle table. */
   sendAtlas(now = false) {
     const gl = this.gl, A = this.store.atlas;
@@ -243,6 +280,7 @@ export class GpuModels {
     if (!A.pending.length && mark === this.rectsMark) return;
     // (the new textures queued, a few rows a chunk (upload-queue.js); `now`: sent at once, for what this frame draws straight after, the posed polygons')
     for (const k of this.atlasWait) if (this.queue.ready(k)) this.atlasWait.delete(k);
+    { let need = 0; for (const e of A.pending) need = Math.max(need, e.y + e.h); if (need > (this.atlasRows || A.size)) this.growAtlas(need); }
     for (const e of A.pending) {
       const d = e.tex.data, key = `atlas:${this.atlasSeq++}`;
       this.queue.texture2D(gl, { key, tex: this.atlas, x: e.x, y: e.y, w: e.w, h: e.h, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(d.buffer, d.byteOffset, d.byteLength), priority: 1 });
