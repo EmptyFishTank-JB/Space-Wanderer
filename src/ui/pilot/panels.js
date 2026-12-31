@@ -171,7 +171,7 @@ export function panelsOps(pl) {
       // (your target is in this system: another's map has nothing of yours targeted, though its ids may be the same)
       const tgt = M.other ? null : pl.session.target;
       // (a controller: the cursor picks, its brackets the selector; a port's own view has nothing else to pick)
-      pl.panel.cursorOn = (pad.connected || pl.lockedView()) && !(pl.panel.focus && pl.panel.focus.kind === 'port'); // (the 3D orrery's and a world's view: a reticle locked at the middle, with the keys and the mouse too)
+      pl.panel.cursorOn = (pad.connected || pl.lockedView()) && !(pl.panel.focus && pl.panel.focus.kind === 'port'); // (every view but a port's: the selector locked at the middle, with the keys and the mouse too: src/flight/mapsight.js)
       M.hz = profile.mapHz !== false;
       M.grid = profile.mapGrid === true; // (a world's view: its latitude and longitude lines, off unless asked)
       // surface waypoints (src/flight/waypoint.js): a diamond by each world that has one on the chart, the pins and the foot's line on a world's own view
@@ -207,10 +207,10 @@ export function panelsOps(pl) {
           M.hint = pad.connected ? `LEFT STICK MOVE  RIGHT STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  ${L('map.view')} HAB ZONE  HOLD ${L('menu.choose')} PLOT  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR SHIFT+ARROWS MOVE  RIGHT-DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  Z HAB ZONE  ENTER TARGET  2 CLOSE';
           pl.panel.items = drawOrrery3d(ctx, M, pl.panel, tgt, size);
         } else if (view === 'orrery') {
-          M.hint = pad.connected ? `LEFT STICK POINT  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
+          M.hint = pad.connected ? `STICKS MOVE  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  DRAG MOVE  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
           pl.panel.items = drawOrrery(ctx, M, pl.panel, tgt, size);
         } else {
-          M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK MOVE  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
+          M.hint = pad.connected ? `STICKS MOVE  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  DRAG MOVE  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
           pl.panel.items = drawSystemMap(ctx, M, pl.panel, tgt, size);
         }
       }

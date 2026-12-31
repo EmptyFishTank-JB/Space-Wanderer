@@ -873,14 +873,15 @@ export function frameStep(F, id, aim, dt) {
 
 /**
  * What the maps' cursor at (x, y) is over: of `list` (things with at and r), the one it's nearest in proportion to its
- * size, within its size and 6 px; or null. In a world's view (round true) the world itself is never pointed at, only
- * what's round it; nor is anything round the far side.
+ * size, within its size and 6 px (and never less than minR px: the selector locked at the middle snaps from a little
+ * farther, as the galaxy map's sight does); or null. In a world's view (round true) the world itself is never pointed
+ * at, only what's round it; nor is anything round the far side.
  */
-export function cursorPick(list, x, y, round = false) {
+export function cursorPick(list, x, y, round = false, minR = 0) {
   let best = null, bs = Infinity;
   for (const it of list) {
     if (!it.at || it.hidden || (round && it.kind === 'world')) continue;
-    const d = Math.hypot(it.at[0] - x, it.at[1] - y), r = (it.r || it.rp || 2) + 6, sc = d / r;
+    const d = Math.hypot(it.at[0] - x, it.at[1] - y), r = Math.max(minR, (it.r || it.rp || 2) + 6), sc = d / r;
     if (d < r && sc < bs) { bs = sc; best = it; }
   }
   return best;

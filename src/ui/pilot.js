@@ -2286,7 +2286,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // (the 3D orrery: a drag moves the view over the system's plane, the content following the pointer; a right-drag, or Shift held, turns it)
       if (d.moved >= 3 && mapView() === '3d' && panel.o3 && d.rot) { panel.o3.yaw -= dx * 0.02; panel.o3.pitch = Math.max(-1.45, Math.min(1.45, panel.o3.pitch + dy * 0.02)); panel.panAt = now(); }
       else if (d.moved >= 3 && mapView() === '3d' && panel.o3) { const o3 = panel.o3, k = o3.dist / (o3.foc || 171); panOrrery(o3, -dx * k, (dy * k) / Math.max(0.25, Math.sin(Math.abs(o3.pitch)))); if (o3.at) o3.at[2] *= 0.9; }
-      else if (d.moved >= 3) { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; }
+      else if (d.moved >= 3) { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; panel.panAt = now(); } // (the selector, at the middle, picks what the drag passes under it)
       return;
     }
     if (flying && panel && panel.kind === 'map' && panel.fdrag && panel.focus) {

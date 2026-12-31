@@ -85,8 +85,8 @@ export function systemMapOps(pl) {
   /** The system map's views: the chart (the default), the orrery (flat, on a log scale) and the system in 3D, to scale; the one last used kept with the record. */
   const MAP_VIEWS = ['chart', 'orrery', '3d'];
   const mapView = () => (MAP_VIEWS.includes(profile.mapView) ? profile.mapView : 'chart');
-  /** Whether the map's cursor is locked at the middle of the view: the 3D orrery and a world's view (a port's has none). There the sticks, the keys and the mouse's drag move the view's look-at point. */
-  const lockedView = () => !!pl.panel && pl.panel.kind === 'map' && (pl.panel.focus ? pl.panel.focus.kind !== 'port' : mapView() === '3d');
+  /** Whether the map's selector is locked at the middle of the view (src/flight/mapsight.js): every view but a port's own (which has nothing to pick). There the sticks, the keys and the mouse's drag move the view under it. */
+  const lockedView = () => !!pl.panel && pl.panel.kind === 'map' && !(pl.panel.focus && pl.panel.focus.kind === 'port');
   /** The 3D orrery's look-at point slid over the system's plane by dx along the camera's right and dy ahead of it (km). */
   function panOrrery(o3, dx, dy) {
     if (!o3 || !o3.at) return;
@@ -197,11 +197,13 @@ export function systemMapOps(pl) {
       }
       return;
     }
-    const x = caxis('map.orbitX') + (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0);
-    const y = caxis('map.orbitY') + (sh ? (kk('ArrowDown') ? 1 : 0) - (kk('ArrowUp') ? 1 : 0) : 0);
+    // the chart and the flat orrery: either stick (or the arrows with Shift held) moves the view under the selector, locked at the middle
+    const cl = (v) => Math.max(-1, Math.min(1, v));
+    const x = cl(caxis('map.orbitX') + caxis('map.moveX') + (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0));
+    const y = cl(caxis('map.orbitY') + caxis('map.moveY') + (sh ? (kk('ArrowDown') ? 1 : 0) - (kk('ArrowUp') ? 1 : 0) : 0));
     if (Math.abs(x) + Math.abs(y) < 0.15) return;
     pl.panel.scroll = (pl.panel.scroll || 0) + x * 150 * dt; pl.panel.panY = (pl.panel.panY || 0) + y * 150 * dt;
-    pl.panel.follow = false;
+    pl.panel.follow = false; pl.panel.panAt = pl.now(); // (the selector picks what passes under it)
   }
   /**
    * A world in focus (or a port), each frame: turned by the held keys and the sticks, zoomed by the triggers; left
