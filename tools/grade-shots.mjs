@@ -85,7 +85,7 @@ const placeAt = (p, q) => p.evaluate(async (q) => {
   const solid = W.solid(body), g = V.mul(n, body.R + (solid ? Math.max(0, W.relief(body, n)) : 0));
   const P = V.add(g, V.mul(n, (q.altM ?? 14) / 1000)), pitch = q.pitch ?? -0.1;
   const look = V.norm(V.add(V.mul(head, Math.cos(pitch)), V.mul(n, Math.sin(pitch))));
-  sh.fr = { kind: 'spin', id: body.id }; sh.p = V.add(P, V.mul(side, 0.05)); sh.v = [0, 0, 0]; sh.mode = 'normal'; sh.gear = false; // (the ship near the camera: the world's detail is made round it)
+  sh.fr = { kind: 'spin', id: body.id }; sh.p = V.sub(P, V.mul(look, 0.2)); sh.v = [0, 0, 0]; sh.mode = 'normal'; sh.gear = false; // (the ship 200 m behind the camera, out of the picture: the world's detail is made round it)
   const r = V.norm(V.cross(look, n)), u = V.cross(r, look), fc = pl.session.fcam;
   Object.assign(fc, { p: V.add(body.c, W.fromBody(body, P)), f: W.fromBody(body, look), r: W.fromBody(body, r), u: W.fromBody(body, u), hud: false, note: null });
   return { body: body.id, lon: +lon.toFixed(3), sunDot: +V.dot(n, Lb).toFixed(2) };
