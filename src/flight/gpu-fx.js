@@ -14,6 +14,36 @@
 import { SMOKE } from './race-smoke.js';
 /** The card's limits: particles a frame (more are dropped, nearest first kept by the order they were recorded in). */
 export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16, smoke: SMOKE.max * 2, lamps: 8 };
+/**
+ * The lamps' occlusion test (docs/lamp-occlusion/README.md): a halo is laid only as much as its lamp's own point is seen, tested against the frame's depth at the lamp's pixel (a 3 x 3 tent of
+ * taps a game pixel apart, weighted by where the point falls between them, so a lamp sliding behind an edge fades instead of popping). A tap sees the lamp where nothing stands nearer than the lamp
+ * by more than the margin m0 + size * mSize + px game pixels' footprint at the lamp's distance (the lamp's own polygon, the hull round it seen at a slant), and none where something stands nearer by
+ * twice that. on: false is the game as it was, the survey ship's halos from the marker's mesh included (render.js modelMeshOf; a switch for before and after pictures).
+ */
+export const HALO_OCC = { on: true, m0: 0.4, mSize: 1, px: 1.5 };
+/**
+ * How much of a lamp is seen (0..1): izAt(x, y) the frame's depth (1 / z, m; 0 or less: nothing there) at a pixel (clamped to the picture by the caller), (cx, cy) the lamp's point on the picture,
+ * z its distance along the view (m), size its half width (m), focal the lens' focal length in render pixels, scale the render scale. The card's disc shader is this (gpu-fx-glsl.js DISC_VS).
+ */
+export function haloSeen(izAt, cx, cy, z, size, focal, scale) {
+  const st = Math.max(1, Math.round(scale)), m = HALO_OCC.m0 + size * HALO_OCC.mSize + (HALO_OCC.px * z * scale) / focal;
+  const bx = Math.floor(cx / st) * st, by = Math.floor(cy / st) * st;
+  let sum = 0, seen = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const tx = bx + i * st + st * 0.5, ty = by + j * st + st * 0.5, w = Math.max(0, 1.5 - Math.abs(tx - cx) / st) * Math.max(0, 1.5 - Math.abs(ty - cy) / st);
+    if (w <= 0) continue;
+    const iz = izAt(Math.floor(tx), Math.floor(ty)), zs = iz > 0 ? 1 / iz : 1e9;
+    sum += w; seen += w * Math.min(1, Math.max(0, (zs - (z - 2 * m)) / m));
+  }
+  return sum > 0 ? seen / sum : 1;
+}
+/**
+ * The particles' discs (a plume's stream, a lamp's halo, a puff) on the float frame (frame.js colorMode 'hdr'; docs/lamp-occlusion/README.md): screen: true lays them as light that saturates,
+ * dst + src (1 - dst) (a stack of them nears white and stops there, as on the byte frame, where the sum is clamped at white), not added past it: thirty overlapping discs of a thruster's stream
+ * summed to several times white in the frame's gamma values and the glare (hdr-look.js) made a blob the size of the ship and a long cross of them, and a lamp's halo over its own polygon made
+ * every nav light and canister beacon a starburst. The light above white is then only what is: the star, a near beacon's own face. false: as before (a switch for before and after pictures).
+ */
+export const GLOW_HDR = { screen: true };
 /** The halos' own numbers (render.js halos: the card reads them from here): the floor and ceiling of a halo's radius in render-scale pixels, and its radius from the lamp's size. */
 export const HALO = { floor: 2.8, ceil: 8, reach: 0.9, near: 1.5, iz: 1.03, back: 0.5, min: 0.004 };
 const NZ_MIX = 0.1; // (m: orbitSeg's near plane, 1e-4 km)
@@ -103,7 +133,7 @@ export class FxList {
    * from the size seen from here (floor and ceiling in render-scale pixels, HALO), its light falling off as a (1 - q)^2 / (1 + 3 q), q the squared share of the radius.
    */
   halo(P, size, c, a) {
-    this.disc(P, size, c, a * 0.7, HALO.near, -HALO.ceil, HALO.floor, 0);
+    this.disc(P, size, c, a * 0.7, HALO.near, -HALO.ceil, HALO.floor, HALO_OCC.on ? 1 : 0); // (the last: the occlusion test asked of the card, HALO_OCC)
   }
   /**
    * The same particles as the processor drew them (render.js plumes(), speedcues.js): projected and rasterized on the CPU into a BlendList (BL.disc, BL.add), pixel for pixel, by the

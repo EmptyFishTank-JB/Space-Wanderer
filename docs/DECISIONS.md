@@ -844,6 +844,17 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   figures; the step down the gangway finds it made. The live back walls stay the frame's.
 - **Views with glass need nothing new:** round 1's cover path already has the card draw the interior inside the flight's frame over the view outside (`card: true` in every glass view).
 - `?walkcard=0` / `--off` turns all of this off with round 1's card end: the processor's picture and the old arrival, the "before".
+
+## 2026-12-31: lamps behind hulls, and the starbursts (docs/lamp-occlusion/README.md)
+
+- **A lamp's halo is laid only as much as the lamp's own point is seen** (`gpu-fx.js HALO_OCC`, `haloSeen`; the card's `DISC_VS`): the frame's depth at the lamp's pixel, a 3 x 3 tent of taps
+  a game pixel apart, a margin of 0.4 m + its half width + 1.5 game pixels' footprint, fading over twice that. In the vertex shader: no pass, no readback. The processor's own halo loop
+  uses the same test (exact and cheap); where it only records for the card, nothing changes.
+- **The survey ship throws no halos** (`render.js modelMeshOf`: it fell through to the marker's mesh, whose green beacon floated 15 m over the ship). Nav lights on it are a model change.
+- **On the float frame the card's particle discs saturate at white** (a screen blend, `GLOW_HDR`), as the byte frame's sum is clamped there. Stacked glows (a thruster's stream, a halo
+  over its own lamp, rows of far lamps) no longer pass white, so the glare's glow and cross come only from light that is really over white: the star first, a near beacon's face a little.
+  The glare's own numbers (`hdr-look.js`) are unchanged; the byte frame and the processor are as they were.
+
 ## 2026-12-31: the hull's voice, the GC label, finding the storms (docs/storm-finder/README.md)
 
 - **The hull's sounds are set against the engines by measurement**: `tools/hull-voice-levels.mjs` renders the flight bed and each sound and reports their loudness against it;
