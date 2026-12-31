@@ -272,8 +272,8 @@ export class AtlasPlan {
   key(t) {
     if (t.w * t.h > HASH_MAX) return t;
     let k = this.byObj.get(t);
-    if (k === undefined) { k = texHash(t); this.byObj.set(t, k); }
-    return k;
+    if (k === undefined || k.rev !== (t.rev | 0)) { k = { key: texHash(t), rev: t.rev | 0 }; this.byObj.set(t, k); } // (a texture refilled in place bumps its rev: hashed again)
+    return k.key;
   }
   alloc(w, h) {
     for (const s of this.shelves) if (h <= s.h && s.x + w <= this.w) { const at = [s.x, s.y]; s.x += w; return at; }

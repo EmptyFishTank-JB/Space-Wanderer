@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Raster, InteriorRecord } from '../src/walk/raster.js';
-import { planes } from '../src/walk/interior-gl.js';
+import { planes, AtlasPlan } from '../src/walk/interior-gl.js';
 import { WALK_CARD, walkCardReady, walkCardCan, endWith } from '../src/walk/walk-card.js';
 import { frameState } from '../src/render/gpu/context.js';
 import { bloomOptions, SHARPEN_OPTIONS } from '../src/render/picture-fx.js';
@@ -119,4 +119,28 @@ test('the interior card\'s planes pick tri()\'s texel on a wall seen down its le
   assert.ok(px > 20000, `the wall and floor fill much of the picture (${px} px)`);
   assert.ok(cover <= px * 0.0005, `the same pixels taken: ${cover} differ of ${px}`);
   assert.ok(off <= px * 0.0005, `tri()'s texel at all but a few pixels: ${off} of ${px} took another`);
+});
+
+test('a live back wall refilled in place keeps its atlas slot: sent again there, the atlas never starts over (a new object each redraw filled it in seconds)', () => {
+  const P = new AtlasPlan(4096, 2048), wall = { w: 1536, h: 110, data: new Uint32Array(1536 * 110).fill(0xff102030) };
+  const first = P.place(new Set([wall]));
+  assert.equal(first.send.length, 1);
+  const at = first.slots.get(wall);
+  for (let i = 0; i < 200; i++) { wall.data.fill(0xff000000 | i); wall.rev = (wall.rev | 0) + 1; const r = P.place(new Set([wall])); assert.equal(r.send.length, 1); assert.deepEqual(r.slots.get(wall), at); }
+  assert.equal(P.resets, 0, 'no fresh start');
+  const again = P.place(new Set([wall]));
+  assert.equal(again.send.length, 0, 'unchanged: nothing sent');
+  // (the old way, a new object each redraw, for contrast: the atlas fills and starts over)
+  const Q = new AtlasPlan(4096, 2048);
+  for (let i = 0; i < 200; i++) Q.place(new Set([{ w: 1536, h: 110, data: new Uint32Array(1536 * 110) }]));
+  assert.ok(Q.resets > 0);
+  // a small texture refilled in place: known by its new picture
+  const small = { w: 8, h: 8, data: new Uint32Array(64).fill(0xff0000ff) };
+  P.place(new Set([small]));
+  small.data.fill(0xff00ff00); small.rev = 1;
+  assert.equal(P.place(new Set([small])).send.length, 1, 'hashed again, sent');
+});
+
+test('textures.js: the back wall\'s picture goes into the same texture object, its rev bumped', () => {
+  assert.match(src('src/walk/textures.js'), /old\.data\.set\(fresh\.data\), old\.rev = \(old\.rev \| 0\) \+ 1, old/);
 });

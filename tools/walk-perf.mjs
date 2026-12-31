@@ -192,11 +192,16 @@ const SETUPS = {
 };
 
 async function stats(p, seconds) {
-  await p.evaluate(() => { const c = window.__wf; c.cb.length = 0; c.js.length = 0; c.at.length = 0; c.on = true; });
+  // (the readback watch's counts over the same frames: src/render/gpu/readback-watch.js; the owner's rule is none, glErrors the gl-check budget's)
+  await p.evaluate(async () => { const B = await import('/src/render/gpu/readback-watch.js'); window.__rb0 = { ...B.readbackWatch.total }; B.readbackWatch.sites.clear(); const c = window.__wf; c.cb.length = 0; c.js.length = 0; c.at.length = 0; c.on = true; });
   await p.waitForTimeout(seconds * 1000);
-  const fr = await p.evaluate(() => { const c = window.__wf; c.on = false; return { cb: c.cb.slice(), js: c.js.slice(), at: c.at.slice() }; });
+  const fr = await p.evaluate(async () => {
+    const c = window.__wf; c.on = false;
+    const B = await import('/src/render/gpu/readback-watch.js'), t = B.readbackWatch.total, rb = Object.fromEntries(Object.keys(t).map((k) => [k, t[k] - (window.__rb0[k] || 0)]));
+    return { cb: c.cb.slice(), js: c.js.slice(), at: c.at.slice(), rb, sites: [...B.readbackWatch.sites.entries()].slice(0, 6) };
+  });
   const gaps = fr.at.slice(1).map((t, i) => t - fr.at[i]);
-  return { cb: frameStatsOf(fr.cb, fr.at), js: frameStatsOf(fr.js), gap: frameStatsOf(gaps) };
+  return { cb: frameStatsOf(fr.cb, fr.at), js: frameStatsOf(fr.js), gap: frameStatsOf(gaps), readbacks: fr.rb, readbackSites: fr.sites };
 }
 const walkStats = (p) => p.evaluate(async () => {
   const pl = window.__pilot, v = pl.walkUI.here && pl.walkUI.here.view, K = await import('/src/walk/walk-card.js').catch(() => null);
@@ -243,6 +248,7 @@ try {
         console.log(`  cb   ${fmt(r.cb)}`);
         console.log(`  js   ${fmt(r.js)}`);
         console.log(`  gap  ${fmt(r.gap)}`);
+        { const b = r.readbacks, n = b.readPixels + b.bufferReads + b.cardToCpu + b.cardReads; console.log(`  readbacks ${n} (readPixels ${b.readPixels}, cardToCpu ${b.cardToCpu}, cardReads ${b.cardReads}), waits ${b.waits}, getError ${b.glErrors} over ${r.cb.n} frames${n ? `  at ${JSON.stringify(r.readbackSites)}` : ''}`); }
         console.log(`  walk card ${JSON.stringify(r.walk.card)}  tail ${JSON.stringify(r.walk.tail)}  film ${JSON.stringify(r.walk.filmFrom)}`);
         if (cdp) {
           await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
