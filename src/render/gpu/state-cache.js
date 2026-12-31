@@ -35,17 +35,17 @@ const NULLFB = {}; // (the default framebuffer, as a key)
 export function cacheGl(gl) {
   if (!gl || (gl.__swCache && gl.__swCache.counts)) return gl;
   const S = {
-    prog: undefined, unit: undefined, tex: new Map(), draw: undefined, read: undefined, vao: undefined, abuf: undefined,
+    prog: undefined, unit: undefined, real: undefined, tex: new Map(), draw: undefined, read: undefined, vao: undefined, abuf: undefined,
     on: new Map(), vp: null, sc: null, kv: new Map(), dbuf: new Map(), rbuf: new Map(), px: new Map(),
     pend: new Map(), counts: { through: 0, skipped: 0, deferred: 0 },
     scissorEpoch: 0, // (moved on by every call that touches the scissor, its box or its test, even one skipped: frame.js tells by it whether a pass stayed inside its box)
   };
-  let flush = () => {};
+  let flush = () => {}, syncUnit = () => {};
   gl.__swCache = S;
   const C = S.counts;
-  flushers.add(() => flush());
+  flushers.add(() => { flush(); syncUnit(); });
   const reset = () => {
-    S.prog = undefined; S.unit = undefined; S.tex.clear(); S.draw = undefined; S.read = undefined; S.vao = undefined; S.abuf = undefined;
+    S.prog = undefined; S.unit = undefined; S.real = undefined; S.tex.clear(); S.draw = undefined; S.read = undefined; S.vao = undefined; S.abuf = undefined;
     S.on.clear(); S.vp = null; S.sc = null; S.kv.clear(); S.dbuf.clear(); S.rbuf.clear(); S.px.clear(); S.pend.clear();
   };
   S.reset = reset;
@@ -55,12 +55,17 @@ export function cacheGl(gl) {
   const rawAct = has('activeTexture') ? orig('activeTexture') : null; // (the context's own, under the cache: the flush moves the unit and puts it back itself)
   const skip = () => { C.skipped++; };
   if (has('useProgram')) { const o = orig('useProgram'); gl.useProgram = (p) => { if (ENGINE.cache && S.prog === p) return skip(); S.prog = p; C.through++; o(p); }; }
-  if (has('activeTexture')) { const o = orig('activeTexture'); gl.activeTexture = (u) => { if (ENGINE.cache && S.unit === u) return skip(); S.unit = u; C.through++; o(u); }; }
+  // (the active unit is sent lazily: activeTexture only says which unit the code means; GL's is moved there just before a call that depends on it, a bind that goes through or a texture
+  // upload, parameter or query. A pass binding a unit to what it already holds sends nothing at all)
+  if (rawAct) {
+    syncUnit = () => { if (S.unit !== undefined && S.real !== S.unit) { rawAct(S.unit); S.real = S.unit; C.through++; } };
+    gl.activeTexture = (u) => { if (!ENGINE.cache) { S.unit = S.real = u; C.through++; return rawAct(u); } if (S.unit === u) return skip(); S.unit = u; C.deferred++; };
+  }
   if (has('bindTexture')) {
     const o = orig('bindTexture'), act = rawAct;
     gl.bindTexture = (t, x) => {
       const k = S.unit === undefined ? null : S.unit * 65536 + t; // (unit unknown: nothing kept)
-      if (k === null) { flush(); C.through++; return o(t, x); }
+      if (k === null) { flush(); syncUnit(); C.through++; return o(t, x); }
       x = x || null;
       if (ENGINE.cache && ENGINE.unbind && x === null && act) {
         // (a unit let go: held until something could see it, and dropped if the unit is bound again first)
@@ -70,27 +75,28 @@ export function cacheGl(gl) {
       S.pend.delete(k);
       if (ENGINE.cache && S.tex.has(k) && S.tex.get(k) === x) return skip();
       S.tex.set(k, x);
-      C.through++; o(t, x);
+      syncUnit(); C.through++; o(t, x);
     };
     // the held unbinds made real, each on its own unit, and the active unit put back: before anything that draws, reads, copies, changes a texture or asks the state
     flush = () => {
       if (!S.pend.size) return;
-      const back = S.unit;
       for (const [k, t] of S.pend) {
         const u = Math.floor(k / 65536);
-        if (S.unit !== u) { act(u); S.unit = u; C.through++; }
+        if (S.real !== u) { act(u); S.real = u; C.through++; } // (GL's unit left where the last one was: synced to the code's before anything that depends on it)
         o(t, null); S.tex.set(k, null); C.through++;
       }
       S.pend.clear();
-      if (S.unit !== back) { act(back); S.unit = back; C.through++; }
     };
+    // (calls that act on the active unit's texture, or may ask for it: the code's unit made GL's first)
+    const ON_UNIT = new Set(['texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D', 'texStorage2D', 'texStorage3D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'compressedTexImage3D',
+      'compressedTexSubImage3D', 'copyTexImage2D', 'copyTexSubImage2D', 'copyTexSubImage3D', 'texParameteri', 'texParameterf', 'generateMipmap', 'getParameter', 'getTexParameter']);
     for (const n of ['drawArrays', 'drawElements', 'drawRangeElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear', 'clearBufferfv', 'clearBufferiv', 'clearBufferuiv', 'clearBufferfi',
       'blitFramebuffer', 'readPixels', 'copyTexImage2D', 'copyTexSubImage2D', 'copyTexSubImage3D', 'texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D', 'texStorage2D', 'texStorage3D',
       'compressedTexImage2D', 'compressedTexSubImage2D', 'compressedTexImage3D', 'compressedTexSubImage3D', 'texParameteri', 'texParameterf', 'generateMipmap', 'getParameter', 'getTexParameter',
       'framebufferTexture2D', 'framebufferTextureLayer', 'invalidateFramebuffer', 'invalidateSubFramebuffer', 'checkFramebufferStatus', 'finish', 'flush', 'getError', 'isEnabled', 'deleteTexture']) {
       if (!has(n)) continue;
       const f = gl[n].bind(gl);
-      gl[n] = (...a) => { if (S.pend.size) flush(); return f(...a); };
+      gl[n] = ON_UNIT.has(n) ? (...a) => { if (S.pend.size) flush(); syncUnit(); return f(...a); } : (...a) => { if (S.pend.size) flush(); return f(...a); };
     }
   }
   if (has('bindFramebuffer')) {

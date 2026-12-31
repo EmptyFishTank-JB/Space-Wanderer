@@ -7,7 +7,7 @@ import { cacheGl, ENGINE, setEngine, cacheCounts, dropShadow } from '../src/rend
 
 const NAMES = ['useProgram', 'activeTexture', 'bindTexture', 'bindFramebuffer', 'bindVertexArray', 'bindBuffer', 'deleteTexture', 'deleteFramebuffer', 'deleteVertexArray', 'deleteBuffer', 'deleteProgram',
   'enable', 'disable', 'viewport', 'scissor', 'blendFunc', 'blendFuncSeparate', 'blendEquation', 'blendEquationSeparate', 'blendColor', 'depthFunc', 'depthMask', 'colorMask', 'cullFace', 'frontFace',
-  'clearColor', 'clearDepth', 'polygonOffset', 'drawBuffers', 'readBuffer', 'pixelStorei', 'drawArrays'];
+  'clearColor', 'clearDepth', 'polygonOffset', 'drawBuffers', 'readBuffer', 'pixelStorei', 'drawArrays', 'texParameteri', 'getParameter'];
 function fakeGl() {
   const log = [], listeners = {};
   const gl = { log, canvas: { addEventListener: (k, f) => { (listeners[k] ||= []).push(f); } }, fire: (k) => (listeners[k] || []).forEach((f) => f()) };
@@ -100,11 +100,12 @@ test('a unit let go is held until a draw needs it, and dropped when the unit is 
   const units = new Map(); let unit = null; const seen = [];
   for (const [n, x, y] of gl.log) { if (n === 'activeTexture') unit = x; else if (n === 'bindTexture') units.set(unit, y); else if (n === 'drawArrays') seen.push([units.get(T0), units.get(T0 + 1), units.get(T0 + 2)]); }
   assert.deepEqual(seen, [[c, z, a], [c, z, b]]);
-  // (a draw with nothing bound again: the held unbinds made real first, and the active unit put back)
+  // (a draw with nothing bound again: the held unbinds made real first; the active unit is the code's again before anything that depends on it)
   gl.activeTexture(T0 + 5); gl.drawArrays(4, 0, 3);
   for (const [n, x, y] of gl.log.slice(-8)) { if (n === 'activeTexture') unit = x; else if (n === 'bindTexture') units.set(unit, y); }
   assert.deepEqual([units.get(T0), units.get(T0 + 1), units.get(T0 + 2)], [null, null, null]);
-  assert.equal(unit, T0 + 5);
+  gl.texParameteri(TEX2D, 0x2801, 0x2600);
+  assert.deepEqual(gl.log.filter((x) => x[0] === 'activeTexture').pop(), ['activeTexture', T0 + 5], 'synced before a call on the active unit');
 });
 
 test('the unbind switch off: every unbind goes at once', () => {
@@ -112,4 +113,14 @@ test('the unbind switch off: every unbind goes at once', () => {
   setEngine(false, 'unbind');
   try { gl.activeTexture(T0); gl.bindTexture(TEX2D, c); gl.bindTexture(TEX2D, null); gl.bindTexture(TEX2D, c); } finally { setEngine(true, 'unbind'); }
   assert.equal(gl.log.filter((x) => x[0] === 'bindTexture').length, 3);
+});
+
+test('the active unit is sent only when something depends on it', () => {
+  const gl = cacheGl(fakeGl()), c = {};
+  gl.activeTexture(T0); gl.bindTexture(TEX2D, c);
+  gl.activeTexture(T0 + 3); gl.activeTexture(T0 + 4); gl.activeTexture(T0); gl.bindTexture(TEX2D, c); // (nothing changes: nothing sent)
+  gl.activeTexture(T0 + 2); gl.drawArrays(4, 0, 3); // (a draw does not depend on the active unit)
+  assert.deepEqual(gl.log.map((x) => x[0]), ['activeTexture', 'bindTexture', 'drawArrays']);
+  gl.getParameter(0x84E0); // (asked: GL's unit is the code's first)
+  assert.deepEqual(gl.log.slice(-2), [['activeTexture', T0 + 2], ['getParameter', 0x84E0]]);
 });
