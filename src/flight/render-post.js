@@ -1167,6 +1167,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   rocks(o) { return this.F ? this.inPoints(o, () => this.inOpaque(() => super.rocks(o))) : super.rocks(o); }
   /** A shipyard ship's cockpit: the models' pass drew it where the scene was the card's (sceneOnCard, GPU stage 5g); else the processor's, into the opaque layer. */
   cockpit(o) { if (this.cockpitDone) return; return this.F ? this.inOpaque(() => super.cockpit(o)) : super.cockpit(o); }
+  trailsLate(o) { if (!this.trailLate) return; if (this.fxOr(o)) this.inFx(() => super.trailsLate(o)); else this.trailLate = null; } // (the card's trails in a giant's air, after it: render.js)
   plumes(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOr(o) ? this.inFx(() => super.plumes(o)) : this.inBlend(() => super.plumes(o)); }
   beams(o) { return this.fxOr(o) ? this.inFx(() => super.beams(o)) : this.inBlend(() => super.beams(o)); }
   halos(o) { return this.fxOr(o) ? this.inFx(() => super.halos(o)) : this.inBlend(() => super.halos(o)); }

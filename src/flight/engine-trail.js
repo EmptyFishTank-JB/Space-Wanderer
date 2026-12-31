@@ -23,7 +23,7 @@ export const TRAIL = {
     vacLife: 1.3, airLife: 14, // s
     vacSpread: 4.0, // r a second: the gas spreading in vacuum
     airSpread: 1.5, airSpreadR: 0.5, airPow: 0.65, // a contrail's widening: (airSpreadR r + airSpread m) * age^airPow
-    vacDens: 0.12, airDens: 0.5, // the share it covers at its middle, fresh, at full burn
+    vacDens: 0.14, airDens: 0.75, // the share it covers at its middle, fresh, at full burn
     vacGap: 0.05, airGap: 0.15, // s it takes to show (the exhaust cooling till its water condenses)
     vac: [150, 156, 168], air: [236, 238, 242],
     drift: 0.6, // m/s: a contrail's slow drift in the air
@@ -71,6 +71,38 @@ export function boostOf(m, k) {
   if (m.redline > 0) return 1;
   if (m.boost != null) return m.boost ? 1 : 0;
   return clamp01((k - 1) / 0.2);
+}
+
+const clusters = new WeakMap();
+/**
+ * A craft's nozzles grouped for their trails (exhausts: render.js exhaustsOf, [{ p, d, r }] in its frame, m): nozzles that touch (centers within 1.6 (ri + rj), the same way) are one cluster, whose
+ * exhaust merges a few meters back into one trail (the survey ship's two banks of twelve: two trails, not twenty-four). Each: { p (the centroid), d, r (the cluster's half-width: its farthest
+ * nozzle's edge, times 0.75), rm (its nozzles' mean radius: where the plume ends), n }. Kept by the array (a fixed hull's is the same each frame).
+ */
+export function clusterExhausts(ex) {
+  if (!ex || !ex.length) return [];
+  let out = clusters.get(ex);
+  if (out) return out;
+  const n = ex.length, up = Array.from({ length: n }, (_, i) => i), find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = ex[i], b = ex[j], dd = a.d[0] * b.d[0] + a.d[1] * b.d[1] + a.d[2] * b.d[2];
+    if (dd > 0.97 && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) <= 1.6 * (a.r + b.r)) up[find(i)] = find(j);
+  }
+  const groups = new Map();
+  for (let i = 0; i < n; i++) { const k = find(i); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(ex[i]); }
+  out = [];
+  for (const g of groups.values()) {
+    const c = [0, 0, 0], d = [0, 0, 0];
+    let rm = 0;
+    for (const e of g) for (let k = 0; k < 3; k++) { c[k] += e.p[k] / g.length; d[k] += e.d[k]; }
+    const dl = Math.hypot(d[0], d[1], d[2]) || 1;
+    for (let k = 0; k < 3; k++) d[k] /= dl;
+    let r = 0;
+    for (const e of g) { rm += e.r / g.length; r = Math.max(r, Math.hypot(e.p[0] - c[0], e.p[1] - c[1], e.p[2] - c[2]) + e.r); }
+    out.push({ p: c, d, r: g.length > 1 ? r * 0.75 : g[0].r, rm, n: g.length });
+  }
+  clusters.set(ex, out);
+  return out;
 }
 
 const strSeed = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10007) / 10007; };

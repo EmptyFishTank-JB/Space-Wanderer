@@ -22,7 +22,7 @@ export class GpuFx {
       const p = build(gl, vs, fs, dev.zMode, `fx ${n}`);
       gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 0);
       if (n === 'haze') for (const [k, v] of [['uBg', 1], ['uD0', 2], ['uD1', 3]]) gl.uniform1i(gl.getUniformLocation(p, k), v);
-      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU'), amb: gl.getUniformLocation(p, 'uAmb'), ps: gl.getUniformLocation(p, 'uPs') } };
+      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU'), amb: gl.getUniformLocation(p, 'uAmb'), ps: gl.getUniformLocation(p, 'uPs'), fog: gl.getUniformLocation(p, 'uFog') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -51,6 +51,7 @@ export class GpuFx {
     gl.bindVertexArray(this.ribVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ribBuf);
     set(P);
     const eye = (d) => [d[0] * R[0] + d[1] * R[1] + d[2] * R[2], d[0] * U[0] + d[1] * U[1] + d[2] * U[2], d[0] * F[0] + d[1] * F[1] + d[2] * F[2]];
+    gl.uniform4fv(P.u.fog, L && L.fog ? L.fog : [0, 0, 0, 0]);
     if (kind && L) {
       gl.uniform3fv(P.u.sunV, eye(L.sun)); gl.uniform4fv(P.u.sunC, L.sunC); gl.uniform3fv(P.u.amb, L.amb);
       const S = this.psU; S.fill(0);
@@ -196,7 +197,7 @@ export class GpuFx {
     const l = { nd: 1, nl: 1, nr: 1, ns: 1, S: new Float64Array([0, 0, 10, 1, 200, 200, 200, 0.5, 1, 0.3, 0, 0]), sun: null, D: new Float64Array(12), L: new Float64Array(12), Rg: new Float64Array(16), view: { W: 1, H: 1, FOCAL: 1, scale: 1, f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] } };
     l.Rgl = new Float32Array(TRAIL.floats); l.Rsm = new Float32Array(TRAIL.floats); l.ngl = 1; l.nsm = 1;
     for (const A of [l.Rgl, l.Rsm]) A.set([0, 0, 8, 0, 0, 0, 9, 1, 0, 0, 11, 1, 0, 0, 12, 0, 200, 200, 200, A === l.Rsm ? 1 : 0, 0, 2, 0.4, 0.5]);
-    l.trailLight = { sun: [0, 0, 1], sunC: [1, 1, 1, 1], amb: [0, 0, 0], ps: [] };
+    l.trailLight = { sun: [0, 0, 1], sunC: [1, 1, 1, 1], amb: [0, 0, 0], ps: [], fog: [0.5, 0.5, 0.5, 300] };
     l.D.set([0, 0, 10, 1, 0, 0, 0, 0, 0.4, 70, 0.6, 1.6]); l.L.set([0, 0, 10, 1, 0, 0, 12, 0, 0, 0, 0, 0.5]); l.Rg.set([0, 0, 10, 0.5, 1, 0, 0, 0, 0, 1, 0, 8, 255, 255, 255, 0.1]);
     this.draw(l); this.smoke(l);
     Fr.where = 'cpu';

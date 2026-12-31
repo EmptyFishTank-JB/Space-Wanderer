@@ -263,8 +263,10 @@ out float vW;     // the width here (m)
 out float vZ;     // depth (m)
 out vec3 vPos;    // eye axes (m)
 out vec3 vSide;   // eye axes, unit
+out float vFogT;  // how much of it shows through the fog (1: none)
 flat out vec4 vC; // rgb (0..255), kind
 flat out float vSeed;
+uniform vec4 uFog; // in a giant's air: the fog's color (0..1) and reach (m); reach 0: none
 vec3 cr(float t) {
   float t2 = t * t, t3 = t2 * t;
   return 0.5 * (2.0 * a1.xyz + (a2.xyz - a0.xyz) * t + (2.0 * a0.xyz - 5.0 * a1.xyz + 4.0 * a2.xyz - a3.xyz) * t2 + (3.0 * a1.xyz - a0.xyz - 3.0 * a2.xyz + a3.xyz) * t3);
@@ -288,7 +290,7 @@ void main() {
   gl_Position = vec4(2.0 * uView.z * v.x / uView.x, -2.0 * uView.z * v.y / uView.y, 2.0 * a5.z - v.z, v.z);
   vS = side; vA = al; vU = mix(a5.x, a5.y, t); vW = w; vZ = v.z; vPos = v;
   vSide = vec3(dot(S, uR), dot(S, uU), dot(S, uF));
-  vC = a4; vSeed = a5.w;
+  vC = a4; vSeed = a5.w; vFogT = uFog.w > 0.0 ? exp(-length(Q) / uFog.w) : 1.0;
 }`;
 export const RIBBON_FS = `${FX_HEAD}
 uniform vec4 uSunC;   // the star's color, and the share it lights the trail here (eclipsed: less)
@@ -302,8 +304,10 @@ in float vW;
 in float vZ;
 in vec3 vPos;
 in vec3 vSide;
+in float vFogT;
 flat in vec4 vC;
 flat in float vSeed;
+uniform vec4 uFog;
 layout(location = 0) out vec4 oColor;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -314,7 +318,7 @@ void main() {
     // the glow: a soft band of its color, a white core while it is fresh
     float band = 1.0 - s2, core = pow(band, 6.0) * vA * vA * 2.2;
     vec3 c = vC.rgb * band * vA + vec3(225.0, 238.0, 255.0) * core * vA;
-    oColor = vec4(c / 255.0, 0.0);
+    oColor = vec4(c / 255.0 * vFogT, 0.0); // (the fog before it dims its light; the air behind is already there)
     return;
   }
   // the smoke: billows fixed along the run (u, in widths), ragged at its edges
@@ -327,6 +331,6 @@ void main() {
   float lit = clamp(dot(nrm, uSunV) * 0.5 + 0.5, 0.0, 1.0), scat = pow(max(dot(vd, uSunV), 0.0), 8.0) * 1.2;
   vec3 L = uAmb + uSunC.rgb * uSunC.a * (0.85 * lit + scat);
   for (int i = 0; i < 2; i++) { vec4 D = uPs[2 * i], C = uPs[2 * i + 1]; if (D.w > 0.5) L += C.rgb * clamp(dot(nrm, D.xyz) * 0.5 + 0.5, 0.0, 1.0); }
-  vec3 c = vC.rgb / 255.0 * L;
+  vec3 c = mix(uFog.rgb, vC.rgb / 255.0 * L, vFogT);
   oColor = vec4(c * a, a);
 }`;

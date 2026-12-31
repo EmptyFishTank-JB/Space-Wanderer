@@ -31,7 +31,7 @@ export class FxList {
     // the drives' trails (engine-trail.js): ribbon spans, TRAIL.floats each, made once: [P0 xyz, aA][P1 xyz, wA][P2 xyz, wB][P3 xyz, aB][r, g, b, kind][uA, uB, zMin, seed] (points eye-relative m)
     this.Rgl = new Float32Array(TRAIL.floats * TRAIL.ribbons.glow); this.ngl = 0; // the glow (added)
     this.Rsm = new Float32Array(TRAIL.floats * TRAIL.ribbons.smoke); this.nsm = 0; // the smoke (lit, laid over)
-    this.trailLight = { sun: [0, 0, 1], sunC: [1, 0.97, 0.92, 0], amb: [0.03, 0.035, 0.05], ps: [] }; // (world axes: toward the star, its color and share; the ambient light; the worlds' light [{ D, rgb }])
+    this.trailLight = { sun: [0, 0, 1], sunC: [1, 0.97, 0.92, 0], amb: [0.03, 0.035, 0.05], ps: [], fog: [0, 0, 0, 0] }; // (world axes: toward the star, its color and share; the ambient light; the worlds' light [{ D, rgb }]; the fog in a giant's air: its color (0..1) and reach (m), 0 for none)
     this.view = null;
     this.dropped = 0;
   }
