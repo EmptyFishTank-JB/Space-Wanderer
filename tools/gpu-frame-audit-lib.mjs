@@ -217,7 +217,8 @@ export function frameProbe() {
     const out = {};
     let total = 0;
     for (const t of A.live.values()) { const k = `${t.rb ? 'rb ' : ''}${t.fmt}`; out[k] = (out[k] || 0) + t.bytes; total += t.bytes; }
-    return { total, byFormat: out, count: A.live.size };
+    const top = [...A.live.values()].sort((a, b) => b.bytes - a.bytes).slice(0, 10).map((t) => ({ fmt: t.fmt, w: t.w, h: t.h, d: t.d, levels: t.levels, bytes: t.bytes }));
+    return { total, byFormat: out, count: A.live.size, top };
   };
 }
 

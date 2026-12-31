@@ -37,6 +37,7 @@ import { stripGlsl } from './glsl-strip.js';
 import { glError } from './gl-check.js';
 import { quiet } from './readback-watch.js';
 import { copierOf, bytesFromFloat } from './frame-hdr.js';
+import { ENGINE, scissorEpoch } from './state-cache.js';
 
 /** The texture units a pass can leave to the frame's own binding (the models' pass uses them as its base). */
 export const FRAME_UNITS = { z: 4 };
@@ -113,13 +114,25 @@ export class GpuFrame {
     this.stage = null; // (hdr: the RGBA8 texture the processor's bytes go up into)
     this.w = 0; this.h = 0;
     this.slots = null; this.depth = null;
-    this.cur = 0; // the slot with the newest pixels
+    this._cur = 0; // the slot with the newest pixels (cur)
+    this.dirty = 'all'; // where the other slot differs from the newest: null (nowhere), a box [x0, y0, x1, y1] inclusive, or 'all' (the copy in begin: only this, ENGINE.boxes)
+    this.passBox = null; this.passEpoch = null; // (the box the pass in progress drew in, and the scissor epoch it began at: commit tells by it whether the pass stayed inside)
     this.where = 'cpu'; // who holds the newest pixels: the raster ('cpu') or the card ('gpu')
     this.deferred = false; // true: nothing is read back until the processor needs it (a frame's whole chain)
     this.hwValid = false; // the hardware depth buffer matches the newest pixels' depth
     this.poisoned = false; // the card was lost under a frame: its pixels are gone, the frame is drawn again on the processor
     this.counts = { uploads: 0, readbacks: 0, readPixels: 0, passes: 0, px: 0, captures: 0 };
     this.buf = null; this.bound = null;
+  }
+  /** The slot with the newest pixels. Set from outside (a pass that drew a slot of its own and made it the newest: walk-card.js, post-gl.js): the other slot is then taken to differ everywhere. */
+  get cur() { return this._cur; }
+  set cur(v) { if (v !== this._cur) this.dirty = 'all'; this._cur = v; }
+  /** A box added to where the slots differ (null: nowhere so far; 'all' stays 'all'). */
+  stain(box) {
+    const d = this.dirty;
+    if (d === 'all' || !box) { if (!box) this.dirty = 'all'; return; }
+    if (box[0] <= 0 && box[1] <= 0 && box[2] >= this.w - 1 && box[3] >= this.h - 1) { this.dirty = 'all'; return; }
+    this.dirty = d ? [Math.min(d[0], box[0]), Math.min(d[1], box[1]), Math.max(d[2], box[2]), Math.max(d[3], box[3])] : box.slice();
   }
   /** The slot's textures and framebuffer: color, depth (in the mode's format), the hardware depth bits. */
   static slot(gl, w, h, depthRb, mode, colorMode = 'ldr') {
@@ -160,7 +173,7 @@ export class GpuFrame {
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.w = w; this.h = h; this.cur = 0; this.where = 'cpu'; this.hwValid = false;
+    this.w = w; this.h = h; this._cur = 0; this.dirty = 'all'; this.where = 'cpu'; this.hwValid = false;
     this.buf = { c: new Uint8Array(w * h * 4), f: this.colorMode === 'hdr' ? new Float32Array(w * h * 4) : null, z: this.mode === 'float' ? new Float32Array(w * h * 4) : new Uint8Array(w * h * 4) };
   }
   release() {
@@ -198,6 +211,7 @@ export class GpuFrame {
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     if (this.stage) this.stageInto(s, [x0, y0, w, h]);
+    this.stain([x0, y0, x1, y1]); // (the newest slot changed there: the other differs)
     this.counts.uploads++; this.counts.px += w * h; this.picture('raster');
     this.where = 'gpu'; this.hwValid = false;
     return true;
@@ -243,11 +257,13 @@ export class GpuFrame {
     const gl = this.gl, [x0, y0, x1, y1] = box, a = this.read(), b = this.write();
     gl.disable(gl.SCISSOR_TEST);
     // (full: the pass writes every pixel of the picture itself, color and depth: the post passes' own use, which leaves out the copy and the hardware depth clear)
-    if (!full) {
+    // (boxes: in a frame's chain the write slot is made equal to the newest only where they differ, what the passes since drew; the whole picture otherwise, as it always was)
+    const boxes = this.deferred && ENGINE.boxes && scissorEpoch(gl) !== null, d = this.dirty;
+    if (!full && !(boxes && d === null)) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fb);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fb);
       // (the whole picture, not the box: the pass writes only its box, and what's outside it is in the slot it will become)
-      const bx = this.deferred ? [0, 0, this.w, this.h] : [x0, y0, x1 + 1, y1 + 1];
+      const bx = boxes && d !== 'all' ? [d[0], d[1], d[2] + 1, d[3] + 1] : this.deferred ? [0, 0, this.w, this.h] : [x0, y0, x1 + 1, y1 + 1];
       for (const k of [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]) {
         gl.readBuffer(k);
         gl.drawBuffers(k === gl.COLOR_ATTACHMENT0 ? [k, gl.NONE] : [gl.NONE, k]);
@@ -255,6 +271,8 @@ export class GpuFrame {
       }
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
     }
+    // (now the two slots are the same, except: a full pass copies nothing, a pass outside a chain only its box)
+    this.dirty = full || !this.deferred ? 'all' : null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     this.bound = units;
@@ -265,6 +283,7 @@ export class GpuFrame {
     gl.viewport(0, 0, this.w, this.h);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    this.passBox = [x0, y0, x1, y1]; this.passEpoch = scissorEpoch(gl);
     if (!full) {
       gl.depthMask(true);
       gl.clearDepth(0);
@@ -278,7 +297,11 @@ export class GpuFrame {
     const gl = this.gl, u = this.bound;
     if (u) for (const k of [u.c, u.z]) if (k != null) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, null); }
     this.bound = null;
-    this.cur = 1 - this.cur;
+    // (the slot drawn is the newest: the other differs where the pass drew, its box if the scissor was left on it the whole pass, else anywhere)
+    const e = scissorEpoch(gl), box = this.passBox, wasDirty = this.dirty;
+    this._cur = 1 - this._cur;
+    this.dirty = wasDirty === 'all' || e === null || e !== this.passEpoch || !box ? 'all' : box;
+    this.passBox = null; this.passEpoch = null;
     this.where = 'gpu'; this.hwValid = false;
     this.gl.disable(this.gl.SCISSOR_TEST);
   }
@@ -341,6 +364,7 @@ export class GpuFrame {
    */
   recover(R) {
     const gl = this.gl;
+    this.dirty = 'all'; this.passBox = null;
     if (gl.isContextLost()) { this.poisoned = true; return false; }
     try {
       gl.disable(gl.SCISSOR_TEST);

@@ -34,7 +34,7 @@ const srv = http.createServer((req, res) => {
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
 const base = `http://127.0.0.1:${srv.address().port}`;
-const Q = `skipmenu=1&renderer=gpu${REAL ? '' : '&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1'}`;
+const Q = `skipmenu=1&renderer=gpu${REAL ? '' : '&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1&mapgpu=1'}`;
 const HOME = 'mw1:0.-1.-1.4', GIANT = 'mw1:-1.0.0.11'; // (a station and the rocky p4; Mavis 1102 and Tamsin's coast)
 
 async function open(system) {
@@ -128,7 +128,7 @@ const SCENES = {
   },
   rocky: { system: HOME, what: 'low over the rocky world p4: 30 m up by day, the ground, rocks, haze and the ship\'s shadow', setup: (p) => placeAt(p, { body: 'p4', sun: 0.55, lat: 0.3, wet: false, altM: 30, pitch: -0.1 }) },
   coast: {
-    system: GIANT, what: 'ocean coast: Tamsin\'s coast (pw, tools/coast-blur-shots.mjs tamsin1), 40 m up over the shallows looking at the shore, mid-morning',
+    system: GIANT, settle: REAL ? 15000 : 45000, what: 'ocean coast: Tamsin\'s coast (pw, tools/coast-blur-shots.mjs tamsin1), 40 m up over the shallows looking at the shore, mid-morning',
     setup: (p) => p.evaluate(new Function(`return (async () => {${common}
       const G = await import('/src/flight/geo.js'), body = sc.byId.pw, km = (d) => d / body.R, mv = (n, t, d) => V.norm(V.add(V.mul(n, Math.cos(km(d))), V.mul(t, Math.sin(km(d)))));
       const tang = (n, a) => { const e = V.norm(V.cross(body.basis[2], n)), no = V.cross(n, e); return V.norm(V.add(V.mul(e, Math.cos(a)), V.mul(no, Math.sin(a)))); };
@@ -169,13 +169,24 @@ const SCENES = {
   },
   galaxy: {
     system: HOME, what: 'the galaxy map (3), from open flight',
-    setup: async (p) => { await SCENES.deep.setup(p); await p.waitForTimeout(500); await p.evaluate(() => window.__pilot.press('3')); },
+    setup: async (p) => { await SCENES.deep.setup(p); await p.waitForTimeout(500); await p.evaluate(() => { window.__pilot.press('3'); window.__yaw0 = null; }); },
+    // (the map draws only when its view changes: while counting, its camera is turned a little every frame; before a picture, turned away and back to one yaw, so both ways draw that view afresh)
+    animate: (p, on) => p.evaluate((on) => {
+      const step = () => { const c = window.__pilot.panel && window.__pilot.panel.cam; if (c && window.__mapTurn) { c.yaw += 0.002; requestAnimationFrame(step); } };
+      window.__mapTurn = on; if (on) requestAnimationFrame(step);
+    }, on),
+    prime: async (p) => {
+      await p.evaluate(() => { const c = window.__pilot.panel.cam; if (window.__yaw0 == null) window.__yaw0 = c.yaw; c.yaw = window.__yaw0 + 0.3; });
+      for (let i = 0; i < 3; i++) await p.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
+      await p.evaluate(() => { window.__pilot.panel.cam.yaw = window.__yaw0; });
+    },
   },
 };
 const ORDER = ['deep', 'station', 'rocky', 'galaxy', 'coast', 'mavis'];
 
 /** The picture as the page shows it (its largest canvas), as RGBA bytes in a base64 string, and a PNG data URL. */
-const grab = (p) => p.evaluate(async () => {
+const grab = async (p, S) => { if (S && S.prime) await S.prime(p); return grab0(p); };
+const grab0 = (p) => p.evaluate(async () => {
   for (let i = 0; i < 3; i++) await new Promise((ok) => requestAnimationFrame(ok));
   return new Promise((ok) => requestAnimationFrame(() => {
     const c = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
@@ -193,12 +204,14 @@ const diff = (a, b) => {
   return { same: n === 0, bytesDiffering: n, maxDiff: max, meanDiff: +(sum / (A.length * 0.75)).toFixed(4) };
 };
 /** Count FRAMES held frames: the summary. */
-const count = async (p) => {
+const count = async (p, S) => {
   await p.evaluate(() => window.__still(true));
+  if (S && S.animate) await S.animate(p, true);
   for (let i = 0; i < 3; i++) await p.evaluate(() => new Promise((ok) => requestAnimationFrame(ok)));
   await p.evaluate(() => window.__fa.start());
   await p.waitForFunction((n) => window.__fa.frames.length >= n, FRAMES, { timeout: 300000, polling: 200 });
   const frames = await p.evaluate(() => window.__fa.stop());
+  if (S && S.animate) await S.animate(p, false);
   return summarize(frames);
 };
 const setEngine = (p, on) => p.evaluate(async (on) => { try { const E = await import('/src/render/gpu/state-cache.js'); E.setEngine(on); return E.ENGINE; } catch (e) { return String(e.message); } }, on);
@@ -216,15 +229,18 @@ try {
       await page.waitForTimeout(S.settle ?? SETTLE);
       const out = { what: S.what, info: info || null };
       if (AB) {
+        // (off, on, off, on: what two pictures with nothing changed differ by, the noise floor, beside what the switches change)
         await setEngine(page, false);
-        out.off = await count(page); const pa = await grab(page);
+        out.off = await count(page, S); const pa = await grab(page, S);
         await setEngine(page, true);
-        out.on = await count(page); const pb = await grab(page), pc = await grab(page);
-        out.pixels = { offVsOn: diff(pa, pb), onVsOn: diff(pb, pc) };
+        out.on = await count(page, S); const pb = await grab(page, S);
+        await setEngine(page, false); const pa2 = await grab(page, S);
+        await setEngine(page, true); const pb2 = await grab(page, S);
+        out.pixels = { offVsOn: diff(pa2, pb2), offVsOnFirst: diff(pa, pb), offVsOff: diff(pa, pa2), onVsOn: diff(pb, pb2) };
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${id}-off.png`), Buffer.from(pa.png.split(',')[1], 'base64')); fs.writeFileSync(path.join(SHOTS, `${id}-on.png`), Buffer.from(pb.png.split(',')[1], 'base64')); }
       } else {
-        out.on = await count(page);
-        if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); const pb = await grab(page); fs.writeFileSync(path.join(SHOTS, `${id}.png`), Buffer.from(pb.png.split(',')[1], 'base64')); }
+        out.on = await count(page, S);
+        if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); const pb = await grab(page, S); fs.writeFileSync(path.join(SHOTS, `${id}.png`), Buffer.from(pb.png.split(',')[1], 'base64')); }
       }
       out.memory = await page.evaluate(() => window.__fa.memory());
       out.readbacks = await page.evaluate(() => { const g = window.__pilot.dev.stats().gpuFrame; return g ? { readbacks: g.readbacks, readPixels: g.readPixels, pictures: g.pictures } : null; });
@@ -241,8 +257,8 @@ try {
       out.wallS = Math.round((Date.now() - t0) / 1000);
       results[id] = out;
       const s = out.on;
-      console.log(`\n## ${id}: ${S.what}\n` + (AB ? `off: calls ${out.off.calls} (redundant ${out.off.redundant})  on: calls ${s.calls} (redundant ${s.redundant})  pixels off vs on ${JSON.stringify(out.pixels.offVsOn)} on vs on ${JSON.stringify(out.pixels.onVsOn)}\n` : '') + sceneTable(s));
-      console.log(`uploads by site (bytes a frame): ${JSON.stringify(s.uploads)}\nmemory by format (MB): ${JSON.stringify(Object.fromEntries(Object.entries(out.memory.byFormat).map(([k, v]) => [k, +(v / 1048576).toFixed(1)])))}\ndrawn into: ${JSON.stringify(s.drawnInto)}`);
+      console.log(`\n## ${id}: ${S.what}\n` + (AB ? `off: calls ${out.off.calls} (redundant ${out.off.redundant})  on: calls ${s.calls} (redundant ${s.redundant})  pixels off vs on ${JSON.stringify(out.pixels.offVsOn)} (first pair ${JSON.stringify(out.pixels.offVsOnFirst)}), noise: off vs off ${JSON.stringify(out.pixels.offVsOff)} on vs on ${JSON.stringify(out.pixels.onVsOn)}\n` : '') + sceneTable(s));
+      console.log(`uploads by site (bytes a frame): ${JSON.stringify(s.uploads)}\nmemory by format (MB): ${JSON.stringify(Object.fromEntries(Object.entries(out.memory.byFormat).map(([k, v]) => [k, +(v / 1048576).toFixed(1)])))}\nlargest textures: ${out.memory.top.map((t) => `${t.fmt} ${t.w}x${t.h}${t.d > 1 ? 'x' + t.d : ''}${t.levels > 1 ? ' (' + t.levels + ' levels)' : ''} ${(t.bytes / 1048576).toFixed(1)} MB`).join('; ')}\ndrawn into: ${JSON.stringify(s.drawnInto)}`);
       console.log(`GPU FRAME AUDIT ${id}: calls ${s.calls} (redundant ${s.redundant}), draws ${s.total.draw}, fs passes ${s.total.fs}, programs ${s.total.prog}, tex binds ${s.total.tex}, fb binds ${s.total.fb}, uniforms ${s.total.uni}, blits ${s.total.blit}; mem ${(out.memory.total / 1048576).toFixed(1)} MB; callback ms ${JSON.stringify(out.pacing.callback)} interval ${JSON.stringify(out.pacing.interval)}${GPUTIME ? ' gpu ' + JSON.stringify(out.gpuMs) : ''} [${REAL ? 'real GPU' : 'SwiftShader'}] (${out.wallS}s)`);
     } catch (e) {
       results[id] = { what: S.what, error: e.message.split('\n')[0] };

@@ -18,7 +18,7 @@
  * unbind, a texture unit let go (bindTexture null) held back until a draw, a read, a copy or a texture call could see it, and dropped when the unit is bound again first (the passes let their
  * inputs go after each draw so a later pass never samples what it draws into; the next pass mostly binds the same texture again); streams, the per-frame vertex streams sent into storage kept from frame to frame instead of a new array and a new buffer each frame (gpu-sky.js stream).
  */
-export const ENGINE = { cache: !(typeof location !== 'undefined' && /[?&]statecache=0\b/.test(location.search || '')), streams: true, unbind: true };
+export const ENGINE = { cache: !(typeof location !== 'undefined' && /[?&]statecache=0\b/.test(location.search || '')), streams: true, unbind: true, boxes: true };
 /** Every switch on (true) or off (false), or one by name. */
 export function setEngine(on, which = null) {
   for (const f of flushers) f(); // (held unbinds made real before the rules change)
@@ -38,6 +38,7 @@ export function cacheGl(gl) {
     prog: undefined, unit: undefined, tex: new Map(), draw: undefined, read: undefined, vao: undefined, abuf: undefined,
     on: new Map(), vp: null, sc: null, kv: new Map(), dbuf: new Map(), rbuf: new Map(), px: new Map(),
     pend: new Map(), counts: { through: 0, skipped: 0, deferred: 0 },
+    scissorEpoch: 0, // (moved on by every call that touches the scissor, its box or its test, even one skipped: frame.js tells by it whether a pass stayed inside its box)
   };
   let flush = () => {};
   gl.__swCache = S;
@@ -117,12 +118,13 @@ export function cacheGl(gl) {
   if (has('deleteVertexArray')) { const o = orig('deleteVertexArray'); gl.deleteVertexArray = (v) => { if (v && S.vao === v) S.vao = null; o(v); }; }
   if (has('deleteBuffer')) { const o = orig('deleteBuffer'); gl.deleteBuffer = (b) => { if (b && S.abuf === b) S.abuf = null; o(b); }; }
   if (has('deleteProgram')) { const o = orig('deleteProgram'); gl.deleteProgram = (p) => { if (p && S.prog === p) S.prog = undefined; o(p); }; } // (still in use until another is: unknown is the safe answer)
-  if (has('enable')) { const o = orig('enable'); gl.enable = (c) => { if (ENGINE.cache && S.on.get(c) === true) return skip(); S.on.set(c, true); C.through++; o(c); }; }
-  if (has('disable')) { const o = orig('disable'); gl.disable = (c) => { if (ENGINE.cache && S.on.get(c) === false) return skip(); S.on.set(c, false); C.through++; o(c); }; }
+  if (has('enable')) { const o = orig('enable'); gl.enable = (c) => { if (c === 0x0C11) S.scissorEpoch++; if (ENGINE.cache && S.on.get(c) === true) return skip(); S.on.set(c, true); C.through++; o(c); }; }
+  if (has('disable')) { const o = orig('disable'); gl.disable = (c) => { if (c === 0x0C11) S.scissorEpoch++; if (ENGINE.cache && S.on.get(c) === false) return skip(); S.on.set(c, false); C.through++; o(c); }; }
   const box = (name, key) => {
     if (!has(name)) return;
     const o = orig(name);
     gl[name] = (x, y, w, h) => {
+      if (key === 'sc') S.scissorEpoch++;
       const v = S[key];
       if (ENGINE.cache && v && v[0] === x && v[1] === y && v[2] === w && v[3] === h) return skip();
       S[key] = [x, y, w, h]; C.through++; o(x, y, w, h);
@@ -168,3 +170,5 @@ export function cacheGl(gl) {
 }
 /** Forget everything the cache knows about a context (the next call of each kind goes through): for code that changed the state behind it. */
 export function dropShadow(gl) { if (gl && gl.__swCache) gl.__swCache.reset(); }
+/** The context's scissor epoch (state-cache.js counts every call touching the scissor), or null where the context has no cache: frame.js then takes every pass as drawing the whole picture. */
+export const scissorEpoch = (gl) => (gl && gl.__swCache ? gl.__swCache.scissorEpoch : null);
