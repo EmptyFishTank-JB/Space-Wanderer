@@ -39,7 +39,7 @@ export function siteRunner({ walk, sound }) {
     here.walker.crouch = false;
     here.view.fx = [];
     run = { name, f, layout, mission, kit, onEnd, fx: here.view.fx, hurtAt: -9, fireAt: -9, klaxon: 0, downAt: null, bob: 0 };
-    walk.hooks.combat = combat; walk.hooks.overlay = overlay; walk.hooks.frozen = () => !!(run && run.f.me.down);
+    walk.hooks.combat = combat; walk.hooks.overlay = overlay; walk.hooks.picture = picture; walk.hooks.frozen = () => !!(run && run.f.me.down);
     say(`${OPS[S.op].name}: ${S.name}. ${OPS[S.op].brief}`, 7);
     return run;
   }
@@ -47,7 +47,7 @@ export function siteRunner({ walk, sound }) {
     if (!run) return;
     const r = run, f = r.f;
     endFight(f, r.kit);
-    walk.hooks.combat = null; walk.hooks.overlay = null; walk.hooks.frozen = () => false;
+    walk.hooks.combat = null; walk.hooks.overlay = null; walk.hooks.picture = null; walk.hooks.frozen = () => false;
     if (walk.here && walk.here.view) walk.here.view.fx = [];
     run = null;
     r.onEnd({ how, seen: f.seen, alarm: f.alarm || f.silenced, kills: f.kills, stuns: f.stuns, goal: f.goal.done || (f.goal.kind === 'captive' && f.goal.follow && how === 'done'), mission: r.mission });
@@ -157,6 +157,8 @@ export function siteRunner({ walk, sound }) {
   }
 
   // ───── the HUD ─────
+  /** The weapon in your hand, on the picture itself (the walk's view draws it after the interior: on the card before the picture's end, src/walk/render.js m.over). */
+  function picture(fb, wk) { if (here()) gun(fb, run.f.me, wk, now()); }
   function overlay(ui, { walker: wk, view, holding, fb }) {
     if (!here()) return;
     const f = run.f, me = f.me, t = now(), W = UW, H = UH, k = UK;

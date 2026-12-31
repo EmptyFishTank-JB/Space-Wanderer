@@ -21,6 +21,22 @@ const WALK_SKIN = { ...PANEL_SKIN, backA: 0.55, prompt: [240, 214, 150], info: [
 const PW = () => W; // (the picture's width as it is now)
 const FBH = H; // the picture's own height (its width, W, follows the screen; the UI layer has its own: UW × UH)
 /** A shadow's texture: a round patch, every other pixel dark (half the pixels at its rim's edge). */
+/**
+ * What a function draws on the picture with fillStyle and fillRect alone (a fight's gun, src/ui/infiltrate.js), as pixel rectangles for the card (interior-gl.js rects): [x0, y0, x1, y1,
+ * color word] at the render scale s, or null where it can't be told exactly (a scale that is not whole, a color not rgb(), any other call): the processor's way then. Exported for the tests.
+ */
+export function overRects(draw, s) {
+  if (!Number.isInteger(s)) return null;
+  const out = [];
+  let col = null, bad = false;
+  const g = {
+    set fillStyle(v) { const m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(String(v)); if (m) col = pack([+m[1], +m[2], +m[3]]); else { col = null; bad = true; } },
+    fillRect(x, y, w, h) { if (col === null || ![x, y, w, h].every(Number.isInteger) || w < 0 || h < 0) { bad = true; return; } if (w && h) out.push([x * s, y * s, (x + w) * s, (y + h) * s, col]); },
+  };
+  try { draw(new Proxy(g, { get: (o, k) => (k in o ? o[k] : (bad = true, () => {})), set: (o, k, v) => { if (k === 'fillStyle') o.fillStyle = v; else bad = true; return true; } })); } catch { return null; }
+  return bad ? null : out;
+}
+
 function shadowTexture() {
   const n = 16, data = new Uint32Array(n * n), dark = ((255 << 24) | (8 << 16) | (8 << 8) | 10) >>> 0;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -54,10 +70,10 @@ import { travelerPose } from '../render/actor.js';
 import { roomLight } from '../render/feed.js';
 import { isShut } from '../render/shutters.js';
 import { activityLabel } from '../ui/telemetry-model.js';
-import { Raster, pack, InteriorRecord } from './raster.js';
+import { Raster, pack, InteriorRecord, plotFx } from './raster.js';
 import { interiorCard } from './interior-gl.js';
 import * as WalkCard from './walk-card.js';
-import { walkCardReady } from './walk-card.js';
+import { walkCardReady, WALK_CARD } from './walk-card.js';
 import { TextureStore, personSprite, BAND, FPPM, shortName } from './textures.js';
 import { roomPoint, DOOR_W, DOOR_H } from './world.js';
 import { clipAbove } from '../ships/build.js';
@@ -609,7 +625,9 @@ export class WalkView {
     setLens(fovRad()); R.focal = FOCAL * s; // (the walk views' lens is the FIELD OF VIEW setting: the helm, walking and the rover's cab, as the flight's views are)
     // the interior on the card (src/walk/interior-gl.js): where the view outside takes a cover inside the card's frame, the triangles are written down, not filled (raster.js record mode)
     const cv0 = ctx && ctx.canvas, vent = walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent');
-    const IC = COVER.on && INTERIOR.on && m.outside && m.outside.cover && cv0 && cv0.width === R.w && cv0.height === R.h && !vent && !(this.fx && this.fx.length) ? interiorCard() : null;
+    // (a fight's flashes and the ductwork too, with the walk's card work on (walk-card.js WALK_CARD.on): the flashes recorded beside the triangles (raster.js plotFx), the ductwork's
+    // triangles like any room's; off, they keep the processor's raster as before)
+    const IC = COVER.on && INTERIOR.on && m.outside && m.outside.cover && cv0 && cv0.width === R.w && cv0.height === R.h && ((!vent && !(this.fx && this.fx.length)) || WALK_CARD.on) ? interiorCard() : null;
     const rec = IC ? this.rec || (this.rec = new InteriorRecord()) : null;
     if (rec) rec.clear();
     R.rec = rec;
@@ -748,15 +766,18 @@ export class WalkView {
     this.drawPeople(state, data, t, tracker, m.pos, vis, walker, tg);
     // things standing in a site's rooms (src/walk/site.js), and the shots and blasts of a fight
     if (this.world.props) this.props(vis, state, t, tg);
-    if (this.fx && this.fx.length) this.drawFx(t);
+    if (this.fx && this.fx.length) { const L = this.fxPrims(t); if (R.rec) R.rec.fx = L; else plotFx(R, L); } // (recorded: the card draws them after the triangles, or replay() plots them)
 
+    if (vent) outside = false; // (in the ductwork nothing outside is drawn: black behind it, as below)
     // ── compose: what's outside, the hull, then the interior over both ──
     // (only when some of it can be seen: the interior covering every pixel, what's behind it is never drawn. A raster
     // smaller than the canvas leaves an edge uncovered: drawn then too)
     const tRec = performance.now();
     // (no glass in view, nothing outside to draw: the card draws the interior alone and ends the picture itself, its effects too (src/walk/walk-card.js), where it can; m.cardEnd false: something
     // is drawn on the picture after the view (a fight's gun), so the app's end does it after that)
-    const here0 = R.rec && !R.rec.cpuOnly && !outside && m.cardEnd !== false && walkCardReady(ctx) ? this.interiorAlone(ctx, R, s, walker, state, t, rec, tRec - tWalk0) : false;
+    // (m.over: what is drawn on the picture after the view (a fight's gun): its rectangles drawn by the card over the interior, before the picture's end; elsewhere on ctx below)
+    const rects = m.over && R.rec && !R.rec.cpuOnly && !outside ? overRects(m.over, s) : null;
+    const here0 = R.rec && !R.rec.cpuOnly && (!m.over || rects) && !outside && m.cardEnd !== false && walkCardReady(ctx) ? this.interiorAlone(ctx, R, s, walker, state, t, rec, tRec - tWalk0, rects) : false;
     if (here0) { R.rec = null; this.outsideDrawn = false; this.outsideMs = 0; this.look = this.lookAt(); if (!m.noHud) this.hud(m.ui || ctx, m, walker); return; }
     if (R.rec && (R.rec.cpuOnly || !outside)) R.replay(); // (no glass in view, or a material the card does not draw: the same triangles filled here, the old way below)
     const cv = ctx && ctx.canvas, seen = !!R.rec || (cv && (cv.width > R.w || cv.height > R.h)) || R.seeThrough();
@@ -843,6 +864,7 @@ export class WalkView {
       } else if (m.outside && m.outside.unseen) m.outside.unseen(eye, R); // (none of it drawn: the storm out there goes on, heard through the hull)
       over(ctx);
     }
+    if (m.over) m.over(ctx); // (a fight's gun, on the picture after the view: the app's end runs the effects on it after, or the flight's frame ended the picture already, as before)
     R.rec = null;
     this.look = this.lookAt();
     if (!m.noHud) this.hud(m.ui || ctx, m, walker);
@@ -852,14 +874,14 @@ export class WalkView {
    * The interior alone on the card, nothing outside in view (src/walk/walk-card.js): its triangles (recorded) drawn by the card with its AO, fog and the room's tints (interior-gl.js), laid
    * on black, the picture's own effects after it, onto ctx; the film look reads the card's texture. False where the card would not: the caller fills the triangles on the processor.
    */
-  interiorAlone(ctx, R, s, walker, state, t, rec, recordMs) {
+  interiorAlone(ctx, R, s, walker, state, t, rec, recordMs, rects = null) {
     const IC = interiorCard();
     if (!IC) return false;
     const here = walker.room && walker.mode === 'room' ? this.light(state, walker.room, t) : null, heat = state.ship.thermal.heat, tints = [];
     if (here && here.tint) tints.push([here.tint.c[0], here.tint.c[1], here.tint.c[2], here.tint.a]);
     if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) tints.push(heat > 0.95 ? [255, 40, 30, 0.16] : [255, 160, 30, 0.11]);
     const st = (this.cardStats = { card: false, alone: true, tris: rec.count, hull: 0, recordMs: +recordMs.toFixed(3), ms: 0 });
-    const tex = IC.draw(rec, { w: R.w, h: R.h, ao: gfx('ao') ? { focal: R.focal, scale: s } : null, fog: gfx('fog') === 'pixels', tints });
+    const tex = IC.draw(rec, { w: R.w, h: R.h, ao: gfx('ao') ? { focal: R.focal, scale: s } : null, fog: gfx('fog') === 'pixels', tints, rects });
     Object.assign(st, { card: !!tex, ...IC.last });
     if (!tex) return false;
     return WalkCard.interior(ctx, tex, R.w, R.h);
@@ -1049,10 +1071,14 @@ export class WalkView {
     }
   }
 
-  /** The fight's flashes, into the frame with its depth: tracers, blasts, grenades in the air. view.fx: [{ kind, ... }]. */
-  drawFx(t) {
-    const R = this.raster, wpx = R.w, hpx = R.h;
-    const plot = (x, y, z, c) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= wpx || y >= hpx) return; const i = y * wpx + x; if (1 / z >= R.depth[i] - 1e-4) { R.color[i] = c; } };
+  /**
+   * The fight's flashes as primitives for the frame (raster.js plotFx: the processor plots them into its color against its depth; interior-gl.js draws the same list on the card):
+   * tracers, blasts, grenades in the air, muzzle flashes. view.fx: [{ kind, ... }]. Each pixel as the old plot(x, y, z, c) took it: x and y truncated (| 0) and kept on the
+   * picture, its test 1/z against the depth there.
+   */
+  fxPrims(t) {
+    const R = this.raster, wpx = R.w, hpx = R.h, L = [];
+    const plot = (x, y, z, c) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= wpx || y >= hpx) return; L.push({ k: 0, x, y, iz: 1 / z, c }); };
     const near = (p, q) => {
       // clip a segment to the eye's near side, in view space, and project its ends
       let a = R.view(p), b = R.view(q);
@@ -1068,7 +1094,7 @@ export class WalkView {
         // a short bright streak running down the shot, there and gone in a tenth of a second
         const life = 0.1, u = age / life;
         if (u >= 1.3) continue;
-        const L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) || 1, len = Math.min(0.45, 3 / L);
+        const Ln = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) || 1, len = Math.min(0.45, 3 / Ln);
         const k1 = Math.min(1, u), k0 = Math.max(0, k1 - len), at = (k) => [e.a[0] + (e.b[0] - e.a[0]) * k, e.a[1] + (e.b[1] - e.a[1]) * k, e.a[2] + (e.b[2] - e.a[2]) * k];
         const seg = near(at(k0), at(k1));
         if (!seg) continue;
@@ -1090,11 +1116,9 @@ export class WalkView {
           const col = emp ? mix([200, 240, 255], [40, 90, 230], u) : fl ? mix([255, 255, 255], [200, 200, 190], u) : u < 0.15 ? [255, 250, 220] : u < 0.5 ? mix([255, 200, 90], [220, 80, 20], (u - 0.15) / 0.35) : mix([200, 70, 20], [60, 56, 54], (u - 0.5) / 0.5);
           // each puff a shade of its own, lit at its heart and darker at its rim, so the ball has some body
           const kb = 0.7 + 0.55 * (h2 - Math.floor(h2)), c1 = mul(col, kb), r2 = rad * rad;
-          const inner = pack(mix(c1, [255, 255, 235], u < 0.35 ? 0.55 : 0.15)), midc = pack(c1), rim = pack(mul(c1, 0.62));
-          for (let y = Math.max(0, Math.floor(p.y - rad)); y <= Math.min(hpx - 1, Math.ceil(p.y + rad)); y++) for (let x = Math.max(0, Math.floor(p.x - rad)); x <= Math.min(wpx - 1, Math.ceil(p.x + rad)); x++) {
-            const dd = ((x - p.x) ** 2 + (y - p.y) ** 2) / r2;
-            if (dd <= 1) plot(x, y, p.z, dd < 0.25 ? inner : dd < 0.7 ? midc : rim);
-          }
+          const ya = Math.max(0, Math.floor(p.y - rad)), yb = Math.min(hpx - 1, Math.ceil(p.y + rad)), xa = Math.max(0, Math.floor(p.x - rad)), xb = Math.min(wpx - 1, Math.ceil(p.x + rad));
+          if (ya > yb || xa > xb) continue;
+          L.push({ k: 1, xa, xb, ya, yb, px: p.x, py: p.y, r2, iz: 1 / p.z, c0: pack(mix(c1, [255, 255, 235], u < 0.35 ? 0.55 : 0.15)), c1: pack(c1), c2: pack(mul(c1, 0.62)) });
         }
       } else if (e.kind === 'nade') {
         // a grenade in the air: a dark lump, its light blinking
@@ -1111,6 +1135,7 @@ export class WalkView {
         for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0]]) plot(p.x + dx, p.y + dy, p.z, c);
       }
     }
+    return L;
   }
 
   /** A room's furniture: solids, cut-out cards and tables, each faced with its live drawing. */

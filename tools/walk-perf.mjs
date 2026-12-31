@@ -142,6 +142,25 @@ const SETUPS = {
       f.alarm = true; f.alarmAt = 0; f.seen = true;
       for (const g of f.guards) if (!g.down) { g.state = 'alert'; g.aware = 1; g.last = [f.me.x, f.me.y]; }
       clearInterval(window.__keep); window.__keep = setInterval(() => { if (f.me) { f.me.hp = 1e9; f.me.down = false; } }, 100);
+      // (in the site's biggest room, at one end looking down its length: the walls, the guards and the shots in view, not a door in your face)
+      { const wk = pl.walkUI.here.walker, rs = Object.values(pl.walkUI.here.world.rooms).filter((r) => r.x && r.y).sort((a, b) => (b.x[1] - b.x[0]) * (b.y[1] - b.y[0]) - (a.x[1] - a.x[0]) * (a.y[1] - a.y[0])), g = rs[0];
+        if (g) { const lx = g.x[1] - g.x[0] >= g.y[1] - g.y[0]; wk.place(g.id, lx ? g.x[0] + 0.8 : (g.x[0] + g.x[1]) / 2, lx ? (g.y[0] + g.y[1]) / 2 : g.y[0] + 0.8); wk.yaw = lx ? 0 : Math.PI / 2; wk.pitch = -0.05; } }
+      // (for its stills: a fixed set of the fight's flashes in front of the eye at the pinned instant, so the A/B compares them: tracers running into the walls, blasts of each kind
+      // at several ages, near and far, muzzle flashes; the clock pinned, they stay put)
+      window.__fxShow = () => {
+        const v = pl.walkUI.here.view, w = pl.walkUI.here.walker, t = performance.now() / 1000, e = w.eye, cy = Math.cos(w.yaw), sy = Math.sin(w.yaw);
+        const P = (d, side, up) => [e[0] + cy * d - sy * side, e[1] + sy * d + cy * side, e[2] + up];
+        pl.siteRun.tick = () => {}; run.hurtAt = -9; run.flashAt = 0; // (the fight held still for the stills: its step goes by the frames' own time, not the pinned clock)
+        // (the guards stood apart down the room ahead: closing on you they end up in one spot, two cards in one plane, which the processor's doubles split by rounding noise)
+        { const room = w.room && w.room.id; f.guards.filter((g) => g.npc && !g.down).forEach((g, i) => { const at = P(4 + 2.5 * i, (i % 2 ? 1 : -1) * (0.6 + 0.4 * i), 0); Object.assign(g.npc, { at: [at[0], at[1], 0], room: room || g.npc.room, yaw: w.yaw + Math.PI, live: { moving: false, stride: 0, down: false, alert: true } }); }); }
+        v.fx.length = 0;
+        if (!window.__fxNone) v.fx.push(
+          { kind: 'tracer', a: P(0.6, 0.2, -0.2), b: P(40, -1, 0.3), t0: t - 0.05, color: [255, 120, 60] }, { kind: 'tracer', a: P(25, 3, 0), b: P(1, -0.5, -0.1), t0: t - 0.08, color: [90, 220, 255] },
+          { kind: 'tracer', a: P(8, -4, 0.5), b: P(8, 6, -0.4), t0: t - 0.1, color: [200, 255, 120] },
+          { kind: 'boom', at: P(4, -1.2, -0.3), r: 3, t0: t - 0.1, seed: 3.1 }, { kind: 'boom', at: P(9, 2, 0), r: 3, t0: t - 0.4, seed: 7.7 }, { kind: 'boom', at: P(16, -2, 0.5), r: 5, t0: t - 0.9, big: true, seed: 1.3 },
+          { kind: 'boom', at: P(6, 3, -0.6), r: 2, t0: t - 0.3, nade: 'emp', seed: 5.5 }, { kind: 'boom', at: P(12, 0, -1), r: 2, t0: t - 0.2, nade: 'flash', seed: 2.2 },
+          { kind: 'flash', at: P(5, -0.8, 0), t0: t - 0.03, color: [255, 230, 160] }, { kind: 'flash', at: P(14, 1.5, 0.2), t0: t - 0.01, color: [120, 200, 255] });
+      };
     });
   },
   hangar: (p) => p.evaluate(async () => {
@@ -211,7 +230,7 @@ const walkStats = (p) => p.evaluate(async () => {
 /** A still of the page with the clock and Math.random pinned and the grain off (after `frames` frames drawn so), as PNG bytes. */
 async function still(p, frames = 8) {
   // (the film's grain off for the still: its noise is drawn from Math.random, and the two ways call it a different number of times; the fringes and dark corners stay)
-  await p.evaluate(async () => { const F = await import('/src/render/film.js'); window.__grainWas = F.filmPart('grain'); F.setFilmPart('grain', 0); window.__pin(true); });
+  await p.evaluate(async () => { const F = await import('/src/render/film.js'); window.__grainWas = F.filmPart('grain'); F.setFilmPart('grain', 0); window.__pin(true); if (window.__fxShow) window.__fxShow(); });
   await p.evaluate((n) => new Promise((ok) => { let k = 0; const f = () => (++k >= n ? ok() : requestAnimationFrame(f)); requestAnimationFrame(f); }), frames);
   const png = await p.screenshot({ type: 'png' });
   await p.evaluate(async () => { window.__pin(false); const F = await import('/src/render/film.js'); F.setFilmPart('grain', window.__grainWas); });
@@ -239,6 +258,7 @@ try {
     const cdp = PROFILE ? await p.context().newCDPSession(p) : null;
     for (const id of mine) {
       try {
+        await p.evaluate(() => { window.__fxShow = null; }); // (the fight's flashes for its stills: that scene's alone)
         await SETUPS[id](p);
         await p.waitForTimeout(SETTLE);
         const r = await stats(p, SECONDS);

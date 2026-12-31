@@ -22,7 +22,7 @@ test('the wiring: the interior alone on the card, the app\'s end after the walk\
   assert.match(a, /const walkEnds = cardEnds && walkCardCan\(\)/, 'app.js: the card\'s canvas kept while the walk\'s card end can take the frame');
   assert.match(w, /cardEnd: !hooks\.overlay/, 'walk.js: a fight\'s gun is drawn after the view: the app\'s end, not the view\'s');
   const ig = src('src/walk/interior-gl.js');
-  assert.match(ig, /gl_FragDepth = clamp\(iz \/ \$\{IZ_SPAN\}\.0, 0\.0, 1\.0\)/, 'interior-gl.js: depth is 1/z itself (a float\'s precision relative to it), not 1 - 1/z');
+  assert.match(ig, /gl_FragDepth = uintBitsToFloat\(floatBitsToUint\(clamp\(iz \/ \$\{IZ_SPAN\}\.0, 0\.0, 1\.0\)\) & \$\{TIE_MASK\}u\)/, 'interior-gl.js: depth is 1/z itself (a float\'s precision relative to it), not 1 - 1/z'); // (walk perf round 2: its lowest mantissa bits dropped so faces in one plane tie, tests/walk-card2.test.mjs)
   assert.match(ig, /gl\.depthFunc\(gl\.GREATER\)/);
   assert.match(ig, /gl\.depthFunc\(gl\.LESS\); gl\.depthMask\(true\)/, 'the depth test put back for the other passes');
 });
