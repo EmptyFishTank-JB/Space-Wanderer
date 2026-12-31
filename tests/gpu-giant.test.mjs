@@ -126,7 +126,8 @@ test('the constants the shader shares with giantflow.js and gpu-giant.js: the ta
   // the field's own numbers, as written in giantflow.js (the left) and in the shader (the right)
   for (const [js, glsl] of [
     ['0.018 * Math.sin(2 * lon - FR.mer) * R * 0.6', '0.018 * sin(2.0 * lon - gMer) * R * 0.6'],
-    ['2400 * kx, la0 = 9000 * kx, la1 = Math.max(250 * kx, kmPx * 30), minL = kmPx * 4 * gp, cap = FR.relX * 4 * k', 'lb0 = 2400.0 * kx, la0 = 9000.0 * kx, la1 = max(250.0 * kx, kmPx * 30.0), minL = kmPx * 4.0 * gGp, cap = gRelX * 4.0 * k'],
+    // (the card's la1 is now lodNoise's finest octave and the size the pixel wants, crossfaded: the processor's max() made the giants' ripples, docs/ripples/README.md)
+    ['2400 * kx, la0 = 9000 * kx, la1 = Math.max(250 * kx, kmPx * 30), minL = kmPx * 4 * gp, cap = FR.relX * 4 * k', 'lb0 = 2400.0 * kx, la0 = 9000.0 * kx, la1 = 250.0 * kx, la1w = kmPx * 30.0, minL = kmPx * 4.0 * gGp, cap = gRelX * 4.0 * k'],
     ['chi += warp * nr * 3000 * kx', 'chi += warp * nr * 3000.0 * kx'],
     ['A[o + 1] = clamp01(0.5 + amp0 * nr * 2.4)', 'c.a0 = clamp01(0.5 + amp0 * nr * 2.4)'],
     ['clamp01(0.5 + amp1 * nr * 2.6)', 'clamp01(0.5 + amp1 * nr * 2.6)'],

@@ -21,6 +21,7 @@ import { G as GSCAT, HAZE } from '../render/scatter.js';
 import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, GIANT_VEC4, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY } from './gpu-giant.js';
 import { GREAT_ASPECT } from './greatstorm.js';
 import { AURORA_GLSL } from './aurora.js';
+import { STREAK_GLSL, LOD_NOISE_GLSL } from './giant-lod.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const GIANT_VS = `#version 300 es
@@ -117,6 +118,8 @@ float vn1(float x, int s) {
   return a + (nt(i + 1) - a) * u;
 }
 
+// the amplitude noise at a continuous level of detail, its octaves fixed on the world (giant-lod.js: the owner's ripples, 2026-12-30)
+${LOD_NOISE_GLSL}
 // a vortex of the frame (gpu-giant.js packGiant)
 struct Vort { float lat, lonC, w, chiK, om0, sgn, eyeK, wallK, armK, mainK, cs, sn, c2, s2, lon0, great; };
 Vort vortex(int q) {
@@ -214,7 +217,7 @@ Cn corner(vec3 b, float kmPx, bool full) {
     }
   }
   // the two phases
-  float lb0 = 2400.0 * kx, la0 = 9000.0 * kx, la1 = max(250.0 * kx, kmPx * 30.0), minL = kmPx * 4.0 * gGp, cap = gRelX * 4.0 * k;
+  float lb0 = 2400.0 * kx, la0 = 9000.0 * kx, la1 = 250.0 * kx, la1w = kmPx * 30.0, minL = kmPx * 4.0 * gGp, cap = gRelX * 4.0 * k;
   int nb = 0;
   { float l = lb0; for (int n = 0; n < 6; n++) { if (!(l > minL)) break; nb++; l *= 0.5; } }
   float amp0 = 0.0, amp1 = 0.0, warp = 0.0, bill = 0.0, hv = 0.0;
@@ -229,7 +232,7 @@ Cn corner(vec3 b, float kmPx, bool full) {
       float lk = lon - om * pa, cx = cl * cos(lk) * R, cy = cl * sin(lk) * R, cz = b.z * R;
       if (full) {
         A0 = vn3(vec3(cx / la0 + ox, cy / la0, (cz / la0) * 5.0 + oz), gSeed + 1) - 0.5;
-        A1 = vn3(vec3(cx / la1 + oy, cy / la1, (cz / la1) * 5.0 - ox), gSeed + 2) - 0.5;
+        A1 = lodNoise(vec3(cx, cy, cz * 5.0), vec3(oy, 0.0, -ox), la1, la1w, gSeed + 2);
         Wp = vn3(vec3(cx / (la0 * 0.5) + oz, cy / (la0 * 0.5), (cz / la0) * 3.0 + oy), gSeed + 3) - 0.5;
       }
       float l = lb0;
@@ -259,7 +262,7 @@ Cn corner(vec3 b, float kmPx, bool full) {
       Bl += g1 * b1; Hv += g1 * h1;
       if (full) {
         A0 += g1 * (vn3(vec3(rr / la0 + ox, qx / (la0 * 2.0), qy / (la0 * 2.0) + oz), gSeed + 5) - 0.5);
-        A1 += g1 * (vn3(vec3(rr / la1 + oy, qx / (la1 * 2.0), qy / (la1 * 2.0) - ox), gSeed + 6) - 0.5);
+        A1 += g1 * lodNoise(vec3(rr, qx * 0.5, qy * 0.5), vec3(oy, 0.0, -ox), la1, la1w, gSeed + 6);
         Wp += g1 * (vn3(vec3(rr / (la0 * 0.5) + oz, qx / la0, qy / la0 + oy), gSeed + 7) - 0.5);
       }
     }
@@ -298,8 +301,11 @@ vec3 bakeAt(float lat, float lon) {
   return (p00 * (1.0 - wu) + p10 * wu) * (1.0 - wv) + (p01 * (1.0 - wu) + p11 * wu) * wv;
 }
 
-// giantflow.js streaksIn: a 1D noise across the streamlines, its sizes from a fixed ladder; (the streak, its height, its slope)
-vec3 streaks(float chi, float fw, float a0, float a1) {
+${STREAK_GLSL}
+// giantflow.js streaksIn: a 1D noise across the streamlines, its sizes from a fixed ladder; (the streak, its height, its slope). Each octave the mean over the pixel's footprint
+// along chi (sw: km of chi a pixel spans; giant-lod.js): sampled at the pixel's middle alone, the fine ridged streaks beat against the pixel grid in rings round the point
+// under the eye that slid as the distance changed (the owner's ripples, 2026-12-30). The processor's keep their one sample.
+vec3 streaks(float chi, float fw, float sw, float a0, float a1) {
   float k = gKh, sk = gLook.x, base = 6000.0 * k, i2 = 1.0 / (fw * 2.0), i16 = 1.0 / (fw * 16.0);
   float st = 0.0, w2 = 0.0, sh = 0.0, dh = 0.0;
   float ratio = base / (fw * 32.0);
@@ -312,11 +318,9 @@ vec3 streaks(float chi, float fw, float a0, float a1) {
     if (q >= 24) break;
     float a = l * i2 - 1.0, bb = 2.0 - l * i16, wq = clamp01(a) * clamp01(bb);
     if (wq <= 0.0) { if (a < 0.0) break; l *= 0.5; continue; }
-    float x = chi / l, xf = floor(x), fu = x - xf;
-    int i = (int(xf) + (gSeed + 20 + q) * 1031) & 4095;
-    float ha = nt(i), hb = nt(i + 1), n0 = ha + (hb - ha) * fu * fu * (3.0 - 2.0 * fu) - 0.5, d0 = (hb - ha) * 6.0 * fu * (1.0 - fu);
     bool rg = l < 900.0 * k;
-    float n = rg ? 0.15 - abs(n0) : n0, dn = rg ? (n0 < 0.0 ? d0 : -d0) : d0;
+    vec2 N = streakOct(chi / l, (sw * STREAK_FOOT) / l, (gSeed + 20 + q) * 1031, rg);
+    float n = N.x, dn = N.y;
     float v = wq * (rg ? a0 * 0.35 + a1 * 0.65 : a0 * 0.5);
     st += v * n; sh += v * n * l; dh += v * dn; w2 += wq * wq;
     l *= 0.5;
@@ -326,8 +330,8 @@ vec3 streaks(float chi, float fw, float a0, float a1) {
 }
 
 // giantflow.js compose: the color before it's lit (rgb), its glow, the streak's ridge (how fast its height changes along chi)
-void compose(Cn c, vec3 b, float fw, float FP, out vec3 rgb, out float glow, out float ridge) {
-  vec3 SX = streaks(c.chi, fw, c.a0, c.a1);
+void compose(Cn c, vec3 b, float fw, float sw, float FP, out vec3 rgb, out float glow, out float ridge) {
+  vec3 SX = streaks(c.chi, fw, sw, c.a0, c.a1);
   float zonalK = gLook.w;
   float sK = (0.35 + 0.65 * smth(4.0, 60.0, FP)) * (1.0 - 0.5 * c.wall), st = SX.x * sK;
   vec4 p0, p1, p2;
@@ -461,7 +465,7 @@ void main() {
       float fw = max(abs(gxs), abs(gys));
       fw = max(fw, FP * 0.25);
       vec3 rgb; float glow, ridge;
-      compose(c, bv, fw, FP, rgb, glow, ridge);
+      compose(c, bv, fw, abs(gxs) + abs(gys), FP, rgb, glow, ridge);
       // the relief's light: its slope toward the star one grid cell either side, the lee of what stands taller along six taps
       vec2 sdir = vec2(gLd.y, -gLd.z);
       float sl = length(sdir);

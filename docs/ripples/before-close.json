@@ -1,0 +1,35 @@
+{
+ "card": "SwiftShader (software)",
+ "tag": "before-close",
+ "limb": 0.18,
+ "n": 40,
+ "post": {},
+ "worlds": {
+  "ice": {
+   "body": {
+    "id": "p5",
+    "name": "Gauss 2724 f",
+    "R": 29113
+   },
+   "res": 1.058,
+   "d1": 2.452,
+   "bands": [
+    {
+     "km": "1000-3000",
+     "res": 0.889,
+     "d1": 2.304,
+     "worst": 1.023,
+     "worstAt": 1011.2
+    },
+    {
+     "km": "300-1000",
+     "res": 1.152,
+     "d1": 2.535,
+     "worst": 1.414,
+     "worstAt": 592.07
+    }
+   ],
+   "sheet": "../../../../../../home/user/space-wanderer/.claude/worktrees/agent-a5d52f5f05700d6da/docs/ripples/before-close-ice.png"
+  }
+ }
+}

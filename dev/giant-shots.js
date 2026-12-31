@@ -284,5 +284,71 @@ async function run(name, o = {}) {
   const f = r.stats.gpuFrame;
   return { ms, js, url, air: r.stats.gpuAir, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };
 }
-window.giantShots = { renderers, GIANTS, descent, SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot, run };
+/**
+ * A gravity-cruise approach (tools/ripple-sweep.mjs, the owner's ripples, 2026-12-30): body id (a giant's key, or any body of Mavis 1102's system by id: p2 rocky, p1 the water
+ * world, pw Tamsin), the camera alt0 to alt1 km in n frames spaced evenly in log distance (and back up when o.back), the clock held (t fixed: only the motion changes), the view
+ * fixed (o.cam: camAt's mu, yaw...; o.limb: the nose that far past the horizon's dip). For each frame:
+ *   d1  its mean change from the last (levels of 255, over the picture)
+ *   res what the motion does not explain: each pixel's ray met on the ball, that point found in the last frame (its camera) and its color there read (bilinear), the mean
+ *       difference over the ball's pixels (levels of 255): a pattern fixed on the world gives ~0 however the view moves; one that swims, slides, pops or shimmers with the
+ *       distance does not. (Away from the limb: the ball's pixels within 3 of its edge, and the air's halo, are left out. o.shellKm: the points met that far over the
+ *       ball, for the cloud tops close in, where the ball's own level would be parallax.)
+ * Every `every`th frame's picture and its residual image (x8) come back as urls.
+ */
+async function sweep(key, o = {}) {
+  const G = GIANTS[key] || (GIANTS[key] = { id: key, scene: mavis.scene, sky: mavis.sky, b: mavis.scene.byId[key], wt: mavis.wt });
+  if (!G.b) return { error: `no body ${key}` };
+  gpuDecide('gpu', location.search);
+  const r = renderers[`sweep:${key}`] || (renderers[`sweep:${key}`] = new GraphicsRenderer()), ctx = cv.getContext('2d', { willReadFrequently: true });
+  const n = o.n ?? 120, a0 = o.alt0 ?? 200000, a1 = o.alt1 ?? 40, every = o.every ?? 10, t = o.t ?? 40, R = G.b.R, C = G.b.c, RS = R + (o.shellKm || 0);
+  const alts = [];
+  for (let i = 0; i < n; i++) alts.push(a0 * Math.pow(a1 / a0, i / (n - 1)));
+  if (o.back) for (let i = n - 2; i >= 0; i--) alts.push(alts[i]);
+  const rows = [], urls = [];
+  let prev = null, pcam = null;
+  for (let i = 0; i < alts.length; i++) {
+    // (o.limb: the nose o.limb rad past the horizon's dip, so the disc far off and the clouds close by both fill the view, as an approach flown in looks)
+    const cam = camAt(G, { ...o.cam, alt: alts[i], ...(o.limb != null ? { pitch: Math.min(Math.PI / 2 - 0.001, Math.acos(R / (R + alts[i])) + o.limb) } : {}) });
+    r.render(ctx, { scene: G.scene, sky: G.sky, cam, t, wt: G.wt + t * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], beams: [], cockpit: null, orbits: false, halos: false, figures: false, rounds: [], impacts: [], booms: [], vel: [0, 0, 0], post: { ...POST, ...o.post } }, 1);
+    const d = ctx.getImageData(0, 0, W0, H0).data, F = r.R.focal;
+    const keep = i % every === 0 || i === alts.length - 1;
+    if (prev) {
+      const img = keep ? ctx.createImageData(W0, H0) : null, oc = v3.sub(cam.p, C), ocp = v3.sub(pcam.p, C);
+      let d1 = 0, res = 0, cnt = 0;
+      if (img) for (let k = 3; k < img.data.length; k += 4) img.data[k] = 255;
+      const hitAt = (x, y, cm, o2) => {
+        const dx = (x + 0.5 - W0 / 2) / F, dy = -(y + 0.5 - H0 / 2) / F, D = v3.add(cm.f, v3.add(v3.mul(cm.r, dx), v3.mul(cm.u, dy)));
+        const a = v3.dot(D, D), b = v3.dot(o2, D), c = v3.dot(o2, o2) - RS * RS, disc = b * b - a * c;
+        if (disc <= 0) return null;
+        const tt = (-b - Math.sqrt(disc)) / a;
+        return tt > 0 ? { X: v3.add(o2, v3.mul(D, tt)) } : null;
+      };
+      for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
+        const k = (y * W0 + x) * 4;
+        d1 += (Math.abs(d[k] - prev[k]) + Math.abs(d[k + 1] - prev[k + 1]) + Math.abs(d[k + 2] - prev[k + 2])) / 3;
+        const h = hitAt(x, y, cam, oc);
+        if (!h || !hitAt(x - 3, y, cam, oc) || !hitAt(x + 3, y, cam, oc) || !hitAt(x, y - 3, cam, oc) || !hitAt(x, y + 3, cam, oc)) continue;
+        // (the point in the last frame: its camera's ray to it, back to pixels)
+        const v = v3.sub(h.X, ocp), zf = v3.dot(v, pcam.f);
+        if (zf <= 0) continue;
+        const px = (v3.dot(v, pcam.r) / zf) * F + W0 / 2 - 0.5, py = -(v3.dot(v, pcam.u) / zf) * F + H0 / 2 - 0.5;
+        if (px < 0 || py < 0 || px > W0 - 1.001 || py > H0 - 1.001) continue;
+        const ix = px | 0, iy = py | 0, fx = px - ix, fy = py - iy, q = (iy * W0 + ix) * 4;
+        let e = 0;
+        for (let c = 0; c < 3; c++) {
+          const s0 = prev[q + c] * (1 - fx) + prev[q + 4 + c] * fx, s1 = prev[q + W0 * 4 + c] * (1 - fx) + prev[q + W0 * 4 + 4 + c] * fx;
+          e += Math.abs(d[k + c] - (s0 * (1 - fy) + s1 * fy));
+        }
+        res += e / 3; cnt++;
+        if (img) { const vv = Math.min(255, (e / 3) * 8); img.data[k] = img.data[k + 1] = img.data[k + 2] = vv; img.data[k + 3] = 255; }
+      }
+      rows.push({ i, alt: +alts[i].toPrecision(5), d1: d1 / (W0 * H0), res: cnt ? res / cnt : 0, ball: cnt / (W0 * H0) });
+      if (img) { const c2 = Object.assign(document.createElement('canvas'), { width: W0, height: H0 }); c2.getContext('2d').putImageData(img, 0, 0); urls.push({ i, alt: +alts[i].toPrecision(5), url: cv.toDataURL('image/png'), s2url: c2.toDataURL('image/png') }); }
+    } else if (keep) urls.push({ i, alt: +alts[i].toPrecision(5), url: cv.toDataURL('image/png') });
+    prev = d; pcam = cam;
+    await new Promise((ok) => setTimeout(ok, 0));
+  }
+  return { rows, urls, body: { id: G.b.id, name: G.b.name, R } };
+}
+window.giantShots = { renderers, GIANTS, descent, sweep, camAt, SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot, run };
 window.giantShotsReady = true;

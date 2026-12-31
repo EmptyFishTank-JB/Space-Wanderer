@@ -1,0 +1,35 @@
+{
+ "card": "SwiftShader (software)",
+ "tag": "after-close",
+ "limb": 0.18,
+ "n": 40,
+ "post": {},
+ "worlds": {
+  "ice": {
+   "body": {
+    "id": "p5",
+    "name": "Gauss 2724 f",
+    "R": 29113
+   },
+   "res": 0.586,
+   "d1": 2.046,
+   "bands": [
+    {
+     "km": "1000-3000",
+     "res": 0.524,
+     "d1": 1.847,
+     "worst": 0.544,
+     "worstAt": 1011.2
+    },
+    {
+     "km": "300-1000",
+     "res": 0.62,
+     "d1": 2.157,
+     "worst": 0.996,
+     "worstAt": 528.98
+    }
+   ],
+   "sheet": "docs/ripples/after-close-ice.png"
+  }
+ }
+}
