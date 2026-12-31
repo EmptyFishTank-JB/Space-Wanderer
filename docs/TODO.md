@@ -143,7 +143,7 @@ Next wave:
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
 **The smoothness push (2026-12-30):**
-- [ ] **The job workers, next** `docs/engine/workers.md`): the RTX numbers (the commands are in the note: a jump and a 30-day return, workers against `?jobs=0`), and
+- [ ] **The job workers, next** (2026-12-31, `docs/engine/workers.md`): the RTX numbers (the commands are in the note: a jump and a 30-day return, workers against `?jobs=0`), and
   the desktop shell checked isolated with its workers running (`tools/startup-perf.mjs --electron`: `crossOriginIsolated`, `jobLoad().shared`); the ground's rings
   and the plant and rock cells' heights on the workers from a scene snapshot (rebuild the body in the worker, test every input `relief()` reads, fill
   `ground.js vertexCache` ahead of the eye); the traffic's hulls, the HD meshes' bakes and the cities on the same pool; a score's room samples made on a worker

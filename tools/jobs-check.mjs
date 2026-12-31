@@ -6,6 +6,8 @@
 //   node tools/jobs-check.mjs [--realgpu] [--coi | --no-coi] [--root <checkout>] [--json out.json]
 //     --coi      serve the page with COOP/COEP (as electron/main.js and sw.js serve the game's page; the default), --no-coi without (transfers only, no shared flags)
 //     --realgpu  the machine's own Chrome (tools/browser-launch.mjs); the card isn't used here, only its processor and V8
+//     --electron the desktop shell instead (electron/main.js, its app:// scheme and its headers; needs `cd electron && npm install`; on Linux without a screen, under
+//                xvfb-run): the game's own page, checked isolated, its shared flags, a job there and back, and a world's map from a worker against the page's own
 // About 1 to 2 minutes here (SwiftShader isn't involved: no drawing). Exit 1 if any result differs.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -55,6 +57,37 @@ window.__jobs = async () => {
 window.__ready = true;
 </script>`;
 
+if (args.includes('--electron')) {
+  const os = await import('node:os');
+  const { createRequire } = await import('node:module');
+  const { pathToFileURL } = await import('node:url');
+  const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs';
+  const { _electron } = await import(at.startsWith('/') || /^[A-Za-z]:/.test(at) ? pathToFileURL(at).href : at);
+  const exe = createRequire(path.join(ROOT, 'electron', 'package.json'))('electron');
+  const user = fs.mkdtempSync(path.join(os.tmpdir(), 'sw-jobs-'));
+  const app = await _electron.launch({ executablePath: exe, args: [path.join(ROOT, 'electron'), `--user-data-dir=${user}`, ...(realGpu(args) ? [] : ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])], cwd: path.join(ROOT, 'electron'), env: { ...process.env, SW_GAME_ROOT: ROOT, SW_HOLD_LOAD: '1' } });
+  let r;
+  try {
+    const p = await app.firstWindow();
+    p.on('pageerror', (e) => console.log('page error:', e.message));
+    await p.goto('app://game/index.html?loading=0');
+    await p.waitForFunction(() => !!window.terrarium, null, { timeout: 120000 });
+    r = await p.evaluate(async () => {
+      const pool = await import('/src/jobs/pool.js'), cel = await import('/src/render/celestial.js'), tv = (await import('/src/flight/terrain-version.js')).defaultVersion();
+      const out = { isolated: !!self.crossOriginIsolated, shared: pool.sharedOk(), available: pool.jobsAvailable(), size: pool.poolSize() };
+      const a = new Float32Array([1, 2, 3]); const t0 = performance.now();
+      const e = await pool.submit('echo', { a }, { transfer: [a.buffer] }).promise; out.echo = { back: [...e.a], ms: performance.now() - t0 };
+      const b = { id: 'jc-moon', type: 'rocky', kind: 'moon', radiusKm: 900 };
+      const wt = await pool.submit('plain-tex', { b, sysSeed: 'jobsCheck', tv }).promise;
+      const g = cel.plainTextureJob(b, 'jobsCheck'); let st; while (!(st = g.next()).done); cel.forgetTexture(b, 'jobsCheck');
+      const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
+      out.sameMap = same(wt.data, st.value.data); out.load = pool.jobLoad();
+      return out;
+    });
+  } finally { await app.close(); fs.rmSync(user, { recursive: true, force: true }); }
+  console.log(`electron (app://): isolated ${r.isolated} | shared flags ${r.shared} | jobs available ${r.available} | pool ${r.size} | echo ${JSON.stringify(r.echo.back)} in ${r.echo.ms.toFixed(1)} ms | a world's map from a worker ${r.sameMap ? 'the same bytes' : 'DIFFERS'} | ${JSON.stringify(r.load)}`);
+  process.exit(r.sameMap && r.available ? 0 : 1);
+}
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const iso = (page) => (COI ? (page ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : { 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' }) : {});
