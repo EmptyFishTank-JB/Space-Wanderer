@@ -963,6 +963,9 @@ uniform int uNodeMode; // 1: the shade at each node instead (a target of the nod
 void main() {
   seaInit();
   oDepth = vec4(0.0);
+  // (each mode finds its point and footprint, then one call of shade3dAt: Direct3D's compiler builds a copy of the whole cloud stack at every call)
+  vec3 q = vec3(0.0);
+  float foot = 0.0;
   if (uNodeMode == 1) {
     float i = floor(gl_FragCoord.x), j = floor(gl_FragCoord.y), F1 = uS[SH_VIEW].w;
     float dx = (4.0 * i - 160.0) / F1, dy = -(4.0 * j - 90.0) / F1;
@@ -973,28 +976,28 @@ void main() {
     oColor = vec4(1.0, 0.0, 0.0, 1.0);
     if (disc < 0.0 || bq >= 0.0) return;
     float t = cq / (-bq + sqrt(disc)), vl = sqrt(a2);
-    vec3 q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
-    oColor = vec4(shade3dAt(q, (t * vl) / F1), 0.0, 0.0, 1.0);
-    return;
+    q = vec3(v0.x * t, v0.y * t, H + v0.z * t); foot = (t * vl) / F1;
+  } else {
+    float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, F1 = uS[SH_VIEW].w, sc = FOC / F1;
+    vec2 cxy = gl_FragCoord.xy / sc;
+    int i0 = clamp(int(floor(cxy.x / 4.0)), 0, NG_W - 2), j0 = clamp(int(floor(cxy.y / 4.0)), 0, NG_H - 2);
+    bool need = false;
+    for (int k = 0; k < 16; k++) {
+      int ni = i0 - 1 + (k & 3), nj = j0 - 1 + (k >> 2);
+      if (ni < 0 || nj < 0 || ni >= NG_W || nj >= NG_H) continue;
+      if (!nodeHits(float(ni), float(nj))) { need = true; break; }
+    }
+    if (!need) discard;
+    float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
+    vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
+    float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
+    float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+    float t = disc < 0.0 || bq >= 0.0 ? sqrt(cq / a2) : cq / (-bq + sqrt(disc));
+    q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
+    vec3 E = eyeP(), w0 = q - E;
+    foot = length(w0) / uS[SH_VIEW].w;
   }
-  float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, F1 = uS[SH_VIEW].w, sc = FOC / F1;
-  vec2 cxy = gl_FragCoord.xy / sc;
-  int i0 = clamp(int(floor(cxy.x / 4.0)), 0, NG_W - 2), j0 = clamp(int(floor(cxy.y / 4.0)), 0, NG_H - 2);
-  bool need = false;
-  for (int k = 0; k < 16; k++) {
-    int ni = i0 - 1 + (k & 3), nj = j0 - 1 + (k >> 2);
-    if (ni < 0 || nj < 0 || ni >= NG_W || nj >= NG_H) continue;
-    if (!nodeHits(float(ni), float(nj))) { need = true; break; }
-  }
-  if (!need) discard;
-  float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
-  vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
-  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
-  float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
-  float t = disc < 0.0 || bq >= 0.0 ? sqrt(cq / a2) : cq / (-bq + sqrt(disc));
-  vec3 q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
-  vec3 E = eyeP(), w0 = q - E;
-  oColor = vec4(shade3dAt(q, length(w0) / uS[SH_VIEW].w), 0.0, 0.0, 1.0);
+  oColor = vec4(shade3dAt(q, foot), 0.0, 0.0, 1.0);
 }`;
 
 /**
