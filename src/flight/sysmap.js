@@ -961,12 +961,16 @@ export const focusBack = (F) => (F && F.back) || null;
  */
 /** A giant's storm's color on its map: an electric violet, the lightning's, apart from the ports' and the waypoints'. */
 export const STORM_C = [205, 170, 255];
-/** A storm's mark (storm-finder.js): a small spiral over the clouds, a flicker of lightning in it now and then (as often as it flashes), on a dark backing. */
-function stormIcon(ctx, x, y, t, sm) {
-  const pts = [[0, 0], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [2, -1], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [-1, 2], [-2, 2], [-2, 1], [-2, 0], [-2, -1]];
-  for (const [dx, dy] of pts) rectOf(ctx, [0, 0, 0], x + dx - 1, y + dy - 1, 3, 3, 0.25);
-  const flick = hash(Math.floor(t * 8), 7, (sm.lat * 1000) | 0) < Math.min(0.5, sm.perMin / 60 / 8 * 4);
-  for (let i = 0; i < pts.length; i++) rectOf(ctx, flick && i < 9 ? [255, 255, 255] : STORM_C, x + pts[i][0], y + pts[i][1], 1, 1, 0.55 + 0.45 * (i / pts.length));
+/**
+ * A storm's mark (storm-finder.js): a broken ring round it as wide as its clouds are on the ball (rr px, at least 4), so the storm itself shows inside,
+ * flickering white now and then (as often as it flashes), on a dark backing.
+ */
+function stormIcon(ctx, x, y, rr, t, sm) {
+  const n = Math.max(12, Math.round(rr * 6)), flick = hash(Math.floor(t * 8), 7, (sm.lat * 1000) | 0) < Math.min(0.5, (sm.perMin / 60 / 8) * 4);
+  const pts = [];
+  for (let i = 0; i < n; i++) { if (i % 4 === 3) continue; const a = (i / n) * Math.PI * 2; pts.push([Math.round(x + Math.cos(a) * rr), Math.round(y + Math.sin(a) * rr)]); }
+  for (const [px, py] of pts) rectOf(ctx, [0, 0, 0], px - 1, py - 1, 3, 3, 0.3);
+  for (const [px, py] of pts) rectOf(ctx, flick ? [255, 255, 255] : STORM_C, px, py, 1, 1, 0.95);
 }
 /** Your own marker's color on the maps: a pale cyan, apart from the ports' and the settlements'. */
 const YOU_C = [190, 255, 235];
@@ -1085,7 +1089,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   for (const s of spots) {
     if (s.kind === 'storm') {
       const n = v3.norm(s.p), q = toScreen(s.p, 1);
-      things.push({ id: s.id, kind: 'storm', name: s.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: s.id, name: s.name, kind: 'storm', storm: s.sm, bodyId: b.id } });
+      things.push({ id: s.id, kind: 'storm', name: s.name, at: [q.x, q.y], r: Math.max(4, Math.min(40, Math.round((s.sm.widthKm / 2 / b.R) * Rpx))), hidden: q.z < 0, dir: n, item: { id: s.id, name: s.name, kind: 'storm', storm: s.sm, bodyId: b.id } });
       continue;
     }
     if (s.kind === 'settlement' || s.kind === 'aerostat') {
@@ -1159,7 +1163,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   for (const fn of front) fn();
   // its settlements, standing on the ground where they are (round the far side, not shown)
   for (const th of things) {
-    if (th.kind === 'storm' && !th.hidden) { stormIcon(ctx, Math.round(th.at[0]), Math.round(th.at[1]), t, th.item.storm); const sm = th.item.storm; label(`${String(th.name).toUpperCase()} ~${Math.max(1, Math.round(sm.perMin))}/MIN`, th.at[0] + 6, th.at[1] - 6, th.id === target ? AMBER : STORM_C, true); continue; }
+    if (th.kind === 'storm' && !th.hidden) { const sm = th.item.storm; stormIcon(ctx, Math.round(th.at[0]), Math.round(th.at[1]), th.r, t, sm); label(`${String(th.name).toUpperCase()} ${Math.max(1, Math.round(sm.perMin))}/MIN`, th.at[0] + th.r + 3, th.at[1] - th.r - 4, th.id === target ? AMBER : STORM_C, true); continue; }
     if (th.kind === 'aerostat' && !th.hidden) {
       // its icon: the envelope, a stem down to the pads
       const x = Math.round(th.at[0]), y = Math.round(th.at[1]);

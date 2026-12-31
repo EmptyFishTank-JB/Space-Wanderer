@@ -50,17 +50,21 @@ export function giantStorms(b, mt = 0) {
   if (G) {
     // (how stormy its air is at its most: the eyewall and the bands, not the clear eye; atmosphere.js airAt's own sum, sampled out along a radius)
     const c = greatCenter(G, mt);
-    let st = 0;
-    for (let r = 0.1; r <= 2.2; r += 0.05) { const g = greatAt(G, c.lat + r * G.width, c.lon, mt); st = Math.max(st, Math.min(1, g.core * (1 - g.eye) * 0.7 + 0.5 * g.wall + 0.3 * g.arm)); }
+    // (its middle is its clear eye, calm and dark: the lightning is in the eyewall, so a target aims there, on its poleward side)
+    let st = 0, rBest = G.wall;
+    for (let r = 0.1; r <= 2.2; r += 0.05) { const g = greatAt(G, c.lat + Math.sign(c.lat || 1) * r * G.width, c.lon, mt), v = Math.min(1, g.core * (1 - g.eye) * 0.7 + 0.5 * g.wall + 0.3 * g.arm); if (v > st) { st = v; rBest = r; } }
     const perMin = flashesPerMin(W, st, c.lat);
-    out.push({ id: `storm:${b.id}:great`, which: 'great', kind: 'great storm', name: G.name || 'Great storm', body: b.id, lat: c.lat, lon: wrap(c.lon), widthKm: Math.round(2 * 2 * G.width * b.R), windMS: Math.abs(G.windMS), storm: st, perMin, strength: Math.min(1, perMin / full) });
+    out.push({ id: `storm:${b.id}:great`, which: 'great', kind: 'great storm', name: G.name || 'Great storm', body: b.id, lat: c.lat, lon: wrap(c.lon), aimLat: c.lat + Math.sign(c.lat || 1) * rBest * G.width, aimLon: wrap(c.lon), where: 'in its eyewall', widthKm: Math.round(2 * 2 * G.width * b.R), windMS: Math.abs(G.windMS), storm: st, perMin, strength: Math.min(1, perMin / full) });
   }
   return out;
 }
 
-/** A storm's place: its body-fixed direction (n, as relief()'s) and where it is in space now (p, km: at the 1 bar level over it, turned with the world). */
-export function stormPlace(b, s) {
-  const n = atLatLon(b, s.lat, s.lon);
+/**
+ * A storm's place: its body-fixed direction (n, as relief()'s) and where it is in space now (p, km: at the 1 bar level over it, turned with the world). aim: where
+ * its lightning is (a great storm's eyewall; another storm's middle) rather than its middle.
+ */
+export function stormPlace(b, s, aim = false) {
+  const n = aim && s.aimLat != null ? atLatLon(b, s.aimLat, s.aimLon) : atLatLon(b, s.lat, s.lon);
   return { n, p: v3.add(b.c, v3.mul(fromBody(b, n), b.R)) };
 }
 
@@ -75,7 +79,7 @@ export function stormsIn(scene, known = null) {
 export function stormLines(b, s) {
   return [
     s.name, `${s.kind} · ${b.name}`,
-    `lightning about ${Math.max(1, Math.round(s.perMin))} a minute inside`,
+    `lightning about ${Math.max(1, Math.round(s.perMin))} a minute ${s.where || 'inside'}`,
     `winds ${Math.round(s.windMS)} m/s · ${s.widthKm.toLocaleString('en-US')} km across`,
     `at ${fmtLatLon(s.lat * DEG, ((s.lon * DEG + 180) % 360) - 180, 1)}`,
   ];
@@ -87,6 +91,6 @@ export function stormTarget(scene, id) {
   const b = m && scene.byId[m[1]];
   const s = b ? giantStorms(b, scene.mt || 0).find((x) => x.which === m[2]) : null;
   if (!s) return null;
-  const { p } = stormPlace(b, s);
-  return { name: s.name, kind: 'storm', kindLabel: `${s.kind} · lightning ~${Math.max(1, Math.round(s.perMin))}/min · in the clouds of ${b.name}`, p, R: 0, storm: s };
+  const { p } = stormPlace(b, s, true); // (where its lightning is: a great storm's eyewall)
+  return { name: s.name, kind: 'storm', kindLabel: `${s.kind} · lightning ${Math.max(1, Math.round(s.perMin))} a minute${s.where ? ` ${s.where}` : ''} · in the clouds of ${b.name}`, p, R: 0, storm: s };
 }
