@@ -485,6 +485,11 @@ const HALO_FAR0 = 1500, HALO_FAR1 = 6000, HALO_MAX = 56;
 /** 0 to 1 smoothly over x in 0..1 (clamped). */
 const smooth01 = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 export class SpaceRenderer {
+  /**
+   * The processor's old fallbacks for the card's models pass, back (a switch for before/after pictures in one page, tools/models-card.mjs; false in the game): every
+   * station and model drawn here where a black hole's lens bent any one of them, and where the card had none of them on the picture this frame.
+   */
+  static oldFallbacks = false;
   constructor() {
     this.bufs = {};
     this.use(1);
@@ -543,8 +548,10 @@ export class SpaceRenderer {
     this.exotic(o);
     const stations = scene.stations || (scene.station ? [scene.station] : []);
     this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null; this.stats.gpuProps = null; this.stats.gpuCity = null; this.stats.gpuCityLife = null; this.stats.gpuCityLife = null;
-    // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard; a black hole's lens bending some of them keeps them here)
-    if (bent.length || !this.sceneOnCard(o, stations, rest)) {
+    // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard. The ones a black hole's lens bends were drawn
+    // here, above, before the lens; the rest are the card's as anywhere: drawn after the lens either way, so the order is the processor's. They all stayed here once:
+    // SpaceRenderer.oldFallbacks, docs/engine/models-card.md)
+    if ((bent.length && SpaceRenderer.oldFallbacks) || !this.sceneOnCard(o, stations, rest)) {
       for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
       // (a race's track handed over for the card (o.track: src/flight/gpu-track.js) that the card did not draw: the processor's own version of it, at the processor's budgets;
       // drawn at the place in the models' order the session would have put it (o.track.slot), so coplanar polygons (the hazards' strips on the deck) fall as they do without a hand-off)
