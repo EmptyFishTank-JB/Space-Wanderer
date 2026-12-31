@@ -18,7 +18,7 @@ export function installLedger() {
     const m = /\(?((?:https?:\/\/[^/]+)?\/?[^():]*):(\d+):\d+\)?\s*$/.exec(s.trim());
     return m ? `${m[1].replace(/^https?:\/\/[^/]+/, '')}:${m[2]}` : s.trim().slice(0, 120);
   };
-  const site = (r) => { let s = L.sites.get(r.site); if (!s) L.sites.set(r.site, (s = { site: r.site, kind: r.kind, n: 0, bytes: 0 })); return s; };
+  const site = (r) => { const k = `${r.kind}@${r.site}`; let s = L.sites.get(k); if (!s) L.sites.set(k, (s = { site: r.site, kind: r.kind, n: 0, bytes: 0 })); return s; }; // (keyed by kind and line: a buffer made on a vertex array's line is a buffer)
   function drop(r) {
     L.live[r.kind]--;
     const s = site(r); s.n--;
@@ -88,6 +88,8 @@ export function installLedger() {
       setBytes(recs.get(S(this).buf.get(target)), 'data', n); return bD.apply(this, arguments);
     };
     const rS = orig('renderbufferStorage'); P.renderbufferStorage = function (t, ifmt, w, h) { setBytes(recs.get(S(this).rb), 'data', w * h * texel(ifmt)); return rS.call(this, t, ifmt, w, h); };
+    // (a texture attached to a framebuffer is a render target: the memory run's "targets" (tools/memory-run.mjs), with every renderbuffer)
+    for (const n of ['framebufferTexture2D', 'framebufferTextureLayer']) { const f = orig(n); if (f) P[n] = function (t, att, a2, o, ...rest) { const tex = n === 'framebufferTexture2D' ? o : a2; const r = tex && recs.get(tex); if (r && !r.target) { r.target = true; site(r).target = true; } return f.call(this, t, att, a2, o, ...rest); }; }
     const rSM = orig('renderbufferStorageMultisample'); if (rSM) P.renderbufferStorageMultisample = function (t, s, ifmt, w, h) { setBytes(recs.get(S(this).rb), 'data', w * h * texel(ifmt) * Math.max(1, s)); return rSM.call(this, t, s, ifmt, w, h); };
   }
   wrap(window.WebGL2RenderingContext); wrap(window.WebGLRenderingContext);
@@ -105,7 +107,10 @@ export function ledgerReport(nSites = 12) {
   if (!L) return null;
   const sites = [...L.sites.values()].filter((s) => s.n > 0).sort((a, b) => b.bytes - a.bytes || b.n - a.n).slice(0, nSites).map((s) => ({ ...s, mb: +(s.bytes / 1048576).toFixed(2) }));
   const total = L.bytes.texture + L.bytes.buffer + L.bytes.renderbuffer;
-  return { live: { ...L.live }, made: { ...L.made }, deleted: { ...L.deleted }, collected: { ...L.collected }, mb: { texture: +(L.bytes.texture / 1048576).toFixed(1), buffer: +(L.bytes.buffer / 1048576).toFixed(1), renderbuffer: +(L.bytes.renderbuffer / 1048576).toFixed(1), total: +(total / 1048576).toFixed(1) }, sites, lost: L.lost, restored: L.restored, contexts: L.contexts };
+  // (by category, for tools/memory-run.mjs: textures drawn into are targets, with the renderbuffers; the rest are sampled textures; buffers are meshes and tables)
+  let targetTex = 0; for (const s of L.sites.values()) if (s.kind === 'texture' && s.target) targetTex += s.bytes;
+  const cat = { textures: +((L.bytes.texture - targetTex) / 1048576).toFixed(1), targets: +((targetTex + L.bytes.renderbuffer) / 1048576).toFixed(1), buffers: +(L.bytes.buffer / 1048576).toFixed(1) };
+  return { cat, live: { ...L.live }, made: { ...L.made }, deleted: { ...L.deleted }, collected: { ...L.collected }, mb: { texture: +(L.bytes.texture / 1048576).toFixed(1), buffer: +(L.bytes.buffer / 1048576).toFixed(1), renderbuffer: +(L.bytes.renderbuffer / 1048576).toFixed(1), total: +(total / 1048576).toFixed(1) }, sites, lost: L.lost, restored: L.restored, contexts: L.contexts };
 }
 
 // The buffer ledger: the page's big typed arrays (MIN bytes and over) by where they were made, while they live (FinalizationRegistry on their buffer).
