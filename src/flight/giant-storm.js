@@ -37,6 +37,7 @@ export const stormAxes = (kind, great) => (great ? [1.45, 1.0] : kind === KIND.C
 /** How far round its edge the oval wanders (in its radius): a little for an oval, a lot for a cyclone. */
 export const FUZZ = [0.07, 0.07, 0.08, 0.22];
 /** The wake's reach downstream (oval lengths), its offset onto the flank and its half-width (and how it widens), in the oval's axes. */
+/** (a great storm's and a weather's storm's; a small oval's half) */
 export const WAKE = { reach: 7, side: 0.6, half: 0.55, spread: 0.16 };
 /** How far the turbulence folds the bands' label, in the oval's minor axis (the wake's filaments and eddies). */
 export const STORM_FOLD = 2.4;
@@ -104,17 +105,20 @@ void stormShape(Vort v, vec4 sp, float E, float N, out float sr, out float X, ou
   vec2 ab = stormAxes(sp.x, v.great);
   X = E / ab.x; Y = N / ab.y;
   float r = sqrt(X * X + Y * Y);
+  // (past 2.1 of its radii nothing of its shape shows, however its edge wanders (22% at most): no noise there; the wake needs only X and Y)
+  if (r > 2.1) { sr = 9.0; dome = 0.0; ring = 0.0; return; }
   sr = r * (1.0 + stormFuzzK(sp.x) * 2.0 * (vn3(vec3(X * 1.7 + sp.w * 91.0, Y * 1.7, sp.w * 37.0), gSeed + 61) - 0.5));
   dome = smth(1.05, 0.2, sr);
   ring = smth(0.88, 1.02, sr) * smth(1.6, 1.08, sr);
 }
 // (the turbulence, the puffs and the inner flow round vortex v, kmPx km a 320-wide pixel: T the label's fold (-0.5..0.5-ish), tw the turbulence's weight, pf the puffs
-// 0..1, it the arcs of its turning flow inside (-0.5..0.5, turned with its rings by each phase's age as the billows are: giantflow.js cornerAt))
+// 0..1, it the arcs of its turning flow inside (-0.5..0.5, turned as one by each phase's age))
 void stormTurb(Vort v, vec4 sp, float E, float N, float sr, float X, float Y, float ring, float kmPx, out float T, out float tw, out float pf, out float it) {
   vec2 ab = stormAxes(sp.x, v.great);
   float dir = sp.y < 0.0 ? -1.0 : 1.0, Xd = X * dir, cyc = sp.x > 2.5 ? 1.0 : 0.0, dark = sp.x > 1.5 && sp.x < 2.5 ? 1.0 : 0.0;
   float hw = WAKE_HALF + WAKE_SPREAD * max(Xd, 0.0), yy = (Y - sp.z * WAKE_SIDE) / hw;
-  float wk = smth(-0.3, 0.8, Xd) * smth(WAKE_REACH, 2.5, Xd) * exp(-yy * yy) * smth(0.95, 1.2, sr) * (1.0 - 0.5 * dark);
+  float reach = v.great > 0.0 || v.mainK > 0.5 ? WAKE_REACH : 0.5 * WAKE_REACH; // (a small oval's wake short)
+  float wk = smth(-0.3, 0.8, Xd) * smth(reach, 0.35 * reach, Xd) * exp(-yy * yy) * smth(0.95, 1.2, sr) * (1.0 - 0.5 * dark);
   tw = max(wk, ring * (0.12 + 0.3 * smth(-0.6, 0.9, Xd)));
   if (cyc > 0.0) tw = max(tw, smth(1.15, 0.7, sr));
   float eq = v.lat < 0.0 ? 1.0 : -1.0; // (equatorward: a dark spot's companions)
@@ -128,7 +132,7 @@ void stormTurb(Vort v, vec4 sp, float E, float N, float sr, float X, float Y, fl
   float ws = 0.0;
   for (int q = 0; q < 2; q++) {
     vec4 P = uG[q == 0 ? H_PH0 : H_PH1];
-    if (P.y < 1e-3) continue;
+    if (P.y < 0.02) continue; // (a phase fading in or out under 2%: not worth its noise)
     vec3 o = vec3(P.z, P.w, 0.0) * 0.37;
     if (iw * wa > 0.0) {
       float th = th0 - v.om0 * 0.7 * P.x; // (turned as one: a turn falling off with the radius would wind the arcs into a spiral over the phase's life)
@@ -141,7 +145,7 @@ void stormTurb(Vort v, vec4 sp, float E, float N, float sr, float X, float Y, fl
     float w1 = vn3(vec3(s / Le, 0.0) + o, gSeed + 62) - 0.5, w2 = vn3(vec3(s / Le, 0.0) + o + vec3(5.2, 1.3, 7.7), gSeed + 63) - 0.5;
     vec2 sw = s + vec2(w1, w2) * Le * 1.6;
     float t = 0.0, l = Le * 0.5, a = 0.6;
-    for (int o2 = 0; o2 < 3; o2++) { float wq = clamp01(l / cut - 1.0); if (wq > 0.0) t += wq * a * (vn3(vec3(sw / l, float(o2) * 17.0) + o, gSeed + 64 + o2) - 0.5); l *= 0.5; a *= 0.6; }
+    for (int o2 = 0; o2 < 2; o2++) { float wq = clamp01(l / cut - 1.0); if (wq > 0.0) t += wq * a * (vn3(vec3(sw / l, float(o2) * 17.0) + o, gSeed + 64 + o2) - 0.5); l *= 0.5; a *= 0.6; }
     float p = 0.0, lp = Lp * 2.0;
     for (int o2 = 0; o2 < 2; o2++) { float wq = clamp01(lp / cut - 1.0); if (wq > 0.0) p = max(p, wq * smth(0.6, 0.8, vn3(vec3(sw / lp, 3.0 + float(o2) * 11.0) + o, gSeed + 67 + o2))); lp *= 0.5; }
     T += P.y * t; pf += P.y * p; ws += P.y;
@@ -193,6 +197,7 @@ export function stormDeflJs(v, kind, E, N) {
 /** stormShape's twin: { sr, X, Y, dome, ring }. */
 export function stormShapeJs(GF, v, sp, E, N) {
   const [ax, ay] = stormAxes(sp[0], !!v.great), X = E / ax, Y = N / ay, r = Math.hypot(X, Y), k = FUZZ[sp[0] | 0];
+  if (r > 2.1) return { sr: 9, X, Y, dome: 0, ring: 0 };
   const sr = r * (1 + k * 2 * (vn3Js(X * 1.7 + sp[3] * 91, Y * 1.7, sp[3] * 37, GF.seed + 61) - 0.5));
   return { sr, X, Y, dome: smooth(1.05, 0.2, sr), ring: smooth(0.88, 1.02, sr) * smooth(1.6, 1.08, sr) };
 }
@@ -200,7 +205,8 @@ export function stormShapeJs(GF, v, sp, E, N) {
 export function stormTurbJs(GF, FR, v, sp, E, N, S, kmPx) {
   const [, ay] = stormAxes(sp[0], !!v.great), dir = sp[1] < 0 ? -1 : 1, Xd = S.X * dir, cyc = sp[0] === KIND.CYCLONE ? 1 : 0, dark = sp[0] === KIND.DARK ? 1 : 0;
   const hw = WAKE.half + WAKE.spread * Math.max(Xd, 0), yy = (S.Y - sp[2] * WAKE.side) / hw;
-  const wk = smooth(-0.3, 0.8, Xd) * smooth(WAKE.reach, 2.5, Xd) * Math.exp(-yy * yy) * smooth(0.95, 1.2, S.sr) * (1 - 0.5 * dark);
+  const reach = v.great || v.main ? WAKE.reach : 0.5 * WAKE.reach;
+  const wk = smooth(-0.3, 0.8, Xd) * smooth(reach, 0.35 * reach, Xd) * Math.exp(-yy * yy) * smooth(0.95, 1.2, S.sr) * (1 - 0.5 * dark);
   let tw = Math.max(wk, S.ring * (0.12 + 0.3 * smooth(-0.6, 0.9, Xd)));
   if (cyc) tw = Math.max(tw, smooth(1.15, 0.7, S.sr));
   const eq = v.lat < 0 ? 1 : -1;
@@ -212,7 +218,7 @@ export function stormTurbJs(GF, FR, v, sp, E, N, S, kmPx) {
   let T = 0, pf = 0, ws = 0, it = 0;
   for (let q = 0; q < 2; q++) {
     const P = FR.ph[q];
-    if (P.w < 1e-3) continue;
+    if (P.w < 0.02) continue;
     const ox = Math.fround(P.ox) * 0.37, oy = Math.fround(P.oy) * 0.37;
     if (iw * wa > 0) { const th = th0 - v.om0 * 0.7 * P.a; const rc = 1.6 * smooth(0, 0.4, S.sr); it += P.w * (vn3Js(Math.cos(th) * rc + ox, Math.sin(th) * rc + oy, S.sr / 0.09, GF.seed + 68) - 0.5); }
     if (tw + pw < 0.003) { ws += P.w; continue; }
@@ -220,7 +226,7 @@ export function stormTurbJs(GF, FR, v, sp, E, N, S, kmPx) {
     const w1 = vn3Js(sx / Le + ox, sy / Le + oy, 0, GF.seed + 62) - 0.5, w2 = vn3Js(sx / Le + ox + 5.2, sy / Le + oy + 1.3, 7.7, GF.seed + 63) - 0.5;
     const wx = sx + w1 * Le * 1.6, wy = sy + w2 * Le * 1.6;
     let t = 0;
-    for (let o2 = 0, l = Le * 0.5, a = 0.6; o2 < 3; o2++, l *= 0.5, a *= 0.6) { const wq = clamp01(l / cut - 1); if (wq > 0) t += wq * a * (vn3Js(wx / l + ox, wy / l + oy, o2 * 17, GF.seed + 64 + o2) - 0.5); }
+    for (let o2 = 0, l = Le * 0.5, a = 0.6; o2 < 2; o2++, l *= 0.5, a *= 0.6) { const wq = clamp01(l / cut - 1); if (wq > 0) t += wq * a * (vn3Js(wx / l + ox, wy / l + oy, o2 * 17, GF.seed + 64 + o2) - 0.5); }
     let p = 0;
     for (let o2 = 0, lp = Lp * 2; o2 < 2; o2++, lp *= 0.5) { const wq = clamp01(lp / cut - 1); if (wq > 0) p = Math.max(p, wq * smooth(0.6, 0.8, vn3Js(wx / lp + ox, wy / lp + oy, 3 + o2 * 11, GF.seed + 67 + o2))); }
     T += P.w * t; pf += P.w * p; ws += P.w;

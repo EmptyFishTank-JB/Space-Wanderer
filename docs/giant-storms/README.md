@@ -36,7 +36,7 @@ Card only, as the owner's rule has it: the processor's picture of a giant keeps 
   into a spiral, no reset), faint. The band's billows show through, turned as one inside the oval on the card too (the processor's turn falls off with the radius, `exp(-r²)`,
   which winds them into a spiral over a phase's life).
 - **The wake**: on the flank where the jets shear past it hardest (`stormWake`, from the field's jets), streaming downstream at the speed the air passes it there (5 to 120 m/s), for
-  seven of its lengths, widening: noise carried downstream for each phase's age, domain-warped into curls, folding the bands' label into filaments and eddies (`STORM_FOLD` of its
+  seven of its lengths (a small oval's three and a half), widening: noise carried downstream for each phase's age, domain-warped into curls, folding the bands' label into filaments and eddies (`STORM_FOLD` of its
   minor axis). A weaker shear collar of the same turbulence round its edge, more of it on the wake's side. A cyclone is turbulence all through.
 - **Convective puffs**: bright white tops (thresholded noise, two sizes) round its edge and in the near wake; a dark spot's companions bunched on its equatorward edge.
 - **Lit as the bands are**: the same `shade()` (the terminator's shoulder, the limb, the haze, the rim). Its relief for the light a dome (an anticyclone's tops stand high) or a hollow
@@ -66,4 +66,21 @@ here (`shots/before-*.png` from the tree before, `shots/after-*.png`).
 
 ## Cost
 
-See the numbers in the report section below (SwiftShader; the RTX's are the coordinator's to take).
+The work is near the storms only. Each pixel's `corner` runs nine times (the color and the relief's eight taps): the deflection is a few multiplies a vortex in the color's
+call only; the oval's edge noise (one value noise) is worked out within 2.1 of its radii; the wake's, the puffs' and the arcs' noise (up to 12 value noises over the two phases,
+octaves faded by the footprint, a phase under 2% weight skipped) only in the color's call and only where the wake, the collar or the oval is. Against the face's own ~97 value noises a
+pixel (the full corner's ~17 and the eight taps' ~10 each), the area the storms cover in the hemisphere facing them (`stormShapeJs`, `stormTurbJs`) makes it:
+
+| view | shape (all 9 calls) | wake, collar, inside (color's call) | added noise, mean over the disc |
+|---|---|---|---|
+| Mavis 1102's great storm | 11.9% | 23.3% | ~4% |
+| Mavis 1102's storm | 3.0% | 6.8% | ~1% |
+| the ice giant's dark storm | 2.5% | 5.9% | ~1% |
+| the generated giant's storm | 17.2% | 32.9% | ~6% |
+
+So about 0.05 to 0.18 ms if the RTX's giant pass is 1 to 3 ms, an estimate. SwiftShader can't say here: the container's load average was 22 to 29 on 4 cores during the runs, and the same
+tree's giant pass ("worlds", `tools/giant-perf.mjs --finish worlds`) measured 71 and 157 ms in two runs minutes apart. The RTX's: `node tools/giant-perf.mjs --realgpu --only
+mavis:greatorbit,mavis:orbit,ice:orbit,gen:orbit,mavis:great200 --frames 60` here and in a worktree of f1810048 (the card's "worlds" part).
+
+The air's views pay for the cloud map again (a strip of 384 x 48 texels a frame of the face's own shader, each square redrawn as you move or the clouds drift): the stage-4 cost,
+which the air had shed by accident since 2026-12-30.

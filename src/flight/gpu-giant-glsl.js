@@ -179,7 +179,7 @@ Cn corner(vec3 b, float kmPx, bool full) {
     float E = (wrapA(lon - v.lonC) * cl) / v.w, dx = E / (v.great > 0.0 ? GREAT_ASPECT : 1.5), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
     if (r2 < nr2) { nr2 = r2; near = q; ndx = dx; ndy = dy; }
     // (the streamlines bent round its oval, as the flow past an obstacle: giant-storm.js stormDefl; the processor's bump, chiK, not drawn)
-    dLat += stormDefl(v, stormP(q).x, E, dy);
+    if (full) dLat += stormDefl(v, stormP(q).x, E, dy); // (the relief's taps want no label)
     if (r2 > 9.0) continue;
     float r = sqrt(r2);
     float m = smth(2.6, 1.4, r);
