@@ -2165,14 +2165,19 @@ free look, `Enter` or Start still opens the services. The services:
 - repairs (knocks on the station and hard landings dent the hull)
 - your record: credits, rank, standing with each faction
 
-With a controller, the system map and a world's close-up have a cursor: a small round sight moved with the left
-stick (the right stick moves the chart, or turns the world). Brought over a world, a moon, a station or a
-settlement, it picks it, splitting and bending into the four corner brackets round it. In a world's close-up it
-never picks the world itself, only what's round it: over the ball, or over nothing, it stays a plain ring and the
-panel goes back to the world's facts (LB and RB still step to the world). A pick the view frames and follows (below)
-carries the cursor with it, so it stays on it until the stick moves it off. To plot a course there, hold A: a ring
-fills round the pick as on the galaxy map, and held its second, the course is set (on what's targeted already, the
-hold clears it; on nothing, nothing). The keyboard holds Enter the same way.
+Every view of the system map but a port's own (the chart, the orrery, the 3D view and a world's close-up) has a
+selector locked at the middle of the view, as the galaxy map's sight is (owner, 2026-12-31; `src/flight/mapsight.js`,
+shots in `docs/hud/map-select/`): a small round sight that never wanders the screen. The sticks (on the chart and the
+orrery either stick; `Shift` and the arrows; a drag) move the view under it, and what comes under the middle, a world,
+a moon, a station, a settlement, a belt, the companion, is picked, the sight splitting and bending into the four corner
+brackets round it (it snaps from up to 10 px off, or a big thing's size and 6 px). Let the stick go on something and
+the view glides to put it right under the middle. A pick made some other way (the D-pad, the bumpers, the arrows, a
+click, a bookmark) is held while the view brings it to the middle; the sight is a ring till it arrives. The mouse picks
+what's under the pointer, as before, and the view then recenters on it. In a world's close-up the selector never picks
+the world itself, only what's round it: over the ball, or over nothing, it stays a plain ring and the panel goes back to
+the world's facts (LB and RB still step to the world). To plot a course there, hold A: a ring fills round the pick as on
+the galaxy map, and held its second, the course is set (on what's targeted already, the hold clears it; on nothing,
+nothing). The keyboard holds Enter the same way.
 
 That record is kept in the browser between flights. The navigation list (`1`)
 has everything worth flying to, nearest first. The system map (`2`) is a chart of
@@ -2299,7 +2304,7 @@ the world and the port; the panel says what it is as the world's view does (its
 kind, faction, jobs and distance) and then the world it orbits, floats over or
 stands on, how many pads it has (a station's by size) and its altitude.
 `Enter` (hold A) plots to it and `B` (X) bookmarks it. There's nothing else to
-pick, so the controller's cursor is put away.
+pick, so the selector is put away.
 
 The map's first look is kept as its other view: the orrery, the system from
 above on a log scale so the inner and outer worlds fit, with moons, ports,
@@ -3870,7 +3875,7 @@ their own.
 | `K` | hyperspace jump only (again to cancel the charge) | |
 | `B` | request docking: the station (within 8 km), or the settlement below; the skiff: dock under the ship's bay | stow, at the ship's lift; farther than 300 m from it, twice: recall the ship, which lifts off and sets down beside you |
 | `Y` | the docking computer: while it's flying, take over; after that, hand it back; otherwise on or off | |
-| `T`, right-click | target whatever is nearest the middle of the view: a world, the star, the station, a ship, a canister | the same |
+| `T`, right-click | target whatever is nearest the reticle (the cross or the dot on the nose's line; with it off the picture, the middle of the view): a world, the star, the station, a ship, a canister. In the chase view the reticle is above the ship, not the middle of the picture (`src/flight/aimpick.js`) | the same |
 | `G`, `Shift`+`G` | next, previous target | next target |
 | `H` | the highest threat | |
 | `5` `6` `7` `8` | power to systems, engines, weapons; balanced. Systems speed the shields' recharge, engines the top speed and the boost's recharge, weapons the guns' | the same: engines its top speed, systems the thrusters' recharge (no weapons yet) |

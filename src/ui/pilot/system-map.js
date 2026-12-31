@@ -15,6 +15,7 @@ import { chartOf } from '../../flight/explore.js';
 import { factionName } from '../../flight/career.js';
 import { board, nextStep } from '../../flight/missions.js';
 import { bookmarksIn } from '../../flight/bookmarks.js';
+import { stormLines } from '../../flight/storm-finder.js';
 
 export function systemMapOps(pl) {
   const { data, sound, profile, keys } = pl; // (the pilot's own objects, fixed for its life)
@@ -28,6 +29,7 @@ export function systemMapOps(pl) {
     }
     if (it.kind === 'belt') { const au = it.belt.a / 499; return [it.name, it.belt.shape === 'group' ? 'small bodies' : it.belt.shape === 'shell' ? 'a shell of icy bodies' : it.belt.authored === 'sol' && it.belt.ice && it.belt.shape !== 'trojan' ? 'a belt of icy bodies' : 'asteroid belt', `${au < 100 ? au.toFixed(2) : Math.round(au).toLocaleString('en-US')} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble', ...(it.belt.about ? [it.belt.about] : [])]; }
     if (it.kind === 'companion') return [it.name, `${it.comp.cls} class companion star`, `${Math.round(it.comp.sepAU).toLocaleString('en-US')} AU out`, 'too far to fly to: a bright star in the sky'];
+    if (it.kind === 'storm') { const sc = (pl.panel && pl.panel.otherScene) || pl.session.scene, b = sc.byId[it.bodyId]; return b ? stormLines(b, it.storm) : [it.name]; } // (a giant's storm, where the weather has it now: storm-finder.js)
     return null;
   }
   function describeIn(sc, it) {
@@ -41,6 +43,7 @@ export function systemMapOps(pl) {
   }
   function describe(it) {
     const o = describeOther(it);
+    if (o && it.kind === 'storm') { const ti = pl.targetInfo(it.id), here = pl.W(pl.session[pl.flying] || pl.session.ship).p; return ti ? [...o, fmtDist(v3.len(v3.sub(ti.p, here)))] : o; } // (and how far it is)
     if (o) return o;
     const sc = pl.session.scene, here = pl.W(pl.session[pl.flying] || pl.session.ship).p;
     if (it.kind === 'aerostat') {
@@ -85,8 +88,8 @@ export function systemMapOps(pl) {
   /** The system map's views: the chart (the default), the orrery (flat, on a log scale) and the system in 3D, to scale; the one last used kept with the record. */
   const MAP_VIEWS = ['chart', 'orrery', '3d'];
   const mapView = () => (MAP_VIEWS.includes(profile.mapView) ? profile.mapView : 'chart');
-  /** Whether the map's cursor is locked at the middle of the view: the 3D orrery and a world's view (a port's has none). There the sticks, the keys and the mouse's drag move the view's look-at point. */
-  const lockedView = () => !!pl.panel && pl.panel.kind === 'map' && (pl.panel.focus ? pl.panel.focus.kind !== 'port' : mapView() === '3d');
+  /** Whether the map's selector is locked at the middle of the view (src/flight/mapsight.js): every view but a port's own (which has nothing to pick). There the sticks, the keys and the mouse's drag move the view under it. */
+  const lockedView = () => !!pl.panel && pl.panel.kind === 'map' && !(pl.panel.focus && pl.panel.focus.kind === 'port');
   /** The 3D orrery's look-at point slid over the system's plane by dx along the camera's right and dy ahead of it (km). */
   function panOrrery(o3, dx, dy) {
     if (!o3 || !o3.at) return;
@@ -197,11 +200,13 @@ export function systemMapOps(pl) {
       }
       return;
     }
-    const x = caxis('map.orbitX') + (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0);
-    const y = caxis('map.orbitY') + (sh ? (kk('ArrowDown') ? 1 : 0) - (kk('ArrowUp') ? 1 : 0) : 0);
+    // the chart and the flat orrery: either stick (or the arrows with Shift held) moves the view under the selector, locked at the middle
+    const cl = (v) => Math.max(-1, Math.min(1, v));
+    const x = cl(caxis('map.orbitX') + caxis('map.moveX') + (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0));
+    const y = cl(caxis('map.orbitY') + caxis('map.moveY') + (sh ? (kk('ArrowDown') ? 1 : 0) - (kk('ArrowUp') ? 1 : 0) : 0));
     if (Math.abs(x) + Math.abs(y) < 0.15) return;
     pl.panel.scroll = (pl.panel.scroll || 0) + x * 150 * dt; pl.panel.panY = (pl.panel.panY || 0) + y * 150 * dt;
-    pl.panel.follow = false;
+    pl.panel.follow = false; pl.panel.panAt = pl.now(); // (the selector picks what passes under it)
   }
   /**
    * A world in focus (or a port), each frame: turned by the held keys and the sticks, zoomed by the triggers; left

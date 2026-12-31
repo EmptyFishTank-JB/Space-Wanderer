@@ -1,7 +1,7 @@
 // A race's particles on the graphics card (GLSL ES 3.00, WebGL2): gpu-fx.js's FxList drawn into the one GPU frame. The vertex shaders project each particle from its eye-relative meters with the camera's
 // axes (uniforms: nothing is 320 x 180, a second eye is another set of uniforms), the fragment shaders add its light where the frame's depth is no nearer than the particle's (the blend layer's own
 // arithmetic: a disc's radial falloff 1 - q, a line's whole levels floor(c w)).
-import { HALO, FX } from './gpu-fx.js';
+import { HALO, HALO_OCC, FX } from './gpu-fx.js';
 import { TRAIL } from './engine-trail.js';
 import { GLSL_LIGHT, SEA_LAMP } from './lighting.js';
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -18,10 +18,25 @@ uniform vec3 uF, uR, uU;
 export const DISC_VS = `${FX_HEAD}
 layout(location = 0) in vec4 aA; // dx, dy, dz (m from the eye), radius (m)
 layout(location = 1) in vec4 aB; // r, g, b, amplitude
-layout(location = 2) in vec4 aC; // zMin, cap, thr, mulK   (a halo: cap < 0, its ceiling in render-scale pixels; thr its floor)
+layout(location = 2) in vec4 aC; // zMin, cap, thr, mulK   (a halo: cap < 0, its ceiling in render-scale pixels; thr its floor; mulK 1: the occlusion test)
 flat out vec4 vA;
 flat out vec4 vB;
 flat out float vH;
+// how much of a lamp is seen, from the frame's depth at its point (gpu-fx.js haloSeen, the same arithmetic): a 3 x 3 tent of taps a game pixel apart
+float haloSeen(vec2 s, float z, float size) {
+  float st = max(1.0, floor(uView.w + 0.5)), m = ${f(HALO_OCC.m0)} + size * ${f(HALO_OCC.mSize)} + ${f(HALO_OCC.px)} * z * uView.w / uView.z;
+  vec2 b = floor(s / st) * st;
+  ivec2 hiP = ivec2(uView.xy) - 1;
+  float sum = 0.0, seen = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 t = b + vec2(float(i), float(j)) * st + st * 0.5;
+    float w = max(0.0, 1.5 - abs(t.x - s.x) / st) * max(0.0, 1.5 - abs(t.y - s.y) / st);
+    if (w <= 0.0) continue;
+    float iz = zDecode(texelFetch(uBaseZ, clamp(ivec2(floor(t)), ivec2(0), hiP), 0)), zs = iz > 0.0 ? 1.0 / iz : 1e9;
+    sum += w; seen += w * clamp((zs - (z - 2.0 * m)) / m, 0.0, 1.0);
+  }
+  return sum > 0.0 ? seen / sum : 1.0;
+}
 void main() {
   vec3 d = aA.xyz;
   float z = dot(d, uF);
@@ -30,6 +45,7 @@ void main() {
   bool halo = aC.y < 0.0;
   float pr = halo ? clamp(uView.z * ${f(HALO.reach)} * aA.w / z, aC.z * uView.w, -aC.y * uView.w) : min(aC.y, uView.z * aA.w / z);
   float rr = halo ? pr : max(aC.z, pr), amp = !halo && pr < aC.z ? aB.w * pr * aC.w : aB.w;
+  if (halo && aC.w > 0.5) { amp *= haloSeen(s, z, aA.w); if (amp < ${f(HALO.min)}) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); vA = vec4(0.0); vB = vec4(0.0); vH = 0.0; return; } } // (a lamp behind a hull, a station, the cockpit's frame: no halo)
   vec2 lo = max(floor(s - rr), 0.0), hi = min(ceil(s + rr) + 1.0, uView.xy);
   vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)), p = mix(lo, hi, c);
   gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
@@ -48,7 +64,7 @@ void main() {
   if (zDecode(texelFetch(uBaseZ, P, 0)) > vA.w) discard;
   float w = vH > 0.5 ? vB.x * (1.0 - q) * (1.0 - q) / (1.0 + 3.0 * q) : vB.x * (1.0 - q);
   if (vH > 0.5 && (q >= 1.0 || w < ${f(HALO.min)})) discard; // (a halo's rim reaches 0 and its faint end is dropped, as the processor's loop does)
-  oColor = vec4(floor(vB.yzw * w) / 255.0, 0.0);
+  oColor = vec4(min(floor(vB.yzw * w) / 255.0, vec3(1.0)), 0.0); // (at most white: the byte frame clamps there anyway, and the float frame's screen blend (GLOW_HDR) wants a disc's light in 0..1)
 }`;
 /** A line: two vertices, cut at the near plane, projected, drawn one pixel wide with its depth and weight running along it (w = 1: linear on the screen, as the processor's steps are). */
 export const LINE_VS = `${FX_HEAD}

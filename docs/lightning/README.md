@@ -128,7 +128,8 @@ RESEARCH.md sections 7-9 have the physics and the numbers. In short:
 - **The deck's old flickers and storm-cell glows are real hidden intra-cloud flashes** (`cloudGlows`): a real flash's timing, lit through the bolt glow, heard faintly within 27 km;
   measured over 40 night frames they light the deck as the old ones did (mean 5.5 against 5.8 inside Mavis's deck).
 - **The hull's voice** (`src/audio/hull-voice.js`, any craft in a giant's air, and the submersible under the sea): creaks and groans by the pressure against the hull's rating, pops
-  in a fast descent, ticks as it settles. Held while the Redline Burn is lit (it has its own).
+  in a fast descent, ticks as it settles. Held while the Redline Burn is lit (it has its own). **2026-12-31: they were 18-40 LU under the engines and nobody heard them; now measured and set against the
+  engines (`tools/hull-voice-levels.mjs`, `docs/storm-finder/README.md` section 1), and the audio test page plays them on the real schedule.**
 
 ### Shots (SwiftShader; `node tools/lightning-shots.mjs --only ice|walk|glow`, add `--realgpu` for the card)
 

@@ -9,6 +9,7 @@ import { createMusicBus } from '../audio/levels.js';
 import { AudioEngine } from '../audio/engine.js';
 import { SFX, gain } from '../audio/synth.js';
 import { hiddenThunder } from '../flight/lightning.js';
+import { newHullVoice, hullVoiceStep } from '../audio/hull-voice.js';
 import { CosmicScore } from '../audio/cosmic-score.js';
 import { PlanetScore } from '../audio/planet-score.js';
 import { HorizonScore } from '../audio/horizon-score.js';
@@ -177,7 +178,15 @@ const START = {
   },
   flight(e) {
     const a = flightAudio('fl'), st = { active: true, throttle: 0, boost: false, sc: 1, ...e.how.state };
-    const tick = () => a.update(st, 0.05);
+    // (hull: the hull's voice over it, src/audio/hull-voice.js on this page's clock, as the pilot plays it (src/ui/pilot/redline.js: k x 0.8): held at `bar` of `rated`,
+    // or a dive from `bar` after 3 s at `dive.rate` bar a second down to `dive.to`, then held (the pops, then the ticks))
+    const H = e.how.hull, hv = H ? newHullVoice(7) : null, t0 = a.ctx.currentTime;
+    const hull = () => {
+      if (!hv) return;
+      const t = a.ctx.currentTime - t0, bar = H.dive ? Math.min(H.dive.to, H.bar + H.dive.rate * Math.max(0, t - 3)) : H.bar;
+      for (const x of hullVoiceStep(hv, { t: 100 + t, bar, rated: H.rated })) a.play(x.name, { k: x.k * 0.8, pitch: x.pitch });
+    };
+    const tick = () => { a.update(st, 0.05); hull(); };
     tick();
     const timer = setInterval(tick, 50);
     return { stop() { clearInterval(timer); a.update({ active: false }, 0.05); } };

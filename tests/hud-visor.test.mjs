@@ -128,9 +128,9 @@ test('the altitude readout: altitude, climb or sink, the gravity drive line, the
   const body = { kind: 'planet', g: 4.9 }, S = (o) => ({ o: { gauge: null, ...(o.o || {}) }, alt: null, c: { mode: 'normal' }, gravity: 0.5, ...o });
   assert.equal(visor.altLines({ ...S({}), o: {} }), null, 'away from any ground: none');
   const low = visor.altLines(S({ o: { gauge: { alt: 3, shown: 3, min: 7, body } }, alt: { alt: 3, vs: -0.01, body } })).map((r) => r[0]);
-  assert.ok(low[0].startsWith('ALT') && /^SINK 10 M\/S/.test(low[1]) && /SC ABOVE/.test(low[2]) && /^G 0.50/.test(low[3]), low.join('|'));
+  assert.ok(low[0].startsWith('ALT') && /^SINK 10 M\/S/.test(low[1]) && /GC ABOVE/.test(low[2]) && /^G 0.50/.test(low[3]), low.join('|')); // (2026-12-31: SC renamed GC on screen, gravity cruise)
   const up = visor.altLines(S({ o: { gauge: { alt: 30, shown: 30, min: 7, body } }, alt: { alt: 30, vs: 0.02, body } })).map((r) => r[0]);
-  assert.ok(/^CLIMB 20/.test(up[1]) && up[2] === 'SC READY');
+  assert.ok(/^CLIMB 20/.test(up[1]) && up[2] === 'GC READY'); // (2026-12-31: SC renamed GC on screen)
   const gl = visor.altLines(S({ c: { mode: 'glide' }, o: { gauge: { alt: 9, shown: 9, min: 7, body, glideEnd: 2 } } })).map((r) => r[0]);
   assert.ok(gl.some((s) => /^GLIDE END/.test(s)) && gl.includes('GLIDING'));
   const drop = visor.altLines(S({ c: { mode: 'gravity' }, o: { gauge: { alt: 8, shown: 8, min: 7, body } } })).map((r) => r[0]);

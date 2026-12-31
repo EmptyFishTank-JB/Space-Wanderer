@@ -72,7 +72,9 @@ import { HELM_SEAT_D } from '../walk/furniture.js';
 import { siteRunner } from './infiltrate.js';
 import { makeFighter, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
+import { aimLine, pickAhead } from '../flight/aimpick.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
+import { stormTarget, stormsIn } from '../flight/storm-finder.js'; // (a giant's storms as targets: 2026-12-31)
 import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility, glassHudOn } from '../flight/rover-cab.js';
 import { roverWalkOps } from './pilot-rover-walk.js';
@@ -967,6 +969,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!id) return null;
     if (id !== 'station' && id.startsWith('stn:')) { const o = stationById(sc, id); return o ? { name: o.name, kind: 'station', kindLabel: `${(STATION_TYPES[o.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[o.host].name}`, p: o.c, R: 1 } : null; }
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
+    if (id.startsWith('storm:')) return stormTarget(sc, id); // (a giant's storm, where the weather has it now, at its cloud tops: src/flight/storm-finder.js)
     if (wpNum(id) != null) {
       // a surface waypoint (src/flight/waypoint.js): a spot on a world's ground, going round with it; its coordinates and the ground between you and it ride on the target
       const m = markById(wpMarks(), id), body = m && m.sys === session.systemId ? sc.byId[m.body] : null, p = body ? markPos(sc, m) : null;
@@ -1023,6 +1026,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const st of session.sites || []) add(st.id, 'signal');
     for (const c of beltClusters(sc)) add(c.id, 'signal');
     for (const q of session.pois || []) add(q.id, 'signal');
+    for (const s of stormsIn(sc, knownBody)) add(s.id, 'signal'); // (the found giants' storms)
     {
       // fauna near enough to see: each creature, an Aero-glint swarm as one; the nearest few
       const near = [], swarms = new Set();
@@ -1070,19 +1074,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.target = id;
     if (ti) say(`Target: ${ti.name}`, 1.5);
   }
-  /** Whatever is nearest the middle of the view (a world counts by its size), as the target. */
+  /** Whatever is nearest the reticle's line of sight (a world counts by its size), as the target: src/flight/aimpick.js. */
   function targetAhead() {
-    const cam = session.camTrue || session.cam; // (the middle of the view as the ship points, not as the lagging camera shows it)
+    const cam = session.cam || session.camTrue, c = session[flying] || session.ship; // (the camera as drawn: the reticle is drawn through it)
     if (!cam) return;
-    let best = null, bs = 0.3;
-    for (const e of navEntries(cam.p)) {
-      const ti = targetInfo(e.id);
-      if (!ti || !ti.p || !lockable(e.id)) continue;
-      const d = v3.sub(ti.p, cam.p), dist = v3.len(d);
-      if (dist < 1e-6) continue;
-      const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, cam.f) / dist))) - Math.atan((ti.R || 0) / dist);
-      if (ang < bs) { bs = ang; best = e.id; }
-    }
+    const aim = aimLine(SpaceRenderer.projectPicture, cam, c && c.kind !== 'suit' ? W(c) : null), hit = pickAhead(cam.p, aim.dir, navEntries(cam.p).filter((e) => lockable(e.id)).map((e) => ({ ...targetInfo(e.id), id: e.id })));
+    const best = hit && hit.id;
     if (best) setTarget(best);
     else if (session.target) { session.target = null; say('Target cleared', 1.2); } // (pressed on nothing: let the target go)
     else say('Nothing there to target', 1.2);
@@ -2286,7 +2283,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // (the 3D orrery: a drag moves the view over the system's plane, the content following the pointer; a right-drag, or Shift held, turns it)
       if (d.moved >= 3 && mapView() === '3d' && panel.o3 && d.rot) { panel.o3.yaw -= dx * 0.02; panel.o3.pitch = Math.max(-1.45, Math.min(1.45, panel.o3.pitch + dy * 0.02)); panel.panAt = now(); }
       else if (d.moved >= 3 && mapView() === '3d' && panel.o3) { const o3 = panel.o3, k = o3.dist / (o3.foc || 171); panOrrery(o3, -dx * k, (dy * k) / Math.max(0.25, Math.sin(Math.abs(o3.pitch)))); if (o3.at) o3.at[2] *= 0.9; }
-      else if (d.moved >= 3) { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; }
+      else if (d.moved >= 3) { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; panel.panAt = now(); } // (the selector, at the middle, picks what the drag passes under it)
       return;
     }
     if (flying && panel && panel.kind === 'map' && panel.fdrag && panel.focus) {

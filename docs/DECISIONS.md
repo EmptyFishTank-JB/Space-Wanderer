@@ -12,6 +12,19 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-31: the system map's selector is locked at the middle of every view; target ahead goes by the reticle, not the camera's middle (owner, Claude)
+
+- **What:** the owner, playing with a controller: "lock the round morphing selector to the center of the screen like how it behaves on the galaxy map. Same thing for when in planet zoom view", and
+  "the targeting doesn't follow the dot and is more towards the nose of the ship". Every system map view but a port's own (which has nothing to pick) now holds the selector at the middle; the sticks,
+  `Shift` and the arrows and a drag move the view under it; it picks what comes under the middle (snapping from 10 px, `src/flight/mapsight.js`); a pick made by a step, a click or a bookmark is
+  brought to the middle, and what the selector rests on glides under it. Target ahead picks round the reticle's line of sight from the camera as drawn (`src/flight/aimpick.js`): the nose's line when
+  the reticle is on the picture, else the picture's middle; the nearer of things the dot is on. Write-up and shots: `docs/hud/map-select/`.
+- **Why:** the chase camera looks 7.7 degrees under the survey ship's nose line (about 30 px under the reticle), so picking round the camera's middle picked round the ship's nose. The reticle
+  itself stays on the boresight: it is where fixed guns converge.
+- **Rejected:** moving the reticle to the picture's middle instead (it would no longer show where the nose and the guns point); a free cursor kept on the chart for the mouse (the mouse
+  still picks under the pointer, and the view then recenters on what it picked). *Source: the owner (2026-12-31); Claude for how.*
+
+---
 ## 2026-12-31: the drives' trails are ribbons on the card: a hot glow when boosting, a lit smoke or contrail always (Claude, from the owner's report)
 
 - **What:** the owner (2026-12-31, RTX, ULTRA, chase view behind the survey ship by the ice giant): "the boosting trail is choppy and not a full trail. The trail that is left behind when not boosting needs to be more like a smoke or chem trail before it fades away." On the card (`src/flight/engine-trail.js`, `gpu-fx-glsl.js RIBBON_*`, `gpu-fx-draw.js ribbons`, `render.js plumes`/`drawTrails`), each cluster of touching nozzles (the survey ship's two banks of twelve: two trails) leaves one ribbon: the plume's end sampled 20 times a game second into a fixed ring buffer (16 trails of 320 samples, typed arrays made once), the samples a slow frame skipped laid along the way it came, kept in the craft's frame; drawn as instanced spans of a Catmull-Rom spline through the samples, six pieces each, turned to face the eye, never narrower than 0.75 retro pixel (thinner: wider and fainter). Two kinds: the **glow** while boosting or in a Redline Burn (added: white near the nozzles, blue, red in a Redline Burn, over 0.9 s), and the **smoke** whenever the drive burns (laid over, lit by the star, the worlds' planetshine and the sky, never glowing). In a giant's air the trails are laid after the air pass, with a fog of their own from the air's.
@@ -852,3 +865,24 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   figures; the step down the gangway finds it made. The live back walls stay the frame's.
 - **Views with glass need nothing new:** round 1's cover path already has the card draw the interior inside the flight's frame over the view outside (`card: true` in every glass view).
 - `?walkcard=0` / `--off` turns all of this off with round 1's card end: the processor's picture and the old arrival, the "before".
+
+## 2026-12-31: lamps behind hulls, and the starbursts (docs/lamp-occlusion/README.md)
+
+- **A lamp's halo is laid only as much as the lamp's own point is seen** (`gpu-fx.js HALO_OCC`, `haloSeen`; the card's `DISC_VS`): the frame's depth at the lamp's pixel, a 3 x 3 tent of taps
+  a game pixel apart, a margin of 0.4 m + its half width + 1.5 game pixels' footprint, fading over twice that. In the vertex shader: no pass, no readback. The processor's own halo loop
+  uses the same test (exact and cheap); where it only records for the card, nothing changes.
+- **The survey ship throws no halos** (`render.js modelMeshOf`: it fell through to the marker's mesh, whose green beacon floated 15 m over the ship). Nav lights on it are a model change.
+- **On the float frame the card's particle discs saturate at white** (a screen blend, `GLOW_HDR`), as the byte frame's sum is clamped there. Stacked glows (a thruster's stream, a halo
+  over its own lamp, rows of far lamps) no longer pass white, so the glare's glow and cross come only from light that is really over white: the star first, a near beacon's face a little.
+  The glare's own numbers (`hdr-look.js`) are unchanged; the byte frame and the processor are as they were.
+
+## 2026-12-31: the hull's voice, the GC label, finding the storms (docs/storm-finder/README.md)
+
+- **The hull's sounds are set against the engines by measurement**: `tools/hull-voice-levels.mjs` renders the flight bed and each sound and reports their loudness against it;
+  `HULL_GAIN` in `flightsound.js` comes from it (a creak about 4 LU under the engines at the cloud tops, level with them past the rating). A sound added to the flight is measured the same way.
+- **On screen the drive is GC, gravity cruise**. The code's names and the saves' keys keep `sc` (`ship.drive`, `sconly`, mode `'gravity'`).
+- **The system map draws a giant from the flight's own field at the game's clock**, not its texture (`giant-mapface.js`). What the map shows of the weather is what the flight
+  has. A world whose look paints storms the weather doesn't have keeps them in its texture (the flight's face and the processor's still read it for the band colors).
+- **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
+  is, not its calm eye.
+
