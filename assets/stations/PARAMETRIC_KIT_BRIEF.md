@@ -6,7 +6,7 @@ Goal: finely modeled station parts, built once as parametric assets, placed anyw
 - **Geometry Nodes node groups**, one per part, marked as assets in a shared asset library file (e.g. `kit_library.blend`), so they drag into any file. Expose the sliders on the group's interface.
 - **Real-world scale** (1 unit = 1 m), origin at a sensible attach point (a pipe's start, a truss's end center, a panel's corner), +X along the part's length.
 - **Snap-friendly sizes:** lengths and spacings on a 0.25 m grid, so parts butt together without gaps.
-- **Bevels and detail in the geometry, not in shaders**, kept at a density that reads at the game's resolution: chamfers of 2-3 cm on large edges only, nothing smaller than about 5 cm (see `SPIRE_ANSWERS.md`).
+- **Bevels and detail in the geometry, not in shaders**, kept at a density that reads at the game's resolution: detail down to about 1-2 cm on parts seen up close on foot, about 5 cm on outside parts (see `SPIRE_ANSWERS.md`).
 - **One output switch per part: `detail` 0 / 1 / 2** (far / mid / near). Level 0 is a few boxes or cylinders; level 1 keeps the silhouette and main features; level 2 has the full detail. The same node tree makes all three, so they always line up.
 - **Materials:** a shared set of up to about 25-32 named materials (see `SPIRE_ANSWERS.md`; e.g. `steel`, `gunmetal`, `deck_plate`, `paint_orange`, `rubber`, `glass`, `emissive_white`, `emissive_amber`, `warning_stripe`, `grate`) with plain base colors plus roughness and metalness values. No procedural texture shaders the game can't read.
 

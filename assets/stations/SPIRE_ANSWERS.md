@@ -12,11 +12,12 @@ Answers to the questions at the end of `SPIRE_CODE_HANDOVER.md` (the Blender ses
 - Instances are still the way to go: one copy stored, many drawn, one draw call per part per detail level.
 
 ## 2. Smallest detail
-- The game draws at **320 x 180** by default, with render scales up to **6X (1080p)** for a high-detail mode.
-- **Near level:** nothing smaller than **about 5 cm**; chamfers of **2-3 cm only on large edges** (they catch light at 1080p). Bolts, rivets and tiny greebles go in the near level only if they're at least 5 cm, otherwise leave them out or paint them into the color.
+- The game draws at **320 x 180** by default, with render scales up to **6X (1080p)** for a high-detail mode. On foot, a pixel at 1080p is about 1 mm per meter of distance (6 mm per meter at 320 x 180), so close-up detail **does** show inside.
+- **Inside, what you walk up to** (rails, panels, terminals, doors, props within a few meters): keep detail **down to about 1-2 cm** in the near level; chamfers of 1-3 cm are welcome. This is where the station's richness lives, so keep it.
+- **Outside, near level** (seen from a ship, tens of meters and more): nothing smaller than **about 5 cm**; chamfers of 2-3 cm on large edges.
 - **Mid level:** nothing under about 25 cm. **Far:** silhouette only.
-- (The kit brief's "1 cm" is withdrawn.)
-
+- Detail finer than that (rivets, scratches, small vents on big surfaces) can come later as painted normal and roughness maps instead of triangles: the game plans to read them from the .glb (queued in the effects list).
+- The full-detail master stays as it is: these limits are only for the exported game versions, and the budget, not a blanket rule, decides: spend triangles where the player looks.
 ## 3. Materials
 - **Yes, up to about 25-32 plain materials**, named and shared across the station and the kit: base color, roughness, metalness, and emission for lit surfaces. Name them by what they are (`steel`, `gunmetal`, `galvanized`, `deck_plate`, `paint_orange`, `paint_offwhite`, `panel_dark`, `glass`, `rubber`, `emissive_white`, `emissive_amber`, `warning_stripe`, `grate`...). No procedural texture nodes the game can't read; image textures are fine later.
 
