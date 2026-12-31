@@ -12,8 +12,8 @@ import { hash, strHash } from '../render/gfx.js';
  * takes its own color).
  */
 export const MATERIALS = [
-  { id: 0, key: 'ice', name: 'water ice', c: [226, 234, 246], spec: 0.55, sparkle: 1, frost: 1, B0: 0.75, metal: 0 },
-  { id: 1, key: 'dirty', name: 'dirty ice', c: [178, 172, 164], spec: 0.3, sparkle: 0.5, frost: 0.6, B0: 0.6, metal: 0 },
+  { id: 0, key: 'ice', name: 'water ice', c: [208, 218, 232], spec: 0.5, sparkle: 1, frost: 1, B0: 0.45, metal: 0 },
+  { id: 1, key: 'dirty', name: 'dirty ice', c: [172, 166, 158], spec: 0.3, sparkle: 0.5, frost: 0.6, B0: 0.45, metal: 0 },
   { id: 2, key: 'silicate', name: 'silicate rock', c: [142, 130, 116], spec: 0.08, sparkle: 0, frost: 0.15, B0: 0.4, metal: 0 },
   { id: 3, key: 'carbon', name: 'carbonaceous rock', c: [74, 70, 66], spec: 0.04, sparkle: 0, frost: 0.1, B0: 0.5, metal: 0 },
   { id: 4, key: 'metal', name: 'iron-nickel', c: [160, 154, 146], spec: 0.8, sparkle: 0.15, frost: 0, B0: 0.2, metal: 1 },

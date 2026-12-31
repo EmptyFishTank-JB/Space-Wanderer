@@ -231,7 +231,11 @@ void main() {
       float rr = length(p);
       if (rr > ed.x && rr < ed.y) {
         float pp = tr / (F * max(0.1, abs(dA)));
-        float ra = ringProfile(rr, pp, nb, ng, bands, ed.x, ed.y) * 0.9 * clamp01((trKm - 6.0) / 90.0) * ringletK(rr, pp, ed.x, ed.y, kd.x);
+        vec4 exN = uR[H_EXTRA];
+        // (near the eye the sheet fades as the rocks stand for it; on the card, outside the layer, the unresolved particles below the rocks a carpet still: a third of it)
+        float nearK = clamp01((trKm - 6.0) / 90.0);
+        if (exN.w > 0.5 && abs(exN.z) > exN.x * 0.5) nearK = 0.33 + 0.67 * nearK;
+        float ra = ringProfile(rr, pp, nb, ng, bands, ed.x, ed.y) * 0.9 * nearK * ringletK(rr, pp, ed.x, ed.y, kd.x);
         // (seen from inside a giant's air, card only: the way crosses the sheet slant, through tau / |cos| of it, so the arch low in the sky is a solid band, not a see-through streak)
         if (kd.w > 0.5 && ra > 0.0) ra = min(0.98, 1.0 - exp(-ringTau(ra) / max(abs(dA) / length(d), 0.03)));
         // (the world's shadow, its edge soft: planetShadow)
@@ -277,11 +281,13 @@ void main() {
       float k = ringProfile(rrE, 1e-6, int(ed.z), int(ed.w), kd.y > 0.5, ed.x, ed.y) * ringletK(rrE, 1e-6, ed.x, ed.y, kd.x);
       float tKm = dep > 0.0 ? 1.0 / (dep * 1000.0) * length(vec3(1.0, dx, dy)) : ex.x * 400.0;
       float path = slabKm(ex.z, dot(d, ax.xyz), ex.x * 0.5, min(tKm, ex.x * 400.0));
-      float fog = clamp((1.0 - exp(-ringTau(k) * 0.35 * path / ex.x)), 0.0, 0.9);
+      float fog = clamp((1.0 - exp(-ringTau(k) * 0.06 * path / ex.x)), 0.0, 0.75);
       if (fog > 0.0) {
         vec4 bt = kd.y > 0.5 ? ringTint(rrE, int(ed.z), uR[H_TINT].rgb) : vec4(uR[H_TINT].rgb, 0.0);
-        float cT = dot(lt.xyz, d), df = bt.a;
-        vec3 hc = bt.rgb * lt.w * (1.0 + df * max(0.0, hgRel(G_RING_DUST, cT) - 1.0) * 0.5);
+        float cT = dot(lt.xyz, d), df = bt.a, tauE = ringTau(k), muL = abs(kd.z);
+        // (the layer's light at the eye's height: the lit face's, the unlit face's transmission, between them in the middle)
+        float side = clamp(ex.z * sign(kd.z) / max(ex.x * 0.5, 1e-3), -1.0, 1.0), thruL = TRANS_FLOOR + TRANS_K * tauE * exp(-tauE / max(muL, MU_MIN));
+        vec3 hc = bt.rgb * mix(thruL, lt.w, 0.5 + 0.5 * side) * (1.0 + df * max(0.0, hgRel(G_RING_DUST, cT) - 1.0) * 0.5);
         col = clamp(floor(col + (hc - col) * fog), 0.0, 255.0);
         alpha = 255.0;
       }

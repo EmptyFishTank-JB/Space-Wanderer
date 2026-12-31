@@ -121,7 +121,9 @@ const V3_SLOPE = { split: 0.3, cull: 0.3 }, V3_SLOPE_RIV = { ...V3_SLOPE, own: t
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
-import { gpuRingRocks } from './gpu-ring-rocks-draw.js';
+import { gpuRingRocks, RING_ROCKS } from './gpu-ring-rocks-draw.js';
+/** For the tools (tools/ring-rocks-shots.mjs): extra(cam, focal) rows laid in with the field's (a catalog of shapes and materials up close), field false: the field left out. */
+export const RING_ROCKS_DEBUG = { extra: null, field: true };
 import { frameNumbers } from './gpu-ring-rocks.js';
 import { ringFieldAt } from './rings.js';
 import { fieldOf, planField, lodPlanR, structTint } from './ring-field.js';
@@ -1565,7 +1567,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   ringRocksPlan(o) {
     this.stats.ringRocks = null;
-    if (!(o.post && o.post.gpu) || o.ringRocks === false) return null;
+    if (!(o.post && o.post.gpu) || o.ringRocks === false || !RING_ROCKS.on) return null;
     // (the pool made a shape a frame where the loading screen did not make it (src/render/warm-list.js): a page opened straight into flight)
     if (!ringRockPoolReady(0) && gpuRingRocks()) { this.poolJob = this.poolJob || poolSteps(0); if (this.poolJob.next().done) this.poolJob = null; }
     const at = ringFieldAt(o.scene, o.cam.p);
@@ -1586,12 +1588,13 @@ export class GraphicsRenderer extends SpaceRenderer {
       const dv = [(k.p[0] - cam.p[0]) * 1000, (k.p[1] - cam.p[1]) * 1000, (k.p[2] - cam.p[2]) * 1000], rad = k.r * 1000, dist = Math.hypot(dv[0], dv[1], dv[2]);
       const zc = dv[0] * cam.f[0] + dv[1] * cam.f[1] + dv[2] * cam.f[2];
       if (zc < -rad || (2 * rad * R.focal) / Math.max(1, dist) < 1) continue;
-      const shape = k.seed % SHAPES, look = k.look || rockLook(S.mix, k.tint && k.tint !== ring.tint ? k.tint : structTint(ring, at.rr), k.seed >>> 0, S.cold);
-      const ore = k.tint && k.tint !== ring.tint; // (an ore fragment: its ore's color, rock)
+      const ore = !k.id && !!k.tint; // (an ore fragment drifting (pilot/view.js rocksToDraw): its ore's color, rock)
+      const shape = k.seed % SHAPES, look = k.look || rockLook(S.mix, structTint(ring, at.rr), k.seed >>> 0, S.cold);
       const p = lodPlanR(shapes[shape].err, rad, dist, R.focal), ax = [Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2], al = Math.hypot(ax[0], ax[1], ax[2]);
-      extra.push({ rel: dv, D: 2 * rad, shape, mat: ore ? MAT.silicate : look.mat, c: ore ? k.tint.map((v) => v / 255) : look.c, frost: ore ? 0 : look.frost, axis: ax.map((v) => v / al), ang: (k.seed % 6283) / 1000 + (k.spin || 0) * (o.t || 0), fade: 0, px: (2 * rad * R.focal) / Math.max(1, dist), z: 0, lod: p.lod });
+      extra.push({ rel: dv, D: 2 * rad, shape, mat: ore ? MAT.silicate : look.mat, c: ore ? k.tint.map((v) => v / 255) : look.c, frost: ore ? 0 : look.frost, axis: ax.map((v) => v / al), ang: (k.seed % 6283) / 1000 + (k.spin || 0) * (o.t || 0), fade: 0, px: (2 * rad * R.focal) / Math.max(1, dist), z: k.l ? k.l[2] / Math.max(0.005, S.thick / 2) : 0, lod: p.lod }); // (its height in the layer: the light that filters down to it)
     }
-    const plan = planField(ring, S, L, view, shapes, { extra });
+    if (RING_ROCKS_DEBUG.extra) for (const x of RING_ROCKS_DEBUG.extra(cam, R.focal, shapes)) extra.push({ ...x, z: x.z ?? at.z / Math.max(0.005, S.thick / 2) });
+    const plan = RING_ROCKS_DEBUG.field ? planField(ring, S, L, view, shapes, { extra }) : planField(ring, S, { x: 1e12, y: 1e12, z: 1e9 }, view, shapes, { extra });
     // the frame's numbers: the star, the ring's world (its shadow and its light), the layer (its thickness, optical depth and haze here)
     const star = scene.star || { c: [0, 0, 0], R: 7e5 }, Ld = [star.c[0] - cam.p[0], star.c[1] - cam.p[1], star.c[2] - cam.p[2]], dS = Math.hypot(Ld[0], Ld[1], Ld[2]) || 1;
     let tau = 0.05, dust = 0.3, tint = ring.tint || [180, 170, 160];
@@ -1599,7 +1602,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       const G = ring.cardG || (ring.cardG = cardGeom(ring.geom)), b = ringBandAtR(G, at.rr / ring.body.R);
       if (b) { tau = Math.min(3, b.tau || 0); dust = b.dustFrac ?? (b.dust ? 0.8 : 0.1); tint = b.tint; } else tau = 0;
     } else tau = 0.04 * (ring.density ? ring.density(at.rr) : 0);
-    const lit = 0.5 + 0.5 * Math.abs((Ld[0] * ring.axis[0] + Ld[1] * ring.axis[1] + Ld[2] * ring.axis[2]) / dS);
+    // (the layer's light where the eye is: the lit face's 0.5 + 0.5 |cos|, the unlit face only what comes through (scatter.js ringLight's transmission, tau exp(-tau / mu)), the middle between)
+    const mu = Math.abs((Ld[0] * ring.axis[0] + Ld[1] * ring.axis[1] + Ld[2] * ring.axis[2]) / dS), sunSide = Math.sign((Ld[0] * ring.axis[0] + Ld[1] * ring.axis[1] + Ld[2] * ring.axis[2]));
+    const hzK = Math.max(-1, Math.min(1, (at.z * sunSide) / Math.max(0.005, S.thick / 2))), litFace = 0.5 + 0.5 * mu, thruFace = 0.12 + 0.9 * tau * Math.exp(-tau / Math.max(0.08, mu));
+    const lit = ring.cluster ? litFace : thruFace + (litFace - thruFace) * (0.5 + 0.5 * hzK);
     const planet = ring.cluster ? null : { c: ring.body.c, R: ring.body.R };
     let shine = 0;
     if (planet) { const pc = [cam.p[0] - planet.c[0], cam.p[1] - planet.c[1], cam.p[2] - planet.c[2]], pl = Math.hypot(...pc) || 1, ps = Math.hypot(...planet.c) || 1; shine = 0.5 * (1 - (pc[0] * planet.c[0] + pc[1] * planet.c[1] + pc[2] * planet.c[2]) / (pl * ps)) * Math.min(1, (planet.R / pl) * 4); }

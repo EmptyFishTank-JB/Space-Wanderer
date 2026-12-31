@@ -192,6 +192,8 @@ void main() {
   // the world's light on the side toward it, and the starlight floor
   if (uShine.w > 0.0) { vec3 Pd = normalize(-pk); col += alb / 255.0 * uShine.rgb * uShine.w * 0.22 * max(dot(n, Pd), 0.0); }
   col += alb * uSun.y;
+  // the layer's own light: inside a ring the rocks light one another (the light the layer scatters comes from every side), as much as the layer is thick with them here
+  col += alb / 255.0 * uHaze.rgb * uSun.x * 0.45 * (1.0 - exp(-uRing.y * 1.5));
   // the haze between the rocks: the layer's optical depth along the eye's path through it, toward the ring's lit color (brighter looking at the star)
   float H2 = uRing.x * 0.5, len = length(vRel) * 0.001, hf = uRing.z + dot(vRel * 0.001, uRingAx);
   float path = slabPath(uRing.z, hf, H2, len);

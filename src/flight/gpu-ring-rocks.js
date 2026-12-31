@@ -73,6 +73,6 @@ export function frameNumbers(h) {
   };
 }
 /** How strongly the layer's optical depth hazes the view inside it (1: the real tau along the path; less: the near rocks carry most of it). */
-export const HAZE_K = 0.35;
+export const HAZE_K = 0.06;
 /** The star's direction's dot with the ring's plane normal, folded: the light filtering into the layer. (For the tests.) */
 export const sunIntoLayer = (L, axis) => Math.abs(dot(norm(L), norm(axis)));

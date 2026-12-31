@@ -47,7 +47,7 @@ export function genBands(G) {
       band(cuts[i], cuts[i + 1], kk, 0.82 + 0.3 * kk, gray, dust * (1.3 - kk * 0.6), name, hk + 90 + i * 4);
     }
   };
-  const family = H(1) < 0.27 ? 'uranus' : 'saturn';
+  const family = !G.authored && !G.ringlets && H(1) < 0.25 ? 'uranus' : 'saturn'; // (a world made by hand with its own rings (Mavis 1102's, the Nyxar giant's) has broad ones)
   if (family === 'saturn') {
     const c1 = R(0.13, 0.24, 2), b1 = R(0.5, 0.6, 3), w = R(0.035, 0.07, 4), a1 = R(0.89, 0.95, 5), hasF = H(6) < 0.65;
     split(0, c1, 3 + Math.floor(H(7) * 3), R(0.14, 0.26, 8), 0.06, 0.55, 0.28, 'inner ring', 100);

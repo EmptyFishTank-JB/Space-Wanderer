@@ -5,14 +5,14 @@
 // Ryugu: boulders held loosely together), each with big craters (a bowl and a raised rim) in the geometry and the small ones in the card's shading. A second
 // number a vertex is its cavity (how far it lies under the shape before the craters and the lumps): fine regolith gathers there and frost lingers.
 //
-// LODs: the same function on N = 8, 4, 2, 1 cells along a face's edge (768, 192, 48 and 12 triangles), each knowing how far it strays from the finest in units of
+// LODs: the same function on N = 12, 6, 3, 1 cells along a face's edge (1,728, 432, 108 and 12 triangles; the finest only up close), each knowing how far it strays from the finest in units of
 // the shape's reach (err), so a LOD is drawn only where that is under half a pixel (rock-pool.js lodPlan, with its dithered band: no popping).
 // tools/ring-rock-export.mjs writes the pool as JSON for the Blender preview (tools/blender/ring_rocks/ring_rocks_preview.py). Pure: no DOM.
 import { faceDir } from './cubesphere.js';
 import { phash, vnoise } from './rock-pool.js';
 
 /** Cells along a face's edge for each LOD, finest first. */
-export const LOD_N = [8, 4, 2, 1];
+export const LOD_N = [12, 6, 3, 1];
 /** Vertices a LOD holds: six faces of (N + 1)^2 (each face's own edges: the card works a face alone). */
 export const lodVerts = (N) => 6 * (N + 1) * (N + 1);
 /** Triangles a LOD has: two a cell. */
@@ -32,8 +32,8 @@ export const SHAPES = 64;
 export const KINDS = {
   potato: { n: 22, axes: [[1, 1], [0.62, 0.92], [0.45, 0.78]], noise: [0.08, 0.16], freq: [1.2, 2.0], craters: [2, 6], crR: [0.22, 0.6] },
   elongated: { n: 10, axes: [[1, 1], [0.34, 0.55], [0.28, 0.5]], noise: [0.06, 0.12], freq: [1.4, 2.2], craters: [1, 4], crR: [0.18, 0.4] },
-  binary: { n: 9, axes: [[1, 1], [0.7, 0.95], [0.6, 0.85]], lobe: [0.55, 0.9], gap: [0.75, 1.05], noise: [0.05, 0.1], freq: [1.4, 2.2], craters: [1, 3], crR: [0.18, 0.35] },
-  shard: { n: 11, axes: [[1, 1], [0.45, 0.8], [0.22, 0.45]], cuts: [6, 11], noise: [0.02, 0.05], freq: [2.0, 3.0], craters: [0, 1], crR: [0.15, 0.3] },
+  binary: { n: 9, axes: [[1, 1], [0.75, 0.95], [0.65, 0.9]], lobe: [0.5, 0.9], gap: [0.8, 0.94], noise: [0.05, 0.1], freq: [1.4, 2.2], craters: [1, 3], crR: [0.18, 0.35] },
+  shard: { n: 11, axes: [[1, 1], [0.5, 0.8], [0.25, 0.5]], cuts: [7, 12], noise: [0.02, 0.05], freq: [2.0, 3.0], craters: [0, 1], crR: [0.15, 0.3] },
   rubble: { n: 12, axes: [[1, 1], [0.7, 0.95], [0.6, 0.9]], balls: [7, 15], noise: [0.04, 0.08], freq: [2.4, 3.4], craters: [0, 2], crR: [0.2, 0.4] },
 };
 export const KIND_IDS = { potato: 0, elongated: 1, binary: 2, shard: 3, rubble: 4 };
@@ -66,14 +66,14 @@ export function shapeParams(i, seed = 0) {
   const P = { i, kind, kindId: KIND_IDS[kind], ax, noise: R(K.noise, 4), freq: R(K.freq, 5), seed: (Math.floor(H(6) * 65535) + i * 131) | 0, craters: [] };
   const nc = Math.floor(R(K.craters, 7) + 0.5);
   for (let c = 0; c < nc; c++) P.craters.push({ c: unitOf(H(20 + c * 3), H(21 + c * 3)), a: R(K.crR, 22 + c * 3), depth: 0.05 + 0.1 * H(60 + c) });
-  if (kind === 'binary') { P.lobe = R(K.lobe, 8); P.gap = R(K.gap, 9); P.neck = 0.06 + 0.12 * H(10); }
+  if (kind === 'binary') { P.lobe = R(K.lobe, 8); P.gap = R(K.gap, 9); P.neck = 0.02 + 0.05 * H(10); }
   if (kind === 'shard') {
     const n = Math.floor(R(K.cuts, 11) + 0.5);
-    P.cuts = Array.from({ length: n }, (_, k) => ({ n: unitOf(H(100 + k * 2), H(101 + k * 2)), h: 0.55 + 0.4 * H(140 + k) }));
+    P.cuts = Array.from({ length: n }, (_, k) => ({ n: unitOf(H(100 + k * 2), H(101 + k * 2)), h: 0.42 + 0.45 * H(140 + k) }));
   }
   if (kind === 'rubble') {
     const n = Math.floor(R(K.balls, 12) + 0.5);
-    P.balls = Array.from({ length: n }, (_, k) => { const d = unitOf(H(200 + k * 3), H(201 + k * 3)), off = 0.25 + 0.4 * H(202 + k * 3); return { c: [d[0] * off, d[1] * off, d[2] * off], r: 0.32 + 0.3 * H(260 + k) }; });
+    P.balls = Array.from({ length: n }, (_, k) => { const d = unitOf(H(200 + k * 3), H(201 + k * 3)), off = 0.38 + 0.3 * H(202 + k * 3); return { c: [d[0] * off, d[1] * off, d[2] * off], r: 0.22 + 0.24 * H(260 + k) }; });
   }
   return P;
 }
@@ -90,20 +90,26 @@ export function shapeRadius(P, d) {
   if (P.kind === 'binary') {
     // two lobes along x touching at a neck: the far hit of the ray with either (each an ellipsoid squashed as the shape is), smoothly joined
     const s = [d[0] / ax, d[1] / ay, d[2] / az], ls = Math.hypot(s[0], s[1], s[2]), u = [s[0] / ls, s[1] / ls, s[2] / ls];
-    const rA = 0.62, rB = 0.62 * P.lobe, cA = [rA * P.gap * 0.55, 0, 0], cB = [-rB * P.gap * 0.95, 0, 0];
+    // (the two lobes' middles (rA + rB) gap apart, the origin at the neck between them: the bigger lobe holds it, so every ray out meets the body)
+    const rA = 0.5, rB = 0.5 * P.lobe, S2 = (rA + rB) * P.gap, cA = [S2 * (rB / (rA + rB)) * 0.9, 0, 0], cB = [cA[0] - S2, 0, 0];
     const hA = farHit(u, cA, rA), hB = farHit(u, cB, rB);
     const h = smax(hA < 0 ? 0.2 : hA, hB < 0 ? 0.2 : hB, P.neck);
     base = Math.max(0.15, h) / ls;
   } else if (P.kind === 'shard') {
     // the nearest of its fracture planes (each h out along its normal) where the ray meets it, held inside the ellipsoid
     let r = ell;
-    for (const c of P.cuts) { const dn = dot(d, c.n); if (dn > 1e-3) r = smin(r, c.h / dn, 0.03); }
+    for (const c of P.cuts) {
+      const dn = dot(d, c.n);
+      if (dn <= 1e-3) continue;
+      const sup = Math.hypot(c.n[0] * ax, c.n[1] * ay, c.n[2] * az); // (the ellipsoid's reach along the plane's normal: the cut is a share of it)
+      r = smin(r, (c.h * sup) / dn, 0.012);
+    }
     base = Math.max(0.12, r);
   } else if (P.kind === 'rubble') {
     // a core and the boulders round it: the farthest of them along the ray, the gaps between filled with gravel (a smooth max)
     const s = [d[0] / ax, d[1] / ay, d[2] / az], ls = Math.hypot(s[0], s[1], s[2]), u = [s[0] / ls, s[1] / ls, s[2] / ls];
-    let r = 0.58;
-    for (const b of P.balls) { const h = farHit(u, b.c, b.r); if (h > 0) r = smax(r, h, 0.08); }
+    let r = 0.5;
+    for (const b of P.balls) { const h = farHit(u, b.c, b.r); if (h > 0) r = smax(r, h, 0.04); }
     base = r / ls;
   }
   // lumps: two octaves of value noise

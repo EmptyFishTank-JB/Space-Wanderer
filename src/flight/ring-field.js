@@ -35,8 +35,8 @@ export const LAW = { knee: 16, qSmall: 2.2, qBig: 3.2, perKm2: 31 };
 export const OCTAVE_ROWS = 170;
 /** The ms a frame may spend making columns (the nearest shells first: the rest the next frames, fading in as they come). */
 export const MAKE_MS = 1.5;
-/** How long (s) a column's rocks take to fade in once it is made (a column made late, as the eye arrives, comes in by a screen door, never at once). */
-export const BORN_S = 0.6;
+/** How many of the field's frames a column's rocks take to fade in once it is made (a column made late, as the eye arrives, comes in by a screen door, never at once; frames, not seconds: a paused clock still fills the field). */
+export const BORN_FRAMES = 36;
 
 /** How far (km) a rock of D m across is drawn: where it is FADE_PX[0] px at the 1X picture. */
 export const reachKm = (D) => (D * FOCAL_REF) / FADE_PX[0] / 1000;
@@ -102,7 +102,7 @@ export function fieldOf(ring, scene) {
   let S = body._ringField;
   if (!S || S.ringId !== (ring.id || body.id)) {
     const thick = ringThickKm(ring), T = tempOf(body, scene);
-    S = body._ringField = { clock: 0, ringId: ring.id || body.id, h: strHash(`ringfield:${ring.id || body.id}`), cols: new Map(), thick, mix: ringMix(ring, scene), cold: Math.max(0, Math.min(1, (190 - T) / 70)), frame: 0, made: 0, sites: fieldSites(scene || ring.scene, ring) };
+    S = body._ringField = { ringId: ring.id || body.id, h: strHash(`ringfield:${ring.id || body.id}`), cols: new Map(), thick, mix: ringMix(ring, scene), cold: Math.max(0, Math.min(1, (190 - T) / 70)), frame: 0, made: 0, sites: fieldSites(scene || ring.scene, ring) };
   }
   return S;
 }
@@ -147,7 +147,7 @@ export function columnOf(ring, S, s, i, j, make = true) {
     rocks[o + F.RATE] = (H(q + 12) < 0.5 ? -1 : 1) * (0.05 + 0.25 * H(q + 13)) / Math.sqrt(Math.max(1, D));
     rocks[o + F.ORE] = H(q + 14); rocks[o + F.N] = k;
   }
-  c = { rocks, used: S.frame, born: S.clock };
+  c = { rocks, used: S.frame, born: S.frame };
   S.cols.set(key, c);
   S.made++;
   return c;
@@ -166,7 +166,6 @@ function prune(S) {
  */
 export function planField(ring, S, L, view, shapes, o = {}) {
   S.frame++;
-  S.clock = view.t || 0;
   const e1 = ring.e1, e2 = ring.e2, ax = ring.axis, f = view.f, r = view.r, u = view.u, focal = view.focal, t = view.t || 0;
   const tx = (view.W / 2) / focal * 1.15 + 0.05, ty = (view.H / 2) / focal * 1.15 + 0.05; // (the view's half-width and height as slopes, a margin for a rock's size)
   const by = LOD_N.map(() => []);
@@ -185,7 +184,7 @@ export function planField(ring, S, L, view, shapes, o = {}) {
       if (ccx * fl[0] + ccy * fl[1] - L.z * fl[2] < -(C * 0.71 + half + sh.dMax / 1000)) continue;
       let col = columnOf(ring, S, s, i, j, false);
       if (!col) { if (made === 0 || clock() < until) { col = columnOf(ring, S, s, i, j, true); made++; } else { waiting++; continue; } }
-      const R = col.rocks, age = (t - col.born) / BORN_S, bornK = col.born === 0 && S.frame <= 2 ? 1 : Math.min(1, Math.max(0, age)); // (the first frame's columns, made ahead, are whole at once)
+      const R = col.rocks, bornK = Math.min(1, Math.max(0, (S.frame - col.born + 1) / BORN_FRAMES));
       if (bornK <= 0 && R.length) continue;
       for (let k = 0; k < R.length; k += STRIDE) {
         const D = R[k + F.D], lx = R[k + F.X] - L.x, ly = R[k + F.Y] - L.y, lz = R[k + F.Z] - L.z;

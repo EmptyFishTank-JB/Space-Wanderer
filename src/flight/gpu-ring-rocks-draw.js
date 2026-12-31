@@ -13,6 +13,8 @@ import { RR_VS, RR_FS } from './gpu-ring-rocks-glsl.js';
 import { TABLE_W, INST_W, INST_ROWS, INST_PER, INST_TEX, packTable, packRows, runOff, runVerts, MAT_VEC4 } from './gpu-ring-rocks.js';
 import { LOD_N, SHAPES, ringRockPoolReady } from './ring-rock-shapes.js';
 
+/** ?ringrocks=0: the card draws no field of rocks (the rocks as before: the models' pass or the processor), for comparing. */
+export const RING_ROCKS = { on: !/[?&]ringrocks=0\b/.test((typeof location !== 'undefined' && location.search) || '') };
 /** The units the samplers are bound to. */
 export const UNITS = { uTable: 11, uInst: 12, uBaseZ: 4 };
 const TABLE_KEY = 'ring-rocks:table';
