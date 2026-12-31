@@ -260,7 +260,7 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
   - **Bounce lighting from light probes:** colored light off walls and the ground (a red-lit hangar tints the ship red).
   - **Volumetric fog lit by local lights:** floodlight beams in hangars, headlights in a giant's haze, smoky interiors.
   - **Heat haze and distortion:** behind engines, the Redline burn, over lava and deserts, jump space.
-  - **Lens glare:** soft glow round stars and bright lights, flares from the cockpit glass, star spikes.
+  - **Lens glare and lens flare ghosts:** soft glow round stars and bright lights, flares from the cockpit glass, star spikes, and the line of colored orbs and rings (lens flare ghosts, with a halo ring) that runs from a bright light through the picture's center, as the owner showed in a photo of the sun (2026-12-31). Card only; faded by how much of the light is hidden; tied to the presets.
   - **Cockpit glass:** dust, scratches, frost in cold air, rain streaks, the dash reflected at night.
   - **Decals:** scorch marks, hull damage, pad wear, bullet holes, the rover's tracks.
   - **Ground parallax and displacement:** rocks and cracks with real depth on foot and in the rover.
