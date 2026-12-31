@@ -788,3 +788,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Sound buffers (noises, rooms) are made once an audio context and shared.**
 - **A score's reverb is still built when it is first wanted** (50 to 150 ms here, mostly the browser's own ConvolverNode setup). Building every score ahead
   would hold about 50 to 75 MB of rooms: left for the owner to decide.
+
+## 2026-12-30: frame time on foot (docs/engine/walk-perf.md)
+
+- **On foot with the GPU renderer on, the card ends the walked picture whether or not a flight frame is drawn** (`src/walk/walk-card.js`): with no glass in view, the card draws the
+  interior alone (the helm's interior pass, `interior-gl.js`) and runs the picture's effects (bloom, FXAA, sharpening, the trail, the palette) itself, in the processor's order with its
+  options; where the processor drew the picture anyway (a fight, the ductwork) it is sent up once and the card ends it. The film look reads the card's texture. The processor path
+  keeps what it draws (`?walkcard=0`, no card, a failure, SSAA, a processor canvas).
+- **The card's interior pass takes tri()'s pixels and texels to the precision of doubles where it matters:** each triangle's weights and 1/z, u/z, v/z are planes about a point on the
+  screen, worked out on the processor; the depth is 1/z itself (by GREATER), not 1 - 1/z.
+- **A texture refilled in place bumps its `rev`** (the live back walls): the card's atlas sends it into its own slot and hashes a small one again; a new object each redraw is not
+  made for a picture redrawn every frame or two.
+
