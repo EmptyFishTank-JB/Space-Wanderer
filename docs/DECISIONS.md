@@ -878,3 +878,17 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+## 2026-12-31: the card frame's architecture (docs/engine/gpu-frame-map.md)
+
+- **One state cache on each WebGL context** (`src/render/gpu/state-cache.js`, put on in `context.js` and `mapgl.js`): passes keep setting the state they need without knowing what came
+  before, and the cache drops the calls that change nothing. A new pass need not track state itself. Code that changes GL state behind the context object (another object for the same
+  context) must call `dropShadow(gl)`.
+- **A texture unit let go (`bindTexture(t, null)`) is held until something could see it**, and dropped when the unit is bound again first. Passes go on letting their inputs go after
+  each draw (the guard against sampling what a pass draws into); the cache makes that free.
+- **In a frame's chain, `begin` copies only where the two slots differ** (`GpuFrame.dirty`), and the whole picture whenever that is not certain: after a full pass, a pass that touched
+  the scissor, a slot made newest by hand (`F.cur = ...`), an upload of everything. A pass that draws outside its scissor box must touch the scissor to do it (all do today), or call
+  `begin` with `full`.
+- **Every frame-architecture change has a switch in `ENGINE`** (`state-cache.js`: cache, unbind, boxes, streams), on by default, so `tools/gpu-frame-audit.mjs --ab` compares the
+  pictures byte for byte in one page. A change that alters a byte of the picture is a bug in this layer.
+- **No uniform buffer, no pass merging, no narrower targets for now**: measured (83 to 134 uniform calls a frame; the post's passes read the neighbors of the one before; the targets'
+  formats are the float frame's and the processor's own) and left as they are. The real card's per-pass GPU times (`--realgpu`) decide what comes next.

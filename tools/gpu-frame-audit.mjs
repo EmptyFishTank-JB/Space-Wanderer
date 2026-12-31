@@ -6,7 +6,9 @@
 //     --frames   frames counted per scene (the clock held: the same frame each time, so the counts are exact)
 //     --seconds  the pacing window per scene (the clock running): median, p90, p99, worst callback ms and the count over 16.7 ms, and the same of the frame-to-frame interval
 //     --gputime  each pass's GPU ms (EXT_disjoint_timer_query_webgl2: a real card; on by default with --realgpu)
-//     --ab       the engine's frame-architecture switches (src/render/gpu/state-cache.js ENGINE) off, then on, from the very same held frame: the pictures compared byte for byte, and counted both ways
+//     --ab       the engine's frame-architecture switches (src/render/gpu/state-cache.js ENGINE) off, then on, from the very same held frame: the pictures compared byte for byte (off, on, off, on: the
+//                noise floor beside), counted both ways, and the pacing window run both ways
+//     --engine   on|off: the switches for the pacing and GPU-time windows (without --ab)
 //     --set      settings over the HIGH preset (id=value, comma apart)
 //   -> a table per scene and a line per scene: GPU FRAME AUDIT <scene>: calls N (redundant M), draws, fs passes ...
 // SwiftShader by default (?gpureal=1: every card pass as on a real card; its times are SwiftShader's, for shape only); --realgpu: the machine's Chrome on its card (tools/browser-launch.mjs).
@@ -23,6 +25,7 @@ const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n);
 const REAL = realGpu(args), ONLY = opt('--only', '').split(',').filter(Boolean), FRAMES = Number(opt('--frames', 6)), SECONDS = Number(opt('--seconds', 4)), SETTLE = Number(opt('--settle', REAL ? 6000 : 15000));
 const GPUTIME = args.includes('--gputime') || (REAL && !args.includes('--no-gputime')), AB = args.includes('--ab'), JSON_OUT = opt('--json', null), MD_OUT = opt('--md', null), SHOTS = opt('--shots', null);
 const SET = opt('--set', '').split(',').filter(Boolean).map((kv) => kv.split('='));
+const ENGINE_ARG = opt('--engine', null); // (on|off: the engine's switches for the whole run's pacing and GPU times, src/render/gpu/state-cache.js ENGINE)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
@@ -256,14 +259,18 @@ try {
         await page.waitForTimeout(300);
         return page.evaluate(() => { const A = window.__fa; A.timeOn = false; A.on = false; A.timing = false; const g = {}; for (const k of Object.keys(A.gpu)) g[k] = +(A.gpu[k] / Math.max(1, A.frames.length)).toFixed(3); return { cb: A.ms.slice(), iv: A.iv.slice(), gpu: g, frames: A.frames.length }; });
       };
+      if (AB) { await setEngine(page, false); const T0 = await timed(false); out.pacingOff = { callback: pacing(T0.cb), interval: pacing(T0.iv) }; await setEngine(page, true); }
+      if (ENGINE_ARG) await setEngine(page, ENGINE_ARG === 'on');
       const T = await timed(false);
       out.pacing = { callback: pacing(T.cb), interval: pacing(T.iv) };
       if (GPUTIME) { const G = await timed(true); out.gpuMs = G.gpu; out.gpuFrameMs = +Object.values(G.gpu).reduce((a, b) => a + b, 0).toFixed(3); }
       out.wallS = Math.round((Date.now() - t0) / 1000);
       results[id] = out;
+      if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ card: REAL ? 'real GPU' : 'SwiftShader (?gpureal=1)', when: new Date().toISOString(), frames: FRAMES, seconds: SECONDS, partial: true, scenes: results }, null, 1) + '\n'); // (kept as it goes: a crash keeps what was measured)
       const s = out.on;
       console.log(`\n## ${id}: ${S.what}\n` + (AB ? `off: calls ${out.off.calls} (redundant ${out.off.redundant})  on: calls ${s.calls} (redundant ${s.redundant})  pixels off vs on ${JSON.stringify(out.pixels.offVsOn)} (first pair ${JSON.stringify(out.pixels.offVsOnFirst)}), noise: off vs off ${JSON.stringify(out.pixels.offVsOff)} on vs on ${JSON.stringify(out.pixels.onVsOn)}\n` : '') + sceneTable(s));
       console.log(`uploads by site (bytes a frame): ${JSON.stringify(s.uploads)}\nmemory by format (MB): ${JSON.stringify(Object.fromEntries(Object.entries(out.memory.byFormat).map(([k, v]) => [k, +(v / 1048576).toFixed(1)])))}\nlargest textures: ${out.memory.top.map((t) => `${t.fmt} ${t.w}x${t.h}${t.d > 1 ? 'x' + t.d : ''}${t.levels > 1 ? ' (' + t.levels + ' levels)' : ''} ${(t.bytes / 1048576).toFixed(1)} MB`).join('; ')}\ndrawn into: ${JSON.stringify(s.drawnInto)}`);
+      if (out.pacingOff) console.log(`pacing with the switches off: callback ${JSON.stringify(out.pacingOff.callback)} interval ${JSON.stringify(out.pacingOff.interval)}`);
       console.log(`GPU FRAME AUDIT ${id}: calls ${s.calls} (redundant ${s.redundant}), draws ${s.total.draw}, fs passes ${s.total.fs}, programs ${s.total.prog}, tex binds ${s.total.tex}, fb binds ${s.total.fb}, uniforms ${s.total.uni}, blits ${s.total.blit}; mem ${(out.memory.total / 1048576).toFixed(1)} MB; callback ms ${JSON.stringify(out.pacing.callback)} interval ${JSON.stringify(out.pacing.interval)}${GPUTIME ? ' gpu ' + JSON.stringify(out.gpuMs) : ''} [${REAL ? 'real GPU' : 'SwiftShader'}] (${out.wallS}s)`);
     } catch (e) {
       results[id] = { what: S.what, error: e.message.split('\n')[0] };
