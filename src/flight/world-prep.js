@@ -38,6 +38,23 @@ let prepWorkers = true;
 export function setPrepWorkers(on) { prepWorkers = !!on; }
 const useWorkers = () => prepWorkers && jobsAvailable();
 const mainOnly = new Set(); // (worlds whose worker job failed: theirs is made here)
+/**
+ * The plates and faces of a system's plate worlds sent for at once, from their records (a jump's destination, as soon as its system is known: continuum.js
+ * destinationJob, before systemScene, which reads the heights of some of them and would build their plates here). records: the system's bodies (space/system.js);
+ * texSeed: the scene's (world3d.js systemScene: strHash of the system's id). Returns ready() (all in, or not coming: a failed job), or null where there are no workers.
+ */
+export function prefetchPlates(records, texSeed) {
+  if (!useWorkers()) return null;
+  const want = [];
+  for (const b of records || []) {
+    if (!b || !hasPlates(b) || peekTerrain(b, texSeed)) continue;
+    const key = `${texSeed}:${b.id}`, pk = `${key}:plates`;
+    if (mainOnly.has(key)) continue;
+    want.push(b);
+    if (!jobs.has(pk) && !jobs.has(key)) postJob(pk, 'world-plates', b, texSeed, { priority: -2e5, affinity: key }, (P) => { adoptTerrain(b, texSeed, P); jobs.delete(pk); });
+  }
+  return () => want.every((b) => peekTerrain(b, texSeed) || !jobs.has(`${texSeed}:${b.id}:plates`));
+}
 /** Whether a world's base is all made on this thread: its plates, faces, drainage (landed) and base map. */
 function builtHere(b, ts) { const P = peekTerrain(b, ts); if (!P || !facesBuilt(P) || !textureReady(b, ts)) return false; const st = riversState(P); return st === 'none' || st === 'ready' || st === 'fading'; }
 /** A job let go: a worker's is cancelled. */

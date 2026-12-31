@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { nodeWorkerFactory } from './fixtures/node-worker.mjs';
 import { setJobWorkerFactory, setJobWorkers, submit, jobsAvailable, shutdownJobs, poolSize, buffersOf, MAX_WORKERS, jobStats, resetJobStats, warmJobs } from '../src/jobs/pool.js';
-import { terrainFor, facesGen, settleRivers, peekTerrain, riversState } from '../src/flight/terrain.js';
+import { terrainFor, facesGen, settleRivers, peekTerrain, riversState, facesBuilt } from '../src/flight/terrain.js';
 import { bodyTexture, hiTextureJob, plainTextureJob, forgetTexture, textureReady, textureHasHi } from '../src/render/celestial.js';
-import { prepTick, prepStats, resetPrepStats } from '../src/flight/world-prep.js';
+import { prepTick, prepStats, resetPrepStats, prefetchPlates } from '../src/flight/world-prep.js';
 import { data, fresh, DAY, HOUR } from './helpers.mjs';
 import { catchUp, catchUpSync } from '../src/sim/index.js';
 import { workerChunks } from '../src/jobs/sim-jobs.js';
@@ -117,4 +117,16 @@ test('the ship\'s life caught up on a worker is catchUpSync\'s: the same state, 
     assert.deepEqual(eb, ea, `the same events in the same order, chunk by chunk (${ea.length} deliveries)`);
     assert.ok(checkpoints.length >= 2, 'a checkpoint a chunk');
   }
+});
+
+test('a jump\'s destination: its plate worlds\' plates and faces sent for from the records alone, before the scene is built', async () => {
+  const recs = [sim('pp1'), sim('pp2', 'rocky', 3000), { id: 'pp3', type: 'gas_giant', kind: 'planet', radiusKm: 60000 }, { id: 'pp4', type: 'rocky', kind: 'moon', radiusKm: 800 }];
+  const ready = prefetchPlates(recs, 'ppSys');
+  assert.equal(typeof ready, 'function');
+  assert.equal(ready(), false, 'not in yet');
+  for (let i = 0; i < 2000 && !ready(); i++) await sleep(5);
+  assert.ok(ready(), 'in');
+  for (const b of recs.slice(0, 2)) { const P = peekTerrain(b, 'ppSys'); assert.ok(P && facesBuilt(P), `${b.id}: plates and faces`); assert.equal(riversState(P), P.living ? 'idle' : 'none', 'the drainage comes later, with the base'); }
+  for (const b of recs.slice(2)) assert.equal(peekTerrain(b, 'ppSys'), null, `${b.id}: no plates (a giant, a small moon)`);
+  // (the faces' bytes against the main thread's own: the second test)
 });
