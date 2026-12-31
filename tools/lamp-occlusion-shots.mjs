@@ -76,7 +76,7 @@ const camAt = (p, dir, d) => p.evaluate(async ([dir, d]) => {
 const cockpit = (p, yaw, pitch) => p.evaluate(([yaw, pitch]) => {
   const pl = window.__pilot, s = pl.session;
   if (s.fcam) pl.leaveFreeCam('bridge');
-  s.views.ship = 'bridge'; s.look = { yaw, pitch };
+  s.views.ship = 'bridge'; s.look = { on: true, yaw, pitch };
 }, [yaw, pitch]);
 /** The drive burning (the plume: render.js plumes) and four cargo canisters floating 20 to 60 m off the ship (the session's loot: each a canister with its beacon), or both taken away. */
 const burnAndSalvage = (p, on) => p.evaluate((on) => {
@@ -138,7 +138,7 @@ const timed = (p) => p.evaluate(async () => {
 const SCENES = {
   under: { views: [[[-0.25, 0.1, -1], 25], [[-0.25, 0.1, -1], 60], [[-0.25, 0.1, -1], 140]] },
   behind: { views: [[[-1, 0.15, -0.35], 30], [[-1, 0.15, -0.35], 80], [[-1, 0.15, -0.35], 180]] },
-  cockpit: { cockpit: [[2.6, 0.5], [-2.6, 0.5], [3.1, 0.9]] },
+  cockpit: { cockpit: [[0.5, 0.35], [-0.6, 0.3], [0.9, -0.2]] },
   // (the owner's view of the starbursts: behind and over the ship, its drive burning, salvage canisters floating beside it)
   chase: { burn: true, views: [[[-1, 0, 0.3], 260], [[-1, 0.25, 0.35], 150], [[-0.6, -0.7, 0.4], 90]] },
 };
