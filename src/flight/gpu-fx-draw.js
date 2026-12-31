@@ -125,7 +125,7 @@ export class GpuFx {
     Fr.counts.uploads++; Fr.counts.px += list.nd + list.nl + list.nr + (list.ngl || 0) + (list.nsm || 0);
     Fr.commit();
     this.last = { rings: list.nr, discs: list.nd, lines: list.nl, draws, bytes, ribbons: (list.ngl || 0) + (list.nsm || 0) };
-    const err = glError(this, gl, `fx|${Fr.w}x${Fr.h}|${list.nr > 0}${list.nd > 0}${list.nl > 0}${(list.ngl || 0) + (list.nsm || 0) > 0}`);
+    const err = glError(this, gl, `fx|${Fr.w}x${Fr.h}|${list.nr > 0}${list.nd > 0 || (list.ngl || 0) + (list.nsm || 0) > 0}${list.nl > 0}`); // (the trails' ribbons with the discs in the key: a trail lingering after its burn is no new key of eight more asks; warm() draws both kinds once)
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the effects`);
   }
   /** The density target (two half-float textures, the picture's size in retro pixels over the render scale), made for this size. */
