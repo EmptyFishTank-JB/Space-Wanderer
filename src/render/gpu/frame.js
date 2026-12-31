@@ -258,6 +258,7 @@ export class GpuFrame {
     gl.disable(gl.SCISSOR_TEST);
     // (full: the pass writes every pixel of the picture itself, color and depth: the post passes' own use, which leaves out the copy and the hardware depth clear)
     // (boxes: in a frame's chain the write slot is made equal to the newest only where they differ, what the passes since drew; the whole picture otherwise, as it always was)
+    if (this.passBox) this.dirty = 'all'; // (a pass began and never committed: what it drew in the write slot is unknown)
     const boxes = this.deferred && ENGINE.boxes && scissorEpoch(gl) !== null, d = this.dirty;
     if (!full && !(boxes && d === null)) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fb);

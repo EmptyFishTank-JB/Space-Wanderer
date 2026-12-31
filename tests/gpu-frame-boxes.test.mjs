@@ -64,3 +64,12 @@ test('outside a chain (not deferred) and with the switch off: as it always was',
     assert.deepEqual(pass(F, calls, [10, 20, 30, 40]), [ALL, ALL]);
   } finally { setEngine(true, 'boxes'); }
 });
+
+test('a pass that began and never committed: the next copies all', () => {
+  const { F, calls } = frame();
+  pass(F, calls, [10, 20, 30, 40]);
+  F.begin([50, 50, 60, 60]); // (and bails out: no commit, no recover)
+  const at = calls.length;
+  F.begin([10, 20, 30, 40]); F.commit();
+  assert.deepEqual(calls.slice(at).filter((c) => c[0] === 'blitFramebuffer').map((c) => c[1].slice(0, 4)), [ALL, ALL]);
+});
