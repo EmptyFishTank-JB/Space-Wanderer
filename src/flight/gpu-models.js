@@ -670,7 +670,10 @@ export function boxOf(I, radius, view) {
  *   { view, t, draws: [{ entry, first, count }], inst (Float32Array of the instance table), n (instances), dyn (the
  *     posed polygons: [{ p, slot }]), box, polys, px, cpu (the models for the processor), cpuStations (the specks),
  *     on (the models on the card), nRocks }
- * or null where nothing is for the card.
+ * or null where nothing is for the card. With env.left (an object), a null plan still hands back what the processor draws in
+ * its place: env.left gets { cpu, cpuStations, on, nRocks }, the same lists a plan has (the points of light too far to be shapes,
+ * the far stations' specks, the models the card would have drawn but whose boxes are all off the picture, and the rocks among
+ * them), so the caller draws only those and not every model again on the processor (docs/engine/models-card.md).
  */
 /** How long a LOD that has just arrived on the card takes to crossfade in over the stand-in drawn while it was on its way (s). */
 export const STREAM_FADE_S = 0.5;
@@ -772,7 +775,8 @@ export function planScene(store, o, env) {
     it.I.fade = 0;
     items.push({ I: it.I, m: it.m, entry: SKIN.gpu ? gpuSkinEntry(store, lod) : skinEntry(store, lod), skin: { state: it.m.kb } });
   });
-  if (!items.length) return null;
+  const leftOf = (nRocks) => { if (env.left) Object.assign(env.left, { cpu, cpuStations, on, nRocks }); return null; };
+  if (!items.length) return leftOf(0);
   const nRocks = items.filter((it) => it.I.mode === MODE.rock).length;
   // instanced by mesh: the instances of one mesh together, their slots in order
   const by = new Map(), byF = new Map(); // (the faded creatures' own groups: drawn after, mixed in)
@@ -809,7 +813,7 @@ export function planScene(store, o, env) {
     dyn.push({ skin: { entry: it.entry, state: it.skin.state }, slot });
     slot++; polys += it.entry.nPolys; join(b);
   }
-  if (!draws.length && !dyn.length) return null;
+  if (!draws.length && !dyn.length) return leftOf(nRocks);
   // the creatures' blocks (gpu-skin.js packSkin), one a creature, into one table the card takes (kept between frames, and a view of what is used)
   let skin = null;
   if (skinList.length) {

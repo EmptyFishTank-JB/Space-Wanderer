@@ -12,6 +12,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-31: the models stay on the card next to a black hole and when none is on the picture; the shipyard's preview stays a panel picture (Claude)
+
+- **What:** the smoothness push's models round (`docs/engine/models-card.md`, `tools/models-card.mjs`). With the GPU renderer on, a black hole's lens bending one model no longer sends every station and model of the frame to the processor: only the bent ones are drawn there, before the lens, as ever; and a card plan with nothing on the picture (`planScene` null) draws only its leftovers (`env.left`, `leftOnly`) instead of every model and station through `model()` and `station()`.
+- **Why:** these were the only places in ordinary play where the processor still rasterized the models with the card on (2,691 triangles a frame by the hole; 3 ms for the survey ship behind the eye in orbit). The reported "traffic on the processor" was the far ships' points of light, which are the card's already.
+- **The old fallbacks are kept behind a switch** (`SpaceRenderer.oldFallbacks`, false in the game) so a before/after picture can be taken in one page with the clock pinned; nothing else reads it.
+- **Rejected: `occluder` without arrays** (no faster in Node: V8 keeps them off the heap). **Deferred: the shipyard's and the system map's previews on the card** (`src/flight/preview.js`: a 96 x 54 picture inside a 2D panel; the card would need its own small target and a quad over the panel, not the models pass into the panel's canvas, which would be a copy back): a TODO. **Left: the bent models themselves** (the lens draws over what came before it; points of light in play).
+- The pending branch's `docs/DECISIONS.md` and `docs/DONE.md` had a merge's conflict markers in them: resolved by keeping both sides. *Source: Claude, the smoothness push (owner, 2026-12-30).*
+
 ## 2026-12-30: the surface frame's processor cuts keep the picture; the far trees wait for 6.4 km; Blackwater's block is left to the sea's rework (Claude)
 
 - **What:** the smoothness push's surface round (`docs/engine/surface-perf.md`, `tools/surface-perf.mjs`): the texture's key kept with the body record, the close detail's empty cells never keyed and its cells worked out ahead of a descent, the near plants' records pooled, the flora's and the city's instance attributes pointed per draw (not set up), `pow2` from a table, a ring's table in locals.

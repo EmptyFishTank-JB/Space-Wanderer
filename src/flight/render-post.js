@@ -1494,7 +1494,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * the pass in ms (null with none), this.stats.gpuScene: { instances, polys, box, px, sent, ok, uploads, readbacks }.
    */
   sceneOnCard(o, stations, rest) {
-    this.stats.gpuModels = null; this.stats.gpuScene = null;
+    this.stats.gpuModels = null; this.stats.gpuScene = null; this.stats.gpuLeft = null;
     const G = o.post && o.post.gpu ? gpuModels() : null;
     if (!G) return false;
     this.flushLayers();
@@ -1512,8 +1512,9 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps });
-    if (!plan) return false;
+    const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left });
+    if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;
     if (AL) plan.airLight = AL;
     const sent = plan.track || plan.last || plan.glb || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
     this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0, draws: plan.draws.length, track: plan.track ? { ...plan.track.stats, parts: plan.track.parts, bytes: plan.track.bytes, bakes: plan.track.bakes } : null };
@@ -1532,6 +1533,21 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (what the card can't draw: the far stations' specks, the creatures, the points of light: here, over it)
     for (const st of plan.cpuStations) this.station(o, st);
     for (const m of plan.cpu) this.model(m, o);
+    return true;
+  }
+  /**
+   * Where the card has nothing of the scene on the picture this frame (every model and station it would draw is off the picture or behind the eye: a free camera
+   * turned from the ship, the ship behind the eye in orbit), what is left is drawn as a drawn plan's leftovers are: the far stations' specks, the points of light too
+   * far to be shapes, the flashes and the creatures' own light. The processor no longer walks every polygon of every model and station only to find each off the
+   * picture (the old fallback: 3 ms a frame for the survey ship behind the eye in Earth orbit on SwiftShader, docs/engine/models-card.md). Returns true (drawn).
+   */
+  leftOnly(o, left) {
+    this.stats.gpuLeft = { models: left.cpu.length, stations: left.cpuStations.length, culled: left.on.length };
+    for (const m of left.on) if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
+    for (const m of left.on) if (m.mesh === 'fauna') { this.inBlend(() => this.faunaLight(m, o)); this.leftovers.fauna = (this.leftovers.fauna || 0) + 1; }
+    if (left.nRocks) this.rocksDone = true; // (their shapes all off the picture: rocks() draws only the specks)
+    for (const st of left.cpuStations) this.station(o, st);
+    for (const m of left.cpu) this.model(m, o);
     return true;
   }
   /**
