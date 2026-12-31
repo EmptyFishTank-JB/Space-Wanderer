@@ -12,6 +12,16 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-31: the rings' rocks are one field, drawn and solid; what is solid is versioned, the look is not (Claude)
+
+- **What:** the rings round (`docs/ring-rocks/README.md`, owner 2026-12-31: "same treatment that planets got with flora"). A pool of 64 space-rock shapes in five kinds (potato, elongated, contact binary, shard, rubble pile), made in code on the cube-face lattice as the ground's rock pool is, four LODs with the dithered crossfade; five materials (water ice, dirty ice, silicate, carbonaceous, iron-nickel) mixed by each ring's temperature and tint; a field streamed round the eye in twelve octave shells (0.5 m to 2 km) by a broken power law; a generated ring's structure as a band and gap table in Sol's form (Saturn-like or Uranus-like); sparkle, the layer's haze and a near carpet on the card's sheet. Card only; the processor keeps its rocks and sheet.
+- **Why one field for the picture and the touch (ring version 2):** what is drawn is what a hull knocks into and a laser mines. A field drawn over the old solid list would show house-sized rocks you fly through and leave solid ones the picture does not match.
+- **Why versioned:** version 2 moves the solid rocks (their density follows the made structure; the layer is the ring's own thickness; the field's bodies 20 m and up are the solid set). A ring a craft is in when saved keeps its version until no craft of yours is in it (save pins, as the terrain's). The look is not versioned, as with the terrain's materials.
+- **Why the small octaves are thinned:** the true numbers (q 2.2 to the pebbles) would be hundreds of thousands of rocks a frame. Each octave is held to about 170 rows a frame; the big bodies follow the true law. The sheet and its haze stand for the rest.
+- **Why the pool is made in code, not Blender:** the card rebuilds every vertex from a radius table (no vertex buffers, no per-rock data), so a shape must be a radial function on the lattice. A Blender mesh would have to be resampled to it anyway. Blender is the preview (`tools/blender/ring_rocks/ring_rocks_preview.py`), as for the ground's pool.
+- **Rejected:** the gameplay `rocksNear` list drawn with new shapes and nothing more (no pebbles, no mountains, no layer); GPU-side LOD selection (WebGL2 has no compute shaders or base instance: the plan is the processor's, 0.3 ms); a time-based fade for new columns (a paused clock never filled the field: frames instead); changing `packProfile` for generated rings (the processor's twin tests pin it: the card's own look is applied in `gpu-rings-draw.js cardPlan`).
+- **Left for the owner:** the RTX run; the radar showing about four times as many rocks on version 2; ice in full sun bright enough to catch the bloom. *Source: Claude, the owner's request of 2026-12-31.*
+
 ## 2026-12-31: the system map's selector is locked at the middle of every view; target ahead goes by the reticle, not the camera's middle (owner, Claude)
 
 - **What:** the owner, playing with a controller: "lock the round morphing selector to the center of the screen like how it behaves on the galaxy map. Same thing for when in planet zoom view", and
