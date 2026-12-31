@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { nodeWorkerFactory } from './fixtures/node-worker.mjs';
-import { setJobWorkerFactory, setJobWorkers, submit, jobsAvailable, shutdownJobs, poolSize, buffersOf, MAX_WORKERS, jobStats, resetJobStats } from '../src/jobs/pool.js';
+import { setJobWorkerFactory, setJobWorkers, submit, jobsAvailable, shutdownJobs, poolSize, buffersOf, MAX_WORKERS, jobStats, resetJobStats, warmJobs } from '../src/jobs/pool.js';
 import { terrainFor, facesGen, settleRivers, peekTerrain, riversState } from '../src/flight/terrain.js';
 import { bodyTexture, hiTextureJob, plainTextureJob, forgetTexture, textureReady, textureHasHi } from '../src/render/celestial.js';
 import { prepTick, prepStats, resetPrepStats } from '../src/flight/world-prep.js';
@@ -74,6 +74,7 @@ test('world-prep with workers: every world in reach posted, taken in whole, the 
   const scene = { bodies: [{ id: 'e1', texSeed: 'sysA', R: 6371, c: [0, 0, 0], b: e1 }, { id: 'r1', texSeed: 'sysA', R: 4000, c: [40000, 0, 0], b: r1 }, { id: 'g1', texSeed: 'goldSys', R: 6371, c: [0, 90000, 0], b: g1 }] };
   for (const s of scene.bodies) assert.equal(peekTerrain(s.b, s.texSeed), null, `${s.id} not made yet in this process`);
   for (let i = 0; i < 1e4 && hullsAhead(performance.now() + 50); i++); // (the traffic's hulls, prepTick's other main-thread job, made first: the ticks timed are the worlds')
+  assert.equal(warmJobs(), poolSize(), 'the workers started ahead (a worker thread starts synchronously in Node, ~15 ms; a page\'s worker loads off the main thread)');
   resetPrepStats(); resetJobStats();
   let worst = 0, ticks = 0;
   for (let i = 0; i < 3000; i++) {
@@ -83,6 +84,7 @@ test('world-prep with workers: every world in reach posted, taken in whole, the 
   }
   for (const s of scene.bodies) assert.ok(textureReady(s.b, s.texSeed), `${s.id}: its map came back`);
   assert.ok(jobStats.byKind['world-base'] && jobStats.byKind['world-base'].n === 3, 'the three worlds were made on workers');
+  assert.ok(jobStats.byKind['world-plates'] && jobStats.byKind['world-plates'].n === 3, 'each world\'s plates came first, on their own (the renderer\'s first look needs them)');
   const Pe = peekTerrain(e1, 'sysA'), Pg = peekTerrain(g1, 'goldSys');
   assert.ok(['fading', 'ready'].includes(riversState(Pe)), 'the drainage landed and faded in (prepTick fades it), as the slices leave it');
   assert.equal(md5(Pg.riv.r), GOLD_RIV.r); assert.equal(md5(Pg.riv.vl), GOLD_RIV.vl);

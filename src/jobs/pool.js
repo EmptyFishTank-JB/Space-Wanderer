@@ -178,6 +178,13 @@ export async function runJob(kind, args, mainFn, opts = {}) {
   if (!h) return mainFn();
   try { return await h.promise; } catch (e) { if (e && e.cancelled) throw e; return mainFn(); }
 }
+/** Starts the pool's workers now (each loads its module graph off this thread), so the first jobs don't wait for them; n: how many (all by default). Returns how many run. */
+export function warmJobs(n = Infinity) {
+  const p = thePool();
+  if (!p) return 0;
+  for (let i = 0; i < Math.min(n, p.size); i++) if (!p.workers[i]) p.spawn(i);
+  return p.workers.filter(Boolean).length;
+}
 /** What's queued and running now. */
 export function jobLoad() { return pool && !pool.dead ? { queued: pool.queue.length, running: pool.running.size, workers: pool.workers.filter(Boolean).length, size: pool.size, shared: !!pool.flags } : { queued: 0, running: 0, workers: 0, size: 0, shared: false }; }
 /** Stops every worker (their jobs reject as cancelled); the next submit starts afresh. */

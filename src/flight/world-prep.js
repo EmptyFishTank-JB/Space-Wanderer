@@ -58,7 +58,7 @@ function postJob(key, kind, b, sysSeed, opts, take) {
   }, (e) => {
     if (jobs.get(key) !== job) return;
     jobs.delete(key);
-    if (!(e && e.cancelled)) mainOnly.add(key.replace(/:(hi|plain)$/, '')); // (it failed there: made here from now on)
+    if (!(e && e.cancelled)) mainOnly.add(key.replace(/:(hi|plain|plates)$/, '')); // (it failed there: made here from now on)
   });
   return job;
 }
@@ -113,6 +113,7 @@ export function prepTick(scene, camP, dt, opts = {}) {
       const b = c.body.b, ts = c.body.texSeed;
       let job = jobs.get(c.key);
       if (!job && builtHere(b, ts)) { job = { kind: 'base', done: true }; jobs.set(c.key, job); } // (made here already, as by a settle: nothing to post)
+      if (!job && !peekTerrain(b, ts)) { const pk = `${c.key}:plates`; if (!jobs.has(pk)) postJob(pk, 'world-plates', b, ts, { priority: c.pri - 1e5, affinity: c.key }, (P) => { adoptTerrain(b, ts, P); jobs.delete(pk); }); } // (the plates first, quick: the renderer's first look at the world (its coarse map) needs them, and would build them whole here)
       if (!job) job = postJob(c.key, 'world-base', b, ts, { priority: c.pri, affinity: c.key }, (r, jb) => { if (r) { adoptTerrain(b, ts, r.P); adoptTexture(b, ts, r.t); } jb.done = true; });
       else if (job.h) job.h.setPriority(c.pri);
       if (job && job.done && textureReady(b, ts) && !hiReady(b, ts) && (c.dR < PREP.hiR || (c.body.id === opts.targetId && c.dR < PREP.hiTargetR)) && hiHeld < PREP.maxHi) {
@@ -222,7 +223,7 @@ export function leaveWorlds(scene) {
   const keep = new Set(), bodies = (scene && scene.bodies) || [];
   for (const b of bodies) if (b.b && b.texSeed !== undefined) keep.add(keyOf(b));
   let n = 0;
-  for (const k of [...jobs.keys()]) if (!keep.has(k.replace(/:(hi|plain)$/, ''))) { dropJob(k); n++; }
+  for (const k of [...jobs.keys()]) if (!keep.has(k.replace(/:(hi|plain|plates)$/, ''))) { dropJob(k); n++; }
   for (const k of [...plainKept]) if (!keep.has(k)) plainKept.delete(k);
   return { jobs: n, hi: dropHiTexturesExcept(bodies) };
 }
