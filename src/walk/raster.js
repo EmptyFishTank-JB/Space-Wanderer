@@ -195,6 +195,26 @@ export class Raster {
     if (!rec) return;
     const L = rec.list;
     for (let i = 0; i < L.length; i += 4) this.tri(L[i], L[i + 1], L[i + 2], L[i + 3], rec.ids ? rec.ids[i >> 2] : null);
+    if (rec.fx && rec.fx.length) plotFx(this, rec.fx); // (a fight's flashes after the triangles, as render.js plots them)
+  }
+}
+
+/**
+ * A fight's flashes (render.js fxPrims: tracers, blasts, grenades, muzzle flashes) plotted into the raster's color against its depth, as they always were: each point or disc pixel
+ * written where its 1/z is no farther than what is there (less 1e-4), the depth itself left as it is (a flash hides nothing), later ones over earlier ones. The primitives:
+ * { k: 0, x, y, iz, c } a pixel (x, y whole and on the picture); { k: 1, xa, xb, ya, yb, px, py, r2, iz, c0, c1, c2 } a disc: every pixel (x, y) of the box with
+ * dd = ((x - px)^2 + (y - py)^2) / r2 at most 1, c0 where dd < 0.25, c1 where dd < 0.7, else c2. The card draws the same list (interior-gl.js fx).
+ */
+export function plotFx(R, L) {
+  const w = R.w, col = R.color, dep = R.depth;
+  for (const e of L) {
+    if (e.k === 0) { const i = e.y * w + e.x; if (e.iz >= dep[i] - 1e-4) col[i] = e.c; continue; }
+    for (let y = e.ya; y <= e.yb; y++) for (let x = e.xa; x <= e.xb; x++) {
+      const dd = ((x - e.px) ** 2 + (y - e.py) ** 2) / e.r2;
+      if (dd > 1) continue;
+      const i = y * w + x;
+      if (e.iz >= dep[i] - 1e-4) col[i] = dd < 0.25 ? e.c0 : dd < 0.7 ? e.c1 : e.c2;
+    }
   }
 }
 
@@ -220,11 +240,12 @@ export function sampleTri(a, b, c, area, mat, px, py) {
 
 /**
  * A frame's triangles written down for the card (Raster record mode): list holds [a, b, c, mat] per triangle (screen corners [x, y, 1/z, u/z, v/z] in tri()'s order, area > 0), ids their picks;
- * hull holds the hull's flat triangles seen through the glass (src/render/hull3d.js renderShip o.rec: [a, b, c, color] with corners [x, y, z]); cpuOnly is set by a material the card does not draw.
+ * hull holds the hull's flat triangles seen through the glass (src/render/hull3d.js renderShip o.rec: [a, b, c, color] with corners [x, y, z]); fx a fight's flashes (plotFx's primitives,
+ * drawn after the triangles); cpuOnly is set by a material the card does not draw.
  */
 export class InteriorRecord {
-  constructor() { this.list = []; this.ids = []; this.hull = []; this.cpuOnly = false; }
-  clear() { this.list.length = 0; this.ids.length = 0; this.hull.length = 0; this.cpuOnly = false; }
+  constructor() { this.list = []; this.ids = []; this.hull = []; this.fx = []; this.cpuOnly = false; }
+  clear() { this.list.length = 0; this.ids.length = 0; this.hull.length = 0; this.fx = []; this.cpuOnly = false; }
   tri(a, b, c, mat, id) { if (mat.detail) this.cpuOnly = true; this.list.push(a, b, c, mat); this.ids.push(id); }
   get count() { return this.list.length >> 2; }
 }

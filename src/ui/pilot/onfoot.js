@@ -7,6 +7,7 @@
 import { v3, toBody, solid } from '../../flight/world3d.js';
 import { aerostatById, tubeLabel } from '../../flight/aerostat.js';
 import { makeCraft, dirToWorld, placeOnGround } from '../../flight/craft.js';
+import { WALK_CARD } from '../../walk/walk-card.js';
 import { concourseLayout } from '../../walk/concourse.js';
 import { deployWhy, syncParkedMark } from '../../flight/rover-parked.js';
 import { racingOffered } from '../../flight/racinghub.js';
@@ -207,12 +208,37 @@ export function onFootOps(pl) {
     if (pl.oceanHere()) return goMoonpool();
     const st = pl.session.scene.station;
     if (!st || pl.session.ship.mode !== 'docked') return walk.say('Dock at a station first', 3);
-    walk.setPlace(`concourse:${st.id}`, concourseLayout(st, pl.session.seed));
+    const name = `concourse:${st.id}`;
+    walk.setPlace(name, walk.hasPlace(name) ? null : concourseLayout(st, pl.session.seed)); // (made ahead while docked: concoursePrefetch below)
     pl.placeCrew();
     const w = walk.here.walker;
     w.place('cc_gate', 1.4, 3); w.yaw = 0; w.pitch = 0;
     sound.play('clamp');
     walk.say(`Down the gangway from pad ${pl.session.ship.dock || ''} onto the concourse of ${st.name}`, 4);
+  }
+  /**
+   * The concourse made ahead, docked at a station and still aboard (docs/engine/walk-perf.md, round 2): its layout, its world and view, then its rooms' plating, floors and
+   * ceilings and its people's figures, a piece at a time in the browser's idle moments (requestIdleCallback; a timeout so it still comes on a busy machine), so the step down
+   * the gangway finds it made and its first frame draws little new. Called each frame (pilot.js hooks.tick); off with the walk's card work (walk-card.js WALK_CARD.on, the "before").
+   */
+  let pre = null;
+  function concoursePrefetch() {
+    const s = pl.session, st = s && s.scene && s.scene.station;
+    if (!WALK_CARD.on || !st || s.ship.mode !== 'docked' || spireDocked() || pl.oceanHere()) { pre = null; return; }
+    const name = `concourse:${st.id}`;
+    if (pre && pre.name !== name) pre = null;
+    if (pre && (pre.busy || pre.done)) return;
+    if (!pre) {
+      if (walk.hasPlace(name)) return; // (been there: made already)
+      pre = { name, busy: false, done: false, steps: [() => { pre.layout = concourseLayout(st, s.seed); }, () => { const P = walk.buildPlace(name, pre.layout); pre.steps.push(...P.view.prewarmSteps()); }] };
+    }
+    if (!pre.steps.length) { pre.done = true; return; }
+    // (as many steps as the idle moment has room for; one where it came by the timeout, the machine busy)
+    const me = pre, run = (dl) => {
+      try { do { const f = me.steps.shift(); if (!f || pre !== me) break; f(); } while (dl && !dl.didTimeout && dl.timeRemaining() > 4); } catch (e) { me.steps.length = 0; console.warn('The concourse made ahead stopped:', e); } finally { me.busy = false; }
+    };
+    me.busy = true;
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1500 }); else setTimeout(run, 30);
   }
   /** The moon pool's water follows the station's sea: its swell there (the sea the picture draws) at the mission clock. */
   function moonpoolSea(ob) {
@@ -495,5 +521,5 @@ export function onFootOps(pl) {
   };
   hooks.flying = () => !!pl.flying;
   hooks.hull = () => (pl.session ? { landed: pl.session.ship.mode === 'landed' || pl.session.ship.mode === 'docked', gearDown: pl.session.ship.gear, drive: pl.session.ship.mode === 'gravity' ? 1 : pl.session.ship.throttle > 0.05 ? 0.8 : 0 } : null);
-  return { SEAT_EYE, inInterior, enterInterior, cabinSt, cabinPose, goSite, goConcourse, moonpoolSea, spireDocked, backAboard, goOutside, hatchPoint, comeAboard, stow, takeHelm, seatWalker, roverLift, nearHome };
+  return { SEAT_EYE, inInterior, enterInterior, cabinSt, cabinPose, goSite, goConcourse, concoursePrefetch, moonpoolSea, spireDocked, backAboard, goOutside, hatchPoint, comeAboard, stow, takeHelm, seatWalker, roverLift, nearHome };
 }

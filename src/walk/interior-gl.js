@@ -8,6 +8,7 @@
 //   3. the graphics settings' depth effects on the interior's own pixels (walk/render.js post, render/post.js): ambient occlusion on the picture's grid, smoothed, then the fog
 //      toward the average color of the interior's pixels (every seventh, as averageColor), summed on the card in two small passes;
 //   4. the room's tint and the heat's strobe over the whole (the canvas's fillRect, source-over), the result premultiplied, as a canvas upload would have been.
+//   A fight's flashes (raster.js plotFx) are drawn after step 2, against its depth; what is drawn on the picture after the view (the gun in your hand) after step 4.
 // The textures (the walls' plating, the live back walls, the furniture's faces, the people's sprites) go into one atlas, each sent once: by its object, and the small ones by their
 // texels (the sprites and the lift's panel are new objects every frame with the same picture). A full atlas starts again with the frame's own.
 // Anything wrong (no WebGL2, no float color buffers, a shader that won't build, an error) and the card does not take the frame: the walk fills the same triangles on the processor.
@@ -29,6 +30,13 @@ const VF = 35;
 const HASH_MAX = 1 << 14;
 /** The depth: 1/z is written as (1/z) / IZ_SPAN (1/z at most 1 / 0.05 m = 20), the greater nearer: a float's precision is then relative to 1/z itself, as tri()'s comparison of 1/z is (written as 1 - (1/z) / IZ_SPAN, near 1.0, it told 1/z apart only to about 4e-6, and faces nearly in one plane, a door's leaf in its wall, tied on the card where tri() saw the nearer: docs/engine/walk-perf.md). */
 const IZ_SPAN = 64;
+/**
+ * The depth's lowest TIE_BITS mantissa bits dropped (a step of 2^-16 of 1/z, about 1.5e-5 of it): faces in one plane (a box face flush with a wall, two people's cards on one spot) then tie
+ * exactly and the first drawn keeps the pixel, as tri() keeps it (its doubles split them, if at all, by rounding noise far below a float's); the card's single floats split them by
+ * one rounding step either way, a strip or a speckle of the later face showing through (a fight's corridor: 158 pixels of a still, 1 after). The smallest offset the game draws a face
+ * by (4 mm: a door's lamp, a lid over its well) is 1.5e-5 of the distance out to 270 m: still told apart. The flashes' test and the 1/z the effects use are not rounded.
+ */
+const TIE_BITS = 7, TIE_MASK = (~((1 << TIE_BITS) - 1)) >>> 0;
 
 // Each triangle is drawn grown by a pixel round (its corners moved out along the weights, so the rasterizer's own snapping and edge rule never leave a pixel out), and every pixel is
 // tested in the fragment shader exactly as the processor's tri() tests it: the three edge weights at the pixel's center, in down to -e; 1/z, u/z and v/z from those weights. So the
@@ -101,10 +109,57 @@ void main() {
     float sh = vP1.w;
     col = sh == 256.0 ? bb : min(vec3(255.0), floor(bb * sh / 256.0));
   }
-  gl_FragDepth = clamp(iz / ${IZ_SPAN}.0, 0.0, 1.0); // (nearest wins, the first drawn on a tie: tri()'s test, by GREATER)
+  gl_FragDepth = uintBitsToFloat(floatBitsToUint(clamp(iz / ${IZ_SPAN}.0, 0.0, 1.0)) & ${TIE_MASK}u); // (nearest wins, the first drawn on a tie: tri()'s test, by GREATER; TIE_MASK below)
   oC = vec4(col / 255.0, 1.0);
   oZ = vec4(uHull > 0.5 ? 0.0 : iz, 0.0, 0.0, 0.0);
 }`;
+// A fight's flashes (raster.js plotFx's primitives) and the rectangles drawn on the picture after it (the gun in your hand): each an instance, a box of whole pixels; a disc's
+// pixels kept where dd = ((x - px)^2 + (y - py)^2) / r2 is at most 1, its color by the same thresholds as plotFx (x, y the pixel's own whole numbers, as plotFx's loop has them).
+// The flashes are tested against the interior's depth as plotFx tests them (1/z no farther than what is there less 1e-4: GEQUAL against (1/z + 1e-4) / IZ_SPAN) and write
+// neither depth nor 1/z (a flash hides nothing; the occlusion and the fog go by the surface behind it, as the processor's passes did).
+const FX_VS = `#version 300 es
+precision highp float;
+uniform vec2 uSize;
+layout(location = 0) in vec4 aBox;  // x0, y0, x1, y1 (pixel edges)
+layout(location = 1) in vec4 aDisc; // px - x0, py - y0, r2, kind (0 a box, 1 a disc)
+layout(location = 2) in vec2 aZ;    // the depth to test, 0
+layout(location = 3) in vec4 aC0;
+layout(location = 4) in vec4 aC1;
+layout(location = 5) in vec4 aC2;
+flat out vec4 vBox;
+flat out vec4 vDisc;
+flat out float vZ;
+flat out vec4 vC0;
+flat out vec4 vC1;
+flat out vec4 vC2;
+void main() {
+  int k = gl_VertexID;
+  vec2 P = vec2(k == 1 || k == 2 || k == 4 ? aBox.z : aBox.x, k == 2 || k == 4 || k == 5 ? aBox.w : aBox.y);
+  gl_Position = vec4(P / uSize * 2.0 - 1.0, 0.5, 1.0);
+  vBox = aBox; vDisc = aDisc; vZ = aZ.x; vC0 = aC0; vC1 = aC1; vC2 = aC2;
+}`;
+const FX_FS = `#version 300 es
+precision highp float;
+flat in vec4 vBox;
+flat in vec4 vDisc;
+flat in float vZ;
+flat in vec4 vC0;
+flat in vec4 vC1;
+flat in vec4 vC2;
+layout(location = 0) out vec4 oC;
+void main() {
+  vec4 c = vC0;
+  if (vDisc.w > 0.5) {
+    vec2 q = floor(gl_FragCoord.xy) - vBox.xy - vDisc.xy;
+    float dd = (q.x * q.x + q.y * q.y) / vDisc.z;
+    if (dd > 1.0) discard;
+    c = dd < 0.25 ? vC0 : dd < 0.7 ? vC1 : vC2;
+  }
+  gl_FragDepth = clamp(vZ, 0.0, 1.0);
+  oC = vec4(c.rgb, 1.0);
+}`;
+/** Floats an fx instance: the box (4), the disc (4), the depth and a spare, the three colors' words. */
+const FXF = 13;
 const TRI_VS = `#version 300 es
 void main() {
   vec2 p = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0);
@@ -316,6 +371,7 @@ export class InteriorCard {
     this.prog = {
       draw: program(gl, DRAW_VS, DRAW_FS, 'draw'), ao: program(gl, TRI_VS, AO_FS, 'occlusion'), smooth: program(gl, TRI_VS, SMOOTH_FS, 'smoothing'),
       apply: program(gl, TRI_VS, APPLY_FS, 'occlusion'), sum: program(gl, TRI_VS, SUM_FS, 'average'), sum2: program(gl, TRI_VS, SUM2_FS, 'average'), end: program(gl, TRI_VS, END_FS, 'end'),
+      fx: program(gl, FX_VS, FX_FS, 'flashes'),
     };
     this.u = {};
     for (const [n, p] of Object.entries(this.prog)) { const m = (this.u[n] = {}); for (const k of ['uSize', 'uAtlas', 'uHull', 'uZ', 'uAo', 'uA', 'uC', 'uT', 'uS', 'uAvg', 'uFog', 'uPow', 'uTint0', 'uTint1']) m[k] = gl.getUniformLocation(p, k); }
@@ -330,6 +386,14 @@ export class InteriorCard {
     gl.enableVertexAttribArray(9); gl.vertexAttribPointer(9, 4, gl.UNSIGNED_BYTE, true, VF * 4, 136); gl.vertexAttribDivisor(9, 1); // (the flat color's four bytes, the triangle's last word)
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
     this.empty = gl.createVertexArray();
+    // (a fight's flashes and the rectangles over the picture: their own instances, FXF floats each)
+    this.fxBuf = gl.createBuffer(); this.fxVao = gl.createVertexArray();
+    gl.bindVertexArray(this.fxVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.fxBuf);
+    for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FXF * 4, i * 16); gl.vertexAttribDivisor(i, 1); }
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, FXF * 4, 32); gl.vertexAttribDivisor(2, 1);
+    for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.UNSIGNED_BYTE, true, FXF * 4, 40 + i * 4); gl.vertexAttribDivisor(3 + i, 1); }
+    gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    this.fxVerts = new Float32Array(FXF * 1024); this.fxWords = new Uint32Array(this.fxVerts.buffer);
     this.verts = new Float32Array(VF * 4096); this.words = new Uint32Array(this.verts.buffer);
     this.T = null; this.small = null;
     this.last = { tris: 0, hull: 0, sent: 0, sentPx: 0, resets: 0, passes: 0, draws: 0, ms: 0 };
@@ -367,7 +431,8 @@ export class InteriorCard {
     return (this.T = N);
   }
   /**
-   * The cover drawn: rec an InteriorRecord (raster.js), o { w, h, ao: { focal, scale } | null, fog: bool, tints: [[r, g, b (0..255), a]...] (two at most) }. Returns the texture
+   * The cover drawn: rec an InteriorRecord (raster.js; its fx, a fight's flashes, drawn after its triangles), o { w, h, ao: { focal, scale } | null, fog: bool, tints: [[r, g, b (0..255), a]...]
+   * (two at most), rects: [[x0, y0, x1, y1, color word]...] drawn over it all (the gun in your hand) }. Returns the texture
    * (premultiplied, the picture's rows as the frame's), or null where the card failed (the caller fills the triangles on the processor).
    */
   draw(rec, o) {
@@ -423,6 +488,30 @@ export class InteriorCard {
     }
     return n;
   }
+  /**
+   * Instances of a fight's flashes (raster.js plotFx's primitives: depth-tested) or of rectangles over the picture ([x0, y0, x1, y1, color word] in pixels: not tested), drawn into the
+   * bound target, in their order (later over earlier, as plotFx and the canvas's fillRect). Returns 1 for a draw, 0 for none.
+   */
+  fxDraw(L, rects) {
+    const n = L.length;
+    if (!n) return 0;
+    if (this.fxVerts.length < n * FXF) { let m = this.fxVerts.length; while (m < n * FXF) m *= 2; this.fxVerts = new Float32Array(m); this.fxWords = new Uint32Array(this.fxVerts.buffer); }
+    const V = this.fxVerts, U = this.fxWords;
+    for (let i = 0, o = 0; i < n; i++, o += FXF) {
+      const e = L[i];
+      if (rects) { V[o] = e[0]; V[o + 1] = e[1]; V[o + 2] = e[2]; V[o + 3] = e[3]; V[o + 4] = V[o + 5] = V[o + 6] = V[o + 7] = 0; V[o + 8] = 0; U[o + 10] = U[o + 11] = U[o + 12] = e[4] >>> 0; }
+      else if (e.k === 0) { V[o] = e.x; V[o + 1] = e.y; V[o + 2] = e.x + 1; V[o + 3] = e.y + 1; V[o + 4] = V[o + 5] = V[o + 6] = V[o + 7] = 0; V[o + 8] = (e.iz + 1e-4) / IZ_SPAN; U[o + 10] = U[o + 11] = U[o + 12] = e.c >>> 0; }
+      else { V[o] = e.xa; V[o + 1] = e.ya; V[o + 2] = e.xb + 1; V[o + 3] = e.yb + 1; V[o + 4] = e.px - e.xa; V[o + 5] = e.py - e.ya; V[o + 6] = e.r2; V[o + 7] = 1; V[o + 8] = (e.iz + 1e-4) / IZ_SPAN; U[o + 10] = e.c0 >>> 0; U[o + 11] = e.c1 >>> 0; U[o + 12] = e.c2 >>> 0; }
+      V[o + 9] = 0;
+    }
+    const gl = this.gl;
+    gl.useProgram(this.prog.fx);
+    gl.uniform2f(this.u.fx.uSize, this.vw, this.vh);
+    gl.bindVertexArray(this.fxVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.fxBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, V.subarray(0, n * FXF), gl.STREAM_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    return 1;
+  }
   /** The card's own time for the pass, where asked (INTERIOR_TIMER.on: the check tool) and the card can tell (EXT_disjoint_timer_query_webgl2): a query a frame, read when it is ready, frames later (no picture read back). */
   timerBegin() {
     const gl = this.gl;
@@ -466,6 +555,12 @@ export class InteriorCard {
     run(rec.hull, true);
     if (rec.hull.length) gl.clearBufferfv(gl.DEPTH, 0, [0]);
     run(rec.list, false);
+    if (rec.fx && rec.fx.length) {
+      // a fight's flashes over the interior, tested against its depth, writing only the color (the occlusion and the fog after them, as the processor's passes ran after the plots)
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.depthFunc(gl.GEQUAL); gl.depthMask(false);
+      draws += this.fxDraw(rec.fx, false);
+      gl.depthMask(true); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    }
     passes++;
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.empty);
@@ -492,8 +587,13 @@ export class InteriorCard {
       const ti = (i) => (tn[i] ? [tn[i][0] / 255, tn[i][1] / 255, tn[i][2] / 255, tn[i][3]] : [0, 0, 0, 0]);
       gl.uniform4fv(E.uTint0, ti(0)); gl.uniform4fv(E.uTint1, ti(1));
     });
+    if (o.rects && o.rects.length) {
+      // what is drawn on the picture after the view (the gun in your hand), over the tints, opaque: as the canvas's fillRect after the view was
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.fOut); gl.viewport(0, 0, w, h);
+      draws += this.fxDraw(o.rects, true); passes++;
+    }
     this.restore(gl);
-    this.last = { ...this.last, gpuMs: this.last.gpuMs ?? null, tris: rec.list.length >> 2, hull: rec.hull.length >> 2, passes, draws, ms: +(performance.now() - t0).toFixed(3), size: [w, h], ao: !!o.ao, fog: !!o.fog };
+    this.last = { ...this.last, gpuMs: this.last.gpuMs ?? null, tris: rec.list.length >> 2, hull: rec.hull.length >> 2, fx: rec.fx ? rec.fx.length : 0, rects: o.rects ? o.rects.length : 0, passes, draws, ms: +(performance.now() - t0).toFixed(3), size: [w, h], ao: !!o.ao, fog: !!o.fog };
     return T.out;
   }
   /** Built and tried on a small picture: a textured square and a flat one. Throws where it won't build. */
@@ -502,7 +602,8 @@ export class InteriorCard {
     const q = (x0, y0, x1, y1, iz, mat) => { const P = (x, y, uu, vv) => [x, y, iz, uu * iz, vv * iz]; rec.list.push(P(x0, y0, 0, 0), P(x1, y0, 2, 0), P(x1, y1, 2, 2), mat, P(x0, y0, 0, 0), P(x1, y1, 2, 2), P(x0, y1, 0, 2), mat); };
     q(0, 0, 4, 4, 0.5, { tex, shade: 1 });
     q(4, 0, 8, 4, 0.5, { color: 0xff336699 });
-    if (!this.drawIt(rec, { w: 8, h: 4, ao: { focal: 4, scale: 1 }, fog: true, tints: [[255, 0, 0, 0.1]] })) throw new Error('the interior\'s pass drew nothing');
+    rec.fx = [{ k: 0, x: 1, y: 1, iz: 0.6, c: 0xff00ffff }, { k: 1, xa: 4, xb: 7, ya: 0, yb: 3, px: 5.5, py: 1.5, r2: 4, iz: 0.6, c0: 0xffffffff, c1: 0xff0080ff, c2: 0xff004080 }];
+    if (!this.drawIt(rec, { w: 8, h: 4, ao: { focal: 4, scale: 1 }, fog: true, tints: [[255, 0, 0, 0.1]], rects: [[6, 2, 8, 4, 0xff202020]] })) throw new Error('the interior\'s pass drew nothing');
     const err = this.gl.getError();
     if (err !== this.gl.NO_ERROR && !this.gl.isContextLost()) throw new Error(`WebGL error ${err} drawing the interior`);
   }
@@ -522,4 +623,4 @@ export function interiorCard() {
 }
 /** For the tests: a stand-in (draw(rec, o) -> a texture or null), null for none, undefined for the real one again. */
 export function setInteriorCardForTest(s) { stand = s; }
-onWarm((dev) => { try { const g = new InteriorCard(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The interior\'s pass would not build here: the processor draws it.', e); throw e; } }, 'interior', { sources: () => [DRAW_VS, DRAW_FS, AO_FS, SMOOTH_FS, APPLY_FS, SUM_FS, SUM2_FS, END_FS] });
+onWarm((dev) => { try { const g = new InteriorCard(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The interior\'s pass would not build here: the processor draws it.', e); throw e; } }, 'interior', { sources: () => [DRAW_VS, DRAW_FS, AO_FS, SMOOTH_FS, APPLY_FS, SUM_FS, SUM2_FS, END_FS, FX_VS, FX_FS] });
