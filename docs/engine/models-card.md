@@ -69,7 +69,22 @@ node tools/models-card.mjs --realgpu --root ../sw-before --json models-card-rtx-
 SwiftShader, loaded machine, 640 x 360, HIGH, render scale 1; two alternating runs of each tree (`--seconds 6 --warm 3`), the same tool. Columns: the frame's JS median (each run),
 the models' part on the processor (median), processor triangle fills a frame, `model()` ms a frame.
 
-TABLE
+| scene | JS median, each run | p90 (mean of runs) | p99 | worst | frames over 16.7 ms | models part median | models part p99 | processor fills a frame | `model()` ms a frame | card instances | readbacks | mesh uploads |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| earth | 21.5 / 28.5 -> 27.8 / 28.9 | 37.6 -> 44.1 | 52.4 -> 56.5 | 57.3 -> 64.3 | 36/39, 36/36 -> 24/27, 30/30 | 3.35 -> 1.6 | 16.0 -> 7.7 | 0 -> 0 | 0.04 -> 0.11 | 65.9 -> 63.8 | 0 -> 0 | 0 -> 1 |
+| orbit | 9.4 / 8.6 -> 6.9 / 9.2 | 13.8 -> 15.3 | 19.8 -> 22.5 | 24.1 -> 34.3 | 3/112, 3/129 -> 9/105, 5/116 | **0.8 -> 0.4** | 3.9 -> 5.6 | 0 -> 0 | **0.53 -> 0.08** | 0 -> 0 | 0 -> 0 | 0 -> 0 |
+| cruise | 90.6 / 71.2 -> 70.8 / 104.5 | 121.7 -> 150.3 | 121.7 -> 150.3 | 135.1 -> 182.2 | 5/5, 4/4 -> 4/4, 4/4 | 0.95 -> 0.95 | 1.2 -> 3.4 | 0 -> 0 | 0.04 -> 0.11 | 1 -> 1 | 0 -> 0 | 0 -> 0 |
+| station | 13.2 / 13.2 -> 11.7 / 14.2 | 17.8 -> 24.0 | 23.9 -> 26.6 | 24.8 -> 29.0 | 4/37, 4/34 -> 9/36, 10/30 | 1.05 -> 1.05 | 4.9 -> 6.6 | 0 -> 0 | 0 -> 0 | 51 -> 51 | 0 -> 0 | 0 -> 0 |
+| combat | 19.6 / 15.9 -> 16.2 / 19.4 | 25.5 -> 29.3 | 32.8 -> 67.3 | 33.3 -> 91.8 | 56/80, 37/95 -> 43/93, 53/79 | 0.7 -> 0.7 | 7.4 -> 3.2 | 0 -> 0 | 0.01 -> 0.03 | 2.2 -> 2.1 | 0 -> 0 | 0 -> 0 |
+| hole | 12.0 / 11.7 -> **8.0 / 8.7** | 20.4 -> 11.7 | 25.5 -> 27.5 | 26.2 -> 37.5 | 4/26, 3/22 -> 2/28, 1/30 | **1.25 -> 0.4** | 6.4 -> 2.3 | **2,691 -> 0** | **1.55 -> 0.02** | 0 -> 1 | 0 -> 0 | 0 -> 0 |
+
+What it says, read with the load in mind (the same scene's median moves by up to 1.5 times between two runs of one tree here, and a p99 or worst is one or two frames of 4 to 130):
+
+- **Where the code changed what runs, it shows**: next to the black hole the processor no longer rasterizes your ship (2,691 triangles a frame to 0, `model()` 1.55 to 0.02 ms,
+  the models' part 1.25 to 0.4 ms, the frame's JS median 11.85 to 8.35 ms, -30%); in orbit with the ship behind the eye `model()` is 0.53 to 0.08 ms and the models' part halves.
+- **Earth's station, the busy station, the fight and cruise were the card's already** (0 processor triangles before and after; the same instances): their differences are the load's.
+  Cruise gave 4 or 5 frames in 6 s on both trees (70 to 105 ms of JS a frame, none of it the models': the cruise's own work, another round's).
+- The after runs' first pair had an `occluder` without arrays in it, since taken back (no faster: above); it touched only the far points (0.02 to 0.11 ms a frame either way).
 
 **Readbacks: 0 in every scene, before and after.** Mesh uploads during the measured seconds: 0, except one in one run by Earth (a hull of the traffic sent through the upload queue's
 budget, ahead of being drawn; first-time model uploads are prefetched as before: `planScene` wants every traffic hull ahead, `docs/engine/hitches.md`). No `getError` added.
@@ -78,7 +93,14 @@ budget, ahead of being drawn; first-time model uploads are prefetched as before:
 
 The same frame, the clock pinned, old way against new in one page (`--shots`):
 
-PICTURES
+| scene | B against B2 (the noise floor) | A (old) against B (new) |
+|---|---|---|
+| earth | 60 pixels differ, at most 1 level | 44 pixels, at most 1 level |
+| orbit, cruise, station, combat | 0 | 0 |
+| hole | 0 | 616 pixels (232 by more than 2 levels, at most 177), all in your own ship's box (272..369, 192..261 of 640 x 360) |
+
+`docs/engine/models-card/`: `earth-B.png` (the Earth station and its traffic, the card's), `orbit-B.png` (the ship behind the eye: nothing of the models on the picture), `combat-B.png`
+(a pirate ahead, the card's), `hole-A.png` and `hole-B.png` (the old and the new frame), `hole-crop.png` (your ship, the processor's left, the card's right, 3x).
 
 - Wherever the old fallback drew nothing visible (the plan off the picture) or the card already drew everything, the new picture is the old one to the bit, or within the noise
   floor of two pictures of the new way.
