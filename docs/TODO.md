@@ -223,6 +223,16 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
         which parts to drop), then hand back the exported arrangement JSON to be made the default.
 
 ### Decisions for the owner
+- **Owner's review, 2026-12-31 (answers so far):**
+  - Latchwing: small for now; may grow a little and likely stays a salvage ship for mission-specific work ("go here, look for this, obtain and deliver"). Its future form is open.
+  - The 8 km sensor lock: the owner wants to test it in play before deciding.
+  - The ripples over the giants in gravity cruise: gone (confirmed in play).
+  - Deep lightning in the ice giant: seen once out of gravity cruise.
+  - Hull creaks and groans: not heard in play: being investigated (claude/wip-review-fixes).
+  - The cruise meter still says SC: to read GC (gravity cruise).
+  - Storms: the planet map doesn't seem to match the storms in play, so storms are hard to find: map and play to share one storm model, and storms markable as targets.
+  - Fence posts and the altitude ladder: work; the ladder may need work or a redesign.
+  - The Redline burn: works; its button text and HUD layout may need a redesign soon.
 
 - [ ] **The Latchwing's role:** stay a salvage tender (as built: the recovery jaw, the bay's gantry and clamps, the
       docking collar for boarding derelicts), or become a passenger taxi (it has one bunk and no seats, so its
