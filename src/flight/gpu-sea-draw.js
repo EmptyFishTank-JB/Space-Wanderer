@@ -14,7 +14,7 @@ import { hashText } from '../render/gpu/skips.js';
 import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZLean } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
-import { kickProgram, programsReady, finishProgram, buildProgram, takeKicked } from '../render/gpu/shader-build.js';
+import { kickProgram, programsReady, finishProgram, buildProgram, takeKicked, retireProgram } from '../render/gpu/shader-build.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SHADEPX, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
 import { SEA_FLOATS, NODES, COAST_LAYERS, BED, GRID, SH, SFLAG, packSea, packSeaLib, coastLayers, meshIndices, snapHole } from './gpu-sea.js';
 import { FFT_FS_SPECTRUM, FFT_FS_STEP, FFT_FS_FOAM, FFT_FS_ASSEMBLE } from './gpu-sea-fft-glsl.js';
@@ -198,7 +198,8 @@ export class GpuSea {
         return null;
       }
       if (!programsReady(gl, [z.p])) {
-        if (nowMs() - z.t0 > BUDGET_MS) { gl.deleteProgram(z.p); z.p = null; z.st = 'dead'; gpuSkipFeature(def.feature, 'slow', nowMs() - z.t0, z.hash); }
+        if (nowMs() - z.t0 > BUDGET_MS) { retireProgram(gl, z.p); z.p = null; // (deleted once built: deleting it now would stop the GPU thread for the rest of its build)
+          z.st = 'dead'; gpuSkipFeature(def.feature, 'slow', nowMs() - z.t0, z.hash); }
         return null;
       }
       this[name] = this.makeProg(TRI_VS, fs, def.what, { [def.what]: z.p });
@@ -1117,7 +1118,7 @@ function* kickedGroup(dev, names, use) {
     used = true;
     use(kicked);
   } finally {
-    if (kicked && !used) for (const p of Object.values(kicked)) { try { dev.gl.deleteProgram(p); } catch { /* the card is gone */ } }
+    if (kicked && !used) for (const p of Object.values(kicked)) retireProgram(dev.gl, p); // (once built: shader-build.js retireProgram)
   }
 }
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the near sea lost (the processor draws it). The sea is two passes with a

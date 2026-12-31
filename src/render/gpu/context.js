@@ -10,7 +10,7 @@ import { report as reportBackend } from './backend-ui.js';
 import { watchGl } from './readback-watch.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
-import { parallelBuild, kickAll, programsReady, dropPrograms } from './shader-build.js';
+import { parallelBuild, kickAll, programsReady, dropPrograms, sweepRetired } from './shader-build.js';
 import { captureSources } from './shader-capture.js';
 
 /** The context's attributes: no alpha, depth or stencil of its own, nothing kept between frames. */
@@ -332,6 +332,7 @@ export function gpuDecide(setting, search = '', staged = false) {
   if (search !== lastSearch) { lastSearch = search; lastUrl = urlRenderer(search); }
   const url = lastUrl, set = setting === 'gpu' ? 'gpu' : 'software';
   if (warm.state === 'running') stepWarm();
+  try { sweepRetired(); } catch { /* a stand-in card */ } // (programs given up while still building, deleted once the browser has built them: shader-build.js retireProgram)
   if (decided && decidedKey[0] === set && decidedKey[1] === url && decidedKey[2] === generation && decidedKey[3] === broken && decidedKey[4] === warm.state && decidedKey[5] === slowGen && decidedKey[6] === shaderGen && decidedKey[7] === skipGen) {
     if (warm.state !== 'running') return decided;
     // (preparing: the same answer, its progress kept up to date)

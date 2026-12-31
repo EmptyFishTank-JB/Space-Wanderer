@@ -84,7 +84,38 @@ export function takeKicked(gl, vs, fs, attribs = null) {
   for (const s of e.shaders) { try { gl.deleteShader(s); } catch { /* lost: the context's */ } }
   return e.p;
 }
-/** The programs and shaders kickAll made, deleted, apart from the ones a pass took (buildProgram, takeKicked): those are its own. */
+// ---- programs given up before the browser built them, kept until it has (retireProgram, sweepRetired)
+// Deleting a program whose link is still under way makes ANGLE wait for the link to finish (Program::onDestroy resolves the link first), on the browser's GPU thread: every page's drawing stops for
+// the rest of the build, and the page itself at its next query. A pass the warm-up gave up for its time had its programs deleted at once: on main, the near sea's programs left after 60 s of a
+// 139 to 345 s Direct3D build, the GPU thread then stopped for the minutes left, and Windows reset the driver (the owner's freeze at RETRY SKIPPED GPU; the same at a first start that skipped the sea).
+const retired = []; // { gl, p, shaders }
+/** A program (and its shaders) to delete: now if the browser has built it (or cannot say), else once it has (sweepRetired, every frame). */
+export function retireProgram(gl, p, shaders = []) {
+  if (!p) { for (const s of shaders) { try { gl.deleteShader(s); } catch { /* lost */ } } return; }
+  let done = true;
+  try { done = gl.isContextLost() || !parallelBuild(gl) || !!gl.getProgramParameter(p, COMPLETION_STATUS_KHR); } catch { done = true; }
+  if (!done) { retired.push({ gl, p, shaders: shaders.slice() }); return; }
+  try { gl.deleteProgram(p); } catch { /* lost: the context's */ }
+  for (const s of shaders) { try { gl.deleteShader(s); } catch { /* lost: the context's */ } }
+}
+/** The retired programs the browser has built since, deleted (context.js calls it every frame). Returns how many are still waiting. */
+export function sweepRetired() {
+  for (let i = retired.length - 1; i >= 0; i--) {
+    const r = retired[i];
+    let done;
+    try { done = r.gl.isContextLost() || !!r.gl.getProgramParameter(r.p, COMPLETION_STATUS_KHR); } catch { done = true; }
+    if (!done) continue;
+    retired.splice(i, 1);
+    if (r.gl.isContextLost()) continue; // (gone with its context)
+    try { r.gl.deleteProgram(r.p); } catch { /* lost */ }
+    for (const s of r.shaders) { try { r.gl.deleteShader(s); } catch { /* lost */ } }
+  }
+  return retired.length;
+}
+/** How many retired programs wait for the browser (the tests, the diagnostics). */
+export const retiredCount = () => retired.length;
+
+/** The programs and shaders kickAll made, deleted (once built: retireProgram), apart from the ones a pass took (buildProgram, takeKicked): those are its own. */
 export function dropPrograms(gl, kicked) {
   if (!kicked) return;
   const m = pools.get(gl);
@@ -94,13 +125,12 @@ export function dropPrograms(gl, kicked) {
       e.taken = true; // (gone: never taken after this)
       const l = m && m.get(e.key);
       if (l) { const i = l.indexOf(e); if (i >= 0) l.splice(i, 1); if (!l.length) m.delete(e.key); }
-      try { gl.deleteProgram(e.p); } catch { /* lost: the context's */ }
-      for (const s of e.shaders) { try { gl.deleteShader(s); } catch { /* lost: the context's */ } }
+      retireProgram(gl, e.p, e.shaders);
     }
     kicked.entries.length = 0;
   } else { // (programs kicked by hand, not through kickAll: all of them)
-    for (const p of kicked.programs) { try { gl.deleteProgram(p); } catch { /* lost: the context's */ } }
-    for (const s of kicked.shaders) { try { gl.deleteShader(s); } catch { /* lost: the context's */ } }
+    for (const p of kicked.programs) retireProgram(gl, p);
+    for (const s of kicked.shaders) { try { gl.deleteShader(s); } catch { /* lost: the context's */ } } // (attached: only flagged, freed with their program)
   }
   kicked.programs.length = 0; kicked.shaders.length = 0;
 }

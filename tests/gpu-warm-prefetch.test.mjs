@@ -74,6 +74,7 @@ test('a pass left on the processor before its turn has its early-kicked programs
     while (d.reason === 'preparing' && guard++ < 200) d = gpuDecide('gpu', '', true);
     assert.equal(d.path, 'gpu');
     assert.ok(!events.includes('run b'));
+    for (let i = 0; i < 5; i++) gpuDecide('gpu', '', true); // (round 3: a program given up is deleted once the card says it is built, swept a frame at a time: deleting it while it builds stops the GPU thread)
     // b's early program was taken for its turn (it threw before it ran): no early program is left anywhere
     const owned = 3; // (a's, c's and d's own builds)
     assert.equal(live.size, owned, `left: ${live.size}`);
