@@ -2813,7 +2813,7 @@ export class SpaceRenderer {
   /** How strongly the air at p (world km) takes a contrail (engine-trail.js contrailK): the world whose air it is in, the most of any. */
   contrailAt(o, p) {
     let best = 0;
-    for (const b of o.scene.bodies) {
+    for (const b of (o.scene && o.scene.bodies) || []) {
       const a = atmoOf(b);
       if (!a) continue;
       const D = airDepth(b), alt = v3.len(v3.sub(p, b.c)) - b.R;
@@ -2830,11 +2830,11 @@ export class SpaceRenderer {
   drawTrails(o, FXL, xf) {
     const TB = this.trails;
     if (!TB) return;
-    const { cam, t } = o, sc = o.scene;
+    const { cam, t } = o, sc = o.scene || {};
     TB.prune(t);
     const st = sc.star, Lt = FXL.trailLight;
     if (st) { const d = v3.norm(v3.sub(st.c, cam.p)); Lt.sun[0] = d[0]; Lt.sun[1] = d[1]; Lt.sun[2] = d[2]; }
-    Lt.sunC[3] = st ? (this.psNow ? this.psNow.ecl : sunVisible(cam.p, sc.bodies, st.R)) : 0;
+    Lt.sunC[3] = st ? (this.psNow ? this.psNow.ecl : sunVisible(cam.p, sc.bodies || [], st.R)) : 0;
     const air = this.airNow, ak = air ? Math.min(1, air.k) : 0;
     for (let c = 0; c < 3; c++) Lt.amb[c] = 0.03 + (air ? (air.c[c] / 255) * 0.55 * ak : 0);
     Lt.ps = this.psNow && this.psNow.F ? this.psNow.F.lights : [];

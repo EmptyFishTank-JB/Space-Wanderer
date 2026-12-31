@@ -142,3 +142,28 @@ test('nozzles that touch are one trail: a 4 x 3 bank is one cluster, nozzles apa
   assert.equal(clusterExhausts(ex), C, 'kept by the array');
   assert.equal(clusterExhausts([{ p: [-20, -4.5, 0], d: [-1, 0, 0], r: 1.76 }, { p: [-20, 4.5, 0], d: [-1, 0, 0], r: 1.76 }]).length, 2, 'the Kestrel\'s two');
 });
+
+test('render.js plumes on the card: the burns\' discs are the processor\'s, the trail is ribbons; the processor draws what it always did', async () => {
+  const { SpaceRenderer } = await import('../src/flight/render.js');
+  const { BlendList } = await import('../src/render/gpu/compose-gl.js');
+  const { W, H } = await import('../src/render/gfx.js');
+  const { FOCAL } = await import('../src/render/celestial.js');
+  const cam = { p: [0, 0, 0], f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] };
+  const stub = () => ({ color: new Uint32Array(W * H), depth: new Float32Array(W * H), w: W, h: H });
+  const m = { mesh: 'skiff', p: [0, 0, 0.03], f: [0, 0, -1], r: [-1, 0, 0], u: [0, 1, 0], burnK: 1, id: 'a' };
+  const run = (extra, old) => { SpaceRenderer.oldTrails = old; try { const R = new SpaceRenderer(); Object.assign(R, { R: stub(), ...extra }); for (const t of [3, 3.05, 3.1, 3.15]) R.plumes({ cam, t, models: [m] }); return R; } finally { SpaceRenderer.oldTrails = false; } };
+  const A = run({ BL: new BlendList() }, false), A0 = run({ BL: new BlendList() }, true);
+  assert.equal(A.BL.nd, A0.BL.nd, 'the processor\'s own: the switch changes nothing there');
+  for (let i = 0; i < A.BL.nd * 8; i++) assert.equal(A.BL.discs[i], A0.BL.discs[i]);
+  const L = new FxList(); L.begin(cam, W, H, FOCAL);
+  const B = run({ FX: L, BL: null }, false);
+  assert.ok(L.nsm > 0 && L.ngl === 0, `the trail as smoke spans (${L.nsm}), no glow without a boost`);
+  const Bd = new BlendList(), onlyDiscs = new FxList(); onlyDiscs.begin(cam, W, H, FOCAL);
+  onlyDiscs.D = L.D; onlyDiscs.nd = L.nd; onlyDiscs.toBlend(Bd);
+  assert.ok(Bd.nd > 10 && Bd.nd < A.BL.nd, `the plume's discs (${Bd.nd}) without the old puffs (${A.BL.nd} with them)`);
+  assert.ok(B.trails && B.trails.idx.size === 2, 'one trail each of the skiff\'s two nozzles');
+  const m2 = { ...m, boost: true }, L2 = new FxList(); L2.begin(cam, W, H, FOCAL);
+  SpaceRenderer.oldTrails = false; const R2 = new SpaceRenderer(); Object.assign(R2, { R: stub(), FX: L2, BL: null });
+  for (const t of [3, 3.05, 3.1, 3.15]) { L2.clear(); R2.plumes({ cam, t, models: [m2] }); }
+  assert.ok(L2.ngl > 0, 'boosting: the glow');
+});
