@@ -709,36 +709,66 @@ void main() {
   }
   o = vec4(s, 1.0);
 }`;
-// the eye's meter: one texel a cell of the picture (EYE.cells), from EYE.samples x EYE.samples places in it, each sample's luminance (linear) counted where it is lit:
-// r the sum of their logs, g how many, b the samples taken
+// the eye's meter, the first step of its chain down to 1 x 1 (every pixel counted, so a small bright thing moving never makes it flicker): one texel a block of the picture
+// (uB.x pixels square, blockOf(EYE.block, scale): 80 x 45 at any render scale), up to EYE.samples x EYE.samples of its pixels (all of them up to that size), each pixel's luminance
+// (linear) counted where it is lit; weighted by the block's place toward the middle (hdr-look.js eyeWeight): r the weighted sum of the lit logs, g of the lit count, b of the count
 SMALL_FS.eyeMeter = `${SHEAD}
 const int NS = ${EYE.samples};
 const vec3 LW = vec3(${EYE.luma.join(', ')});
+uniform ivec2 uB; // b, 0
 void main() {
-  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
-  float lg = 0.0, lit = 0.0;
-  for (int b = 0; b < NS; b++) for (int a = 0; a < NS; a++) {
-    ivec2 p = min(ivec2(floor((vec2(g) + (vec2(a, b) + 0.5) / float(NS)) * vec2(N) / vec2(${EYE.cells[0]}.0, ${EYE.cells[1]}.0))), N - 1);
-    vec3 s = texelFetch(uBase, p, 0).rgb;
-    if (any(isnan(s))) continue;
-    float l = dot(pow(clamp(s, vec3(0.0), vec3(6.6)), vec3(2.2)), LW);
-    if (l > ${EYE.lit}) { lg += log(min(l, 64.0)); lit += 1.0; }
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0), M = (N + uB.x - 1) / uB.x, lo = g * uB.x;
+  int n = min(uB.x, NS);
+  float lg = 0.0, lit = 0.0, cnt = 0.0, st = float(uB.x) / float(n);
+  for (int b = 0; b < NS; b++) {
+    if (b >= n) break;
+    for (int a = 0; a < NS; a++) {
+      if (a >= n) break;
+      ivec2 p = lo + ivec2((vec2(a, b) + 0.5) * st);
+      if (p.x >= N.x || p.y >= N.y) continue;
+      vec3 s = texelFetch(uBase, p, 0).rgb;
+      if (any(isnan(s))) continue;
+      cnt += 1.0;
+      float l = dot(pow(clamp(s, vec3(0.0), vec3(6.6)), vec3(2.2)), LW);
+      if (l > ${EYE.lit}) { lg += log(min(l, 64.0)); lit += 1.0; }
+    }
   }
-  o = vec4(lg, lit, float(NS * NS), 1.0);
+  vec2 uv = (vec2(g) + 0.5) / vec2(M) - 0.5;
+  float wt = 1.0 - ${EYE.center.toFixed(3)} * min(1.0, dot(uv, uv) / 0.5);
+  o = vec4(lg * wt, lit * wt, cnt * wt, 1.0);
 }`;
-// the eye itself (1 x 1): the meter's cells weighted toward the middle, its target (hdr-look.js eyeTarget) and the exposure eased toward it from the last (eyeStep): r the
-// exposure, g the lit log-average, b the lit share, a the target
+// the chain's next step: each texel the sum of a uK.x x uK.x square of the last (at most 8: the meter's 80 x 45 to 16 x 9)
+SMALL_FS.eyeDown = `${SHEAD}
+uniform ivec2 uK; // k, 0
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uA, 0);
+  vec3 s = vec3(0.0);
+  for (int j = 0; j < 8; j++) {
+    if (j >= uK.x) break;
+    for (int i = 0; i < 8; i++) {
+      if (i >= uK.x) break;
+      ivec2 p = g * uK.x + ivec2(i, j);
+      if (p.x < N.x && p.y < N.y) s += texelFetch(uA, p, 0).rgb;
+    }
+  }
+  o = vec4(s, 1.0);
+}`;
+// the eye itself (1 x 1), the chain's last step: the sums (at most EYE.cells) added up, its target (hdr-look.js eyeTarget) and the exposure eased toward it from the last
+// (eyeStep): r the exposure, g the lit log-average, b the lit share, a the target
 SMALL_FS.eyeAdapt = `${SHEAD}
 uniform sampler2D uPrev;
 uniform vec2 uDt; // seconds since the last, 1: snap to the target
 float smooth1(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 void main() {
+  ivec2 N = textureSize(uA, 0);
   float sw = 0.0, sl = 0.0, sc = 0.0;
-  for (int j = 0; j < ${EYE.cells[1]}; j++) for (int i = 0; i < ${EYE.cells[0]}; i++) {
-    vec4 m = texelFetch(uA, ivec2(i, j), 0);
-    vec2 uv = (vec2(i, j) + 0.5) / vec2(${EYE.cells[0]}.0, ${EYE.cells[1]}.0) - 0.5;
-    float wt = 1.0 - ${EYE.center.toFixed(3)} * min(1.0, dot(uv, uv) / 0.5);
-    sw += wt * m.b; sl += wt * m.r; sc += wt * m.g;
+  for (int j = 0; j < ${EYE.cells[1]}; j++) {
+    if (j >= N.y) break;
+    for (int i = 0; i < ${EYE.cells[0]}; i++) {
+      if (i >= N.x) break;
+      vec4 m = texelFetch(uA, ivec2(i, j), 0);
+      sw += m.b; sl += m.r; sc += m.g;
+    }
   }
   float L = sc > 0.0 ? exp(sl / sc) : 0.0, cover = sw > 0.0 ? sc / sw : 0.0, t = 1.0;
   if (L > ${EYE.hi.toFixed(4)}) t = max(${EYE.min.toFixed(3)}, pow(${EYE.hi.toFixed(4)} / L, ${EYE.down.toFixed(3)}));
@@ -754,6 +784,11 @@ void main() {
 export const blockOf = (k, scale) => Math.max(2, Math.floor(k * scale + 0.5));
 /** A copy b times smaller: its width and height (post.js upTables). */
 export const smallOf = (w, h, b) => [Math.ceil(w / b), Math.ceil(h / b)];
+/** The eye's chain for a w x h picture: the meter's size (blocks of blockOf(EYE.block, w / 320)), the step down to at most EYE.cells (k, at most 8) and its size. */
+export function eyeChain(w, h) {
+  const [mw, mh] = smallOf(w, h, blockOf(EYE.block, w / 320)), k = Math.min(8, Math.max(1, Math.ceil(mw / EYE.cells[0]), Math.ceil(mh / EYE.cells[1])));
+  return [mw, mh, k, Math.ceil(mw / k), Math.ceil(mh / k)];
+}
 
 export class GpuPost {
   /** On a card (context.js gpuDevice's): the programs. Throws where one won't build or the card has no float targets. */
@@ -1050,14 +1085,17 @@ export class GpuPost {
     return { tex: U, k: o.k, b, scale: o.scale, cross: X, crossK: o.cross, cb };
   }
   /**
-   * The eye (hdr-look.js EYE): the picture metered into EYE.cells, then the exposure eased toward its target from the last one, dt seconds on (the next one snapped when
-   * eyeSnap is set). All on the card: { tex } for boundary() to read, the newest of two 1 x 1 float textures. Null on a byte frame.
+   * The eye (hdr-look.js EYE): the picture metered down a chain to 1 x 1 (eyeChain: every pixel into blocks, their sums into at most EYE.cells, those into the eye), and the
+   * exposure eased toward its target from the last one, dt seconds on (the next one snapped when eyeSnap is set). All on the card: { tex } for boundary() (or the grade pass,
+   * compose-gl.js) to read, the newest of two 1 x 1 float textures. Null on a byte frame unless `bytes` (the grade pass takes the exposure there: a walk's cover, a byte frame).
    */
-  eye(F, dt) {
-    if (F.colorMode !== 'hdr') return null;
-    const [cx, cy] = EYE.cells, M = this.small('eyeM', cx, cy), A = [this.small('eyeA', 1, 1), this.small('eyeB', 1, 1)], from = A[this.eyeAt], to = A[1 - this.eyeAt], snap = this.eyeSnap;
-    this.smallPass(F, 'eyeMeter', M, null, null);
-    this.smallPass(F, 'eyeAdapt', to, { [PU.a]: M.tex, [PU.b]: from.tex }, () => this.gl.uniform2f(this.loc('uDt'), dt, snap ? 1 : 0));
+  eye(F, dt, bytes = false) {
+    if (F.colorMode !== 'hdr' && !bytes) return null;
+    const [mw, mh, k, dw, dh] = eyeChain(F.w, F.h), M = this.small('eyeM', mw, mh), D = this.small('eyeD', dw, dh);
+    const A = [this.small('eyeA', 1, 1), this.small('eyeB', 1, 1)], from = A[this.eyeAt], to = A[1 - this.eyeAt], snap = this.eyeSnap;
+    this.smallPass(F, 'eyeMeter', M, null, () => this.i2('uB', blockOf(EYE.block, F.w / 320), 0));
+    this.smallPass(F, 'eyeDown', D, { [PU.a]: M.tex }, () => this.i2('uK', k, 0));
+    this.smallPass(F, 'eyeAdapt', to, { [PU.a]: D.tex, [PU.b]: from.tex }, () => this.gl.uniform2f(this.loc('uDt'), dt, snap ? 1 : 0));
     this.eyeAt = 1 - this.eyeAt; this.eyeSnap = false;
     return to;
   }

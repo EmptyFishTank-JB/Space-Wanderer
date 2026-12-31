@@ -20,6 +20,8 @@ import { gpuPost } from '../render/gpu/post-gl.js';
 import { drawDevice } from '../render/gpu/device-canvas.js';
 import { bloomOptions, bloomHdrOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { HDR_LOOK, glareOptions } from '../render/hdr-look.js';
+import { gradeTarget, gradeUniform, GradeMix, GRADE_STRENGTH } from '../render/grade.js';
+import { gradeState } from './grade-context.js';
 import { v3, fromBody } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
 import { planRun, starIz, worthSending } from './gpu-worlds.js';
@@ -398,6 +400,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     const used = new Set(); // (the frames the end drew in besides F: the finer frame's passes and the render scale's are one frame's)
     // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
     const tu = toneUniform(P.tone, P.exposure), quant = fx ? fx.quant : P.quant, hdr = !!X && F.colorMode === 'hdr';
+    // (the eye, graphics setting AUTO EXPOSURE (on unless a view says off) with TONE MAPPING FILMIC: a float frame's boundary takes its exposure; where a cover is laid over the view after
+    // the boundary (the walk's interior) or the frame is bytes, the eye meters the picture just before the grade pass, which takes the exposure: eyeLate)
+    const ae = !!X && !!tu && HDR_LOOK.eye && P.autoExposure !== false && !P.feed, eyeLate = ae && (!hdr || !!(X && o.cover && o.cover.width === F.w && o.cover.height === F.h));
+    const eNow = performance.now();
+    this.eyeDt = this.eyeT == null ? 0 : Math.max(0, (eNow - this.eyeT) / 1000);
+    if (!P.feed) this.eyeT = eNow; // (the aft camera's frames, drawn between the main view's, neither meter the eye nor step its clock)
+    this.eyeInBoundary = ae && !eyeLate;
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
     // The view outside ends first as it would alone (its tone curve; a float frame's boundary, glare and eye), the cover is laid over it, then the picture's own effects run on the two as one:
     // the order the app's effects on the processor had (they read the canvas the interior was drawn on), now on the card)
@@ -427,6 +436,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (a second view for a texture, card-feed.js (P.feed: the Beetle's aft camera): its picture stays in its own frame for the main view to sample; nothing put on a page canvas, and the main
     // frame's notes (the effects done, the palette, the card's picture on the canvas) left alone)
     if (P.feed) { merge(); this.shown = null; this.tailOnCard = true; return; }
+    this.gradeOnCard(o, C, X, G2, eyeLate, quant);
     if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
     frameState.fxDone = fx ? done : null;
     const cv = C.present(G2);
@@ -452,14 +462,29 @@ export class GraphicsRenderer extends SpaceRenderer {
    * when OFF) and the eye's exposure (TONE MAPPING FILMIC; its clock is the page's, so a still clock holds it). Small passes only, nothing read back. ?hdrlook=1: neither.
    */
   hdrLook(X, G, fx, tu, P) {
-    const now = performance.now(), dt = this.eyeT == null ? 0 : (now - this.eyeT) / 1000;
-    this.eyeT = now;
     if (!HDR_LOOK.look) { this.stats.hdrLook = null; return null; }
     // (the BLOOM row: the app's effects' own (fx) where the card ends the picture's effects, else the flight's options (P.bloom: a view whose bloom the app does after, on bytes))
-    const lvl = fx ? fx.bloom : (P && P.bloom) | 0, go = lvl ? glareOptions(lvl, fx ? fx.scale : this.scale || 1) : null, eye = tu && HDR_LOOK.eye ? X.eye(G, Math.max(0, dt)) : null;
+    // (the eye here only where the boundary takes its exposure (gpuTail's eyeInBoundary: AUTO EXPOSURE on, no cover laid after); its clock gpuTail's)
+    const lvl = fx ? fx.bloom : (P && P.bloom) | 0, go = lvl ? glareOptions(lvl, fx ? fx.scale : this.scale || 1) : null, eye = tu && this.eyeInBoundary ? X.eye(G, this.eyeDt || 0) : null;
     const look = { glare: go ? X.glare(G, go, eye) : null, eye };
     this.stats.hdrLook = { glare: go ? go.levels : 0, cross: !!(go && go.cross), eye: !!look.eye };
     return look;
+  }
+  /**
+   * The color grade (src/render/grade.js, graphics setting COLOR GRADING; P.grade, none where a view does not say) for where the camera is (grade-context.js), eased over time, and the
+   * eye's exposure where the float frame's boundary did not take it (eyeLate: the eye metered here, on the picture with the walk's cover in it, or a byte frame's): one pass of the
+   * frame, after the tone curve and before the palette. None at all where the grade is neutral and the eye not taken here. stats.grade: what it did.
+   */
+  gradeOnCard(o, C, X, G, eyeLate, quant) {
+    const P = o.post, k = GRADE_STRENGTH[P.grade] ?? 0;
+    this.stats.grade = null;
+    const eye = eyeLate ? X.eye(G, this.eyeDt || 0, true) : null;
+    if (!(k > 0) && !eye) return;
+    const st = gradeState(o, this.stats.gpuUnder && this.stats.gpuUnder.ok ? this.stats.gpuUnder.depth : null);
+    const mix = this.gradeMix || (this.gradeMix = new GradeMix());
+    const v = mix.step(gradeTarget(st), performance.now()), u = gradeUniform(v, k, !!eye, this.gradeU || (this.gradeU = new Float32Array(16)));
+    if (u) C.grade(G, u, eye ? eye.tex : null, !quant);
+    this.stats.grade = { k, eye: !!eye, pass: !!u, ctx: { night: +st.night.toFixed(2), sunset: +st.sunset.toFixed(2), giant: st.giant ? `${st.giant.kind}:${st.giant.k.toFixed(2)}:${st.giant.deep.toFixed(2)}` : null, under: st.under ? +st.under.deep.toFixed(2) : null, walk: st.walk, jump: +st.jump.toFixed(2), alert: +st.alert.toFixed(2) } };
   }
   /**
    * The weather at the eye this frame (unified terrain stage 4, wx-here.js): the world under the eye with an air, its column's rain and snow and the ground's wet and snow from the column's history,

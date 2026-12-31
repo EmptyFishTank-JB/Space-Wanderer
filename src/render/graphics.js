@@ -35,6 +35,8 @@ export const GFX = [
   { id: 'fringes', label: 'COLOR FRINGES', values: FILM_LOOKS, names: FILM_NAMES, note: 'COLORS SPLIT A LITTLE TOWARD THE EDGES, AS THROUGH A CHEAP LENS' },
   { id: 'corners', label: 'DARK CORNERS', values: FILM_LOOKS, names: FILM_NAMES, note: 'THE CORNERS OF THE PICTURE A SHADE DARKER' },
   { id: 'tone', label: 'TONE MAPPING', values: ['off', 'filmic'], names: ['OFF', 'FILMIC'], note: 'GPU: BRIGHT LIGHTS ROLL OFF TOWARD WHITE INSTEAD OF CLIPPING' },
+  { id: 'grade', label: 'COLOR GRADING', values: [0, 1, 2], names: ['OFF', 'SUBTLE', 'FULL'], note: 'GPU: COLORS BY PLACE AND MOOD: COLD IN THE ICE GIANT, AMBER IN MAVIS, WARM AT SUNSET' },
+  { id: 'autoExposure', label: 'AUTO EXPOSURE', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: THE EYE ADAPTS: A DARK HANGAR OPENS IT, SUNLIGHT DAZZLES THEN SETTLES. NEEDS FILMIC' },
   { id: 'bakedLight', label: 'BAKED LIGHTING', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: THE ROVER\'S OCCLUSION AND BOUNCE LIGHT, BAKED IN BLENDER' },
   { id: 'planetshine', label: 'PLANETSHINE', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: A WORLD LIGHTS SHIPS NEAR IT IN ITS OWN COLOR, AND ITS SHADOW HIDES THE STAR' },
   { id: 'palette', label: 'PALETTE', values: ['off', 'c256', 'c64', 'c16', 'gray', 'amber', 'green'], names: ['OFF', '256 COLORS', '64 COLORS', '16 COLORS', '4 GRAYS', 'AMBER', 'GREEN'], note: 'THE 3D IN FEWER COLORS: A 256 OR 64 CUBE, 16 OF ITS OWN, 4 GRAYS, AMBER, GREEN' },
@@ -54,15 +56,15 @@ export const NOT_HERE = 'DLSS, XESS, FSR 2+, RAY TRACING, LIVE GLOBAL ILLUMINATI
  * renderer (yours to pick).
  */
 export const PRESETS = {
-  LOW: { tone: 'filmic', bakedLight: true, planetshine: true, renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', clouds3d: 'low', dof: false },
-  MEDIUM: { tone: 'filmic', bakedLight: true, planetshine: true, renderScale: 1.5, aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'low', dof: false },
-  HIGH: { tone: 'filmic', bakedLight: true, planetshine: true, renderScale: 2, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
-  ULTRA: { tone: 'filmic', bakedLight: true, planetshine: true, renderScale: 2, aa: 'ssaa', bloom: 2, fog: 'pixels', shafts: true, ao: true, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
+  LOW: { tone: 'filmic', grade: 2, autoExposure: true, bakedLight: true, planetshine: true, renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', clouds3d: 'low', dof: false },
+  MEDIUM: { tone: 'filmic', grade: 2, autoExposure: true, bakedLight: true, planetshine: true, renderScale: 1.5, aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'low', dof: false },
+  HIGH: { tone: 'filmic', grade: 2, autoExposure: true, bakedLight: true, planetshine: true, renderScale: 2, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
+  ULTRA: { tone: 'filmic', grade: 2, autoExposure: true, bakedLight: true, planetshine: true, renderScale: 2, aa: 'ssaa', bloom: 2, fog: 'pixels', shafts: true, ao: true, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
 };
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 /** A new player's settings: the picture as it always was (the render scale and the film's parts from their own keys), on the processor. */
-const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, tone: 'filmic', bakedLight: true, planetshine: true, navGrid: false, renderer: 'software' };
+const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, tone: 'filmic', grade: 2, autoExposure: true, bakedLight: true, planetshine: true, navGrid: false, renderer: 'software' };
 let held = { ...DEFAULTS }, auto = false;
 try {
   const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');

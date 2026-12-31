@@ -1,0 +1,57 @@
+// Where the camera is, for the color grade (src/render/grade.js gradeTarget): each context's weight, 0..1, worked out from the frame's options each frame (render-post.js gpuTail).
+//   giant   inside a giant's air (under its cloud tops' CLOUD_KM): the ice giant's cold grade, Mavis 1102's amber, any other's warm one; `deep` from its decks on down
+//   night   near a world (in its air, or a few hundred km over an airless one) with its star below the horizon
+//   sunset  in a world's air with its star low: up from just under the horizon, gone by about 17 degrees up
+//   under   under a sea (gpu-under.js's depth, m): the water's grade, deeper by 80 m
+//   walk    the walk's place (view.js hands it over with the walk's cover: o.gradeWalk)
+//   jump    Continuum's jump (o.jump): its share of the picture (1 less the system's)
+//   alert   the HUD's alert (hudstate.js S.alert, handed over by setGradeAlert: a frame late, eased anyway)
+// Pure: the bodies' numbers only (positions in km, the star at the origin), so the tests can run it in Node.
+import { CLOUD_KM, airDepth } from './render.js';
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const GIANTS = ['gas_giant', 'ice_giant'];
+
+let alertNow = 0, alertAt = -Infinity;
+const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** The HUD's alert this frame (0 calm .. 1 act now), for the next frame's grade. */
+export function setGradeAlert(a, now = clock()) { alertNow = Number.isFinite(a) ? clamp01(a) : 0; alertAt = now; }
+/** The alert as last handed over, or 0 once the HUD has not said for half a second (on foot, in a menu: no HUD drawn). */
+export const gradeAlert = (now = clock()) => (now - alertAt < 500 ? alertNow : 0);
+
+/** A giant's kind of grade: the ice giant's, Mavis 1102's, or the warm one. */
+export const giantKind = (b) => (b.type === 'ice_giant' ? 'ice' : b.b && b.b.authored === 'mavis' ? 'mavis' : 'warm');
+/** The sunset's weight for the star's cosine over the horizon. */
+export const sunsetK = (sunUp) => smooth(-0.14, 0.0, sunUp) * (1 - smooth(0.1, 0.3, sunUp));
+/** The night side's weight for the star's cosine over the horizon. */
+export const nightK = (sunUp) => smooth(-0.04, -0.24, sunUp);
+
+/**
+ * The contexts' weights for a frame: o (the frame's options: scene, cam, jump, gradeWalk), underM (m under a sea, gpu-under.js's depth; null where not under one).
+ * Returns gradeTarget's argument: { night, sunset, giant, under, walk, jump, alert }.
+ */
+export function gradeState(o, underM = null) {
+  const s = { night: 0, sunset: 0, giant: null, under: null, walk: o.gradeWalk || null, jump: 0, alert: gradeAlert() };
+  if (o.jump && o.jump.jv) s.jump = clamp01(1 - (o.jump.jv.sceneK ?? 1));
+  if (underM != null && underM > 0) s.under = { k: smooth(0, 1.5, underM), deep: smooth(8, 80, underM) };
+  const sc = o.scene, cam = o.cam;
+  if (!sc || !cam || !sc.bodies) return s;
+  let solidB = null, solidAlt = Infinity, giantB = null, giantAlt = Infinity;
+  for (const b of sc.bodies) {
+    if (b.kind === 'star' || !b.c || !(b.R > 0)) continue;
+    const alt = len(sub(cam.p, b.c)) - b.R;
+    if (GIANTS.includes(b.type)) { if (alt < giantAlt) { giantAlt = alt; giantB = b; } } else if (alt < solidAlt) { solidAlt = alt; solidB = b; }
+  }
+  if (giantB && giantAlt < CLOUD_KM) s.giant = { kind: giantKind(giantB), k: smooth(CLOUD_KM, CLOUD_KM * 0.4, giantAlt), deep: smooth(40, -120, giantAlt) };
+  if (solidB) {
+    const up = sub(cam.p, solidB.c), r = len(up), Lr = len(cam.p), sunUp = Lr > 0 && r > 0 ? -(up[0] * cam.p[0] + up[1] * cam.p[1] + up[2] * cam.p[2]) / (r * Lr) : 1;
+    const air = solidB.atmosphere && solidB.atmosphere !== 'none', D = air ? airDepth(solidB) : 0;
+    const near = air ? 1 - smooth(D, 3 * D, solidAlt) : 1 - smooth(30, 300, solidAlt);
+    s.night = near * nightK(sunUp);
+    if (air) s.sunset = (1 - smooth(0.5 * D, 1.5 * D, solidAlt)) * sunsetK(sunUp) * (solidB.atmosphere === 'thin' ? 0.6 : 1);
+  }
+  return s;
+}

@@ -38,14 +38,17 @@ export function glareWeights(o) {
 }
 
 /**
- * The eye. Its meter: the picture in 16 x 9 cells, 6 x 6 samples a cell, each sample's luminance (linear light, Rec. 709) counted when it is lit (over `lit`: black sky and
- * unlit hull are not what an eye adapts to), as the mean of its log; cells weighted toward the middle. L is the lit samples' log-average, cover their share.
+ * The eye. Its meter: a chain down to 1 x 1 on the card, every pixel counted: the picture in blocks of `block` pixels at 1X (the render scale's times that: 80 x 45 blocks at any
+ * scale), up to samples x samples pixels a block (all of them up to that size), each pixel's luminance (linear light, Rec. 709) counted when it is lit (over `lit`: black sky and
+ * unlit hull are not what an eye adapts to), as the mean of its log; blocks weighted toward the middle; their sums added into at most `cells` and those into the eye.
+ * L is the lit pixels' log-average, cover their share.
  * Its target: 1 while L is in [lo, hi]; above hi, (hi / L) ^ down (never under min); under lo, (lo / L) ^ up (never over max); drawn toward 1 where little is lit
- * (cover under coverLo: 1; over coverHi: all of it). Its pace: the exposure eases (in its log) with a time constant of tauDown seconds toward a darker exposure (a bright
- * view) and tauUp toward a brighter one (the dark), and is snapped to its target after a gap over `gap` seconds (a pause, a menu, a new scene) or when it holds nothing yet.
+ * (cover under coverLo: 1; over coverHi: all of it), so deep space stays black and its stars stay points. Its pace: the exposure eases (in its log) with a time constant of
+ * tauDown seconds toward a darker exposure (a bright view: the eye's light adaptation, quick) and tauUp toward a brighter one (the dark: slower, as the eye's own is), and is
+ * snapped to its target after a gap over `gap` seconds (a pause, a menu, a new scene) or when it holds nothing yet. Graphics setting AUTO EXPOSURE (off: held at 1).
  */
 export const EYE = {
-  cells: [16, 9], samples: 6, lit: 0.003, center: 0.6,
+  cells: [16, 9], block: 4, samples: 6, lit: 0.003, center: 0.6,
   lo: 0.025, hi: 0.22, up: 0.4, down: 0.7, min: 0.35, max: 1.2,
   coverLo: 0.04, coverHi: 0.4,
   tauDown: 0.55, tauUp: 2.2, gap: 1,
@@ -68,21 +71,23 @@ export function eyeStep(e, t, dt, E = EYE) {
 /** A cell's weight toward the middle of the picture (u, v: the cell's middle in 0..1). */
 export const eyeWeight = (u, v, E = EYE) => 1 - E.center * Math.min(1, ((u - 0.5) ** 2 + (v - 0.5) ** 2) / 0.5);
 /**
- * The eye's meter in JS over a picture of linear light (rgb: Float32Array of w x h x 3): { L, cover } as the card's two passes take them (the cells, their samples at the
- * same places, the weights). For the tests.
+ * The eye's meter in JS over a picture of linear light (rgb: Float32Array of w x h x 3): { L, cover } as the card's chain takes them (the blocks for the render scale w / 320,
+ * the same pixels in each, the weights). For the tests.
  */
 export function eyeMeter(rgb, w, h, E = EYE) {
-  const [cx, cy] = E.cells, n = E.samples;
+  const b = Math.max(2, Math.floor(E.block * (w / 320) + 0.5)), mw = Math.ceil(w / b), mh = Math.ceil(h / b), n = Math.min(b, E.samples), st = b / n;
   let sw = 0, sl = 0, sc = 0;
-  for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) {
-    let lg = 0, lit = 0;
-    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
-      const x = Math.min(w - 1, Math.floor(((i + (a + 0.5) / n) * w) / cx)), y = Math.min(h - 1, Math.floor(((j + (b + 0.5) / n) * h) / cy)), k = (y * w + x) * 3;
-      const l = E.luma[0] * rgb[k] + E.luma[1] * rgb[k + 1] + E.luma[2] * rgb[k + 2];
+  for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) {
+    let lg = 0, lit = 0, cnt = 0;
+    for (let q = 0; q < n; q++) for (let a = 0; a < n; a++) {
+      const x = i * b + Math.floor((a + 0.5) * st), y = j * b + Math.floor((q + 0.5) * st);
+      if (x >= w || y >= h) continue;
+      const k = (y * w + x) * 3, l = E.luma[0] * rgb[k] + E.luma[1] * rgb[k + 1] + E.luma[2] * rgb[k + 2];
+      cnt++;
       if (l > E.lit) { lg += Math.log(Math.min(l, 64)); lit++; }
     }
-    const wt = eyeWeight((i + 0.5) / cx, (j + 0.5) / cy, E);
-    sw += wt * n * n; sl += wt * lg; sc += wt * lit;
+    const wt = eyeWeight((i + 0.5) / mw, (j + 0.5) / mh, E);
+    sw += wt * cnt; sl += wt * lg; sc += wt * lit;
   }
-  return { L: sc > 0 ? Math.exp(sl / sc) : 0, cover: sc / sw };
+  return { L: sc > 0 ? Math.exp(sl / sc) : 0, cover: sw > 0 ? sc / sw : 0 };
 }
