@@ -260,7 +260,7 @@ function fetchBuildId() {
   try {
     if (buildId || idPending || typeof fetch !== 'function' || typeof location === 'undefined') return;
     idPending = true; // (the warm-up waits a moment for it: a kept skip is looked up by it)
-    fetch('precache-manifest.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { const m = /"version":\s*"([0-9a-f]+)"/.exec(t); if (m) setGpuBuildId(m[1]); }).catch(() => { /* no list: the code's own text keys it */ }).finally(() => { idPending = false; });
+    fetch(new URL('../../../precache-manifest.js', import.meta.url), { cache: 'no-store' }) /* (the app's root, from this module: a page under dev/ found it too, not a 404) */.then((r) => (r.ok ? r.text() : '')).then((t) => { const m = /"version":\s*"([0-9a-f]+)"/.exec(t); if (m) setGpuBuildId(m[1]); }).catch(() => { /* no list: the code's own text keys it */ }).finally(() => { idPending = false; });
   } catch { /* no fetch */ }
 }
 /** The passes left on the processor, as { feature, name, why, ms, kept }, for the note, the diagnostics and the benchmark. */

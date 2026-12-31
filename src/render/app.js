@@ -22,6 +22,7 @@ export const CARD_MISS_FRAMES = 3;
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk } from './graphics.js';
 import { gpuDecide, gpuFrameWanted, frameState, gpuFrameTook } from './gpu/context.js';
 import { gpuPost } from './gpu/post-gl.js';
+import { drawDevice } from './gpu/device-canvas.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
 import { bloomOptions, SHARPEN_OPTIONS } from './picture-fx.js';
 import { PictureHold } from './hold.js';
@@ -224,9 +225,9 @@ export class TerrariumRenderer {
     const X = frameOn ? gpuPost() : null, plan = X ? filmPlan(fb.width, fb.height, w, h, filmSettings(), upscale, menuFx) : null;
     if (plan) {
       try {
-        const c = X.filmLook(fb, { ...plan.P, mw: plan.mw, mh: plan.mh, filter: plan.filter, n: plan.n, t: now, stamp });
+        const c = X.filmLook(fb, { ...plan.P, mw: plan.mw, mh: plan.mh, filter: plan.filter, n: plan.n, t: now, stamp, exact: plan.smoothOut });
         ctx.imageSmoothingEnabled = plan.smoothOut;
-        ctx.drawImage(c, 0, 0, w, h);
+        drawDevice(ctx, c, 0, 0, w, h); // (the look's corner of the card's canvas: gpu/device-canvas.js)
         ctx.imageSmoothingEnabled = false;
         if (menuFx) menuLook(ctx, w, h, now, menuFx);
         return;

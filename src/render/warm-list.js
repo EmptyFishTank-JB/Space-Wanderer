@@ -34,7 +34,8 @@ import { floraWanted } from '../flight/flora.js';
 import { GpuTerrain, gpuTerrain } from '../flight/gpu-terrain-draw.js';
 import { terrainWanted } from '../flight/gpu-terrain.js';
 import { MAT_N } from '../flight/gpu-terrain-materials.js';
-import { gpuAir } from '../flight/gpu-air-draw.js';
+import { gpuAir, GpuAir } from '../flight/gpu-air-draw.js';
+import { warmFlashes } from '../flight/gpu-lightning-draw.js';
 import { CloudMap } from '../flight/gpu-cloudmap-draw.js';
 
 /** The worlds' card is drawing: the GPU chosen and its warm-up done. */
@@ -53,6 +54,8 @@ export const WARM_LIST = [
   { id: 'props', name: 'TRACKSIDE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuProps(d), run: () => !!gpuProps() },
   { id: 'precip', name: 'RAIN AND SNOW', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuPrecip(d), run: () => !!gpuPrecip() },
   { id: 'giant-clouds', name: 'GIANT CLOUDS', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => new CloudMap(d), run: () => { const A = gpuAir(); return !!(A && A.cloudMap()); } }, // (the air's cloud map: its program and its half-float array, made the first time a giant's air is marched)
+  // (the 3D lightning's and the wisps' programs, built on the first flash, the first wisps, in a giant's air: 20 ms stopped on the strike's frame on SwiftShader. docs/engine/giant-perf.md)
+  { id: 'giant-lightning', name: 'LIGHTNING', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => { const g = new GpuAir(d); warmFlashes(g); g.wispProg(); }, run: () => { const A = gpuAir(); return !!(A && warmFlashes(A) && A.wispProg()); } },
   { id: 'terrain', name: 'TERRAIN', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && terrainWanted(e.search), make: (d) => new GpuTerrain(d), run: () => !!gpuTerrain(),
     *more() { const T = gpuTerrain(); for (let i = 0; T && T.mats && T.mats.count < MAT_N && i < 100000; i++) { T.mats.step(); yield; } } },
   // the galaxy map's own card

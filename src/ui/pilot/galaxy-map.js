@@ -203,19 +203,35 @@ export function galaxyMapOps(pl) {
   }
   // the Milky Way's map: the galaxy's own stars by the zoom tiers to a budget (src/flight/galview.js), each star's
   // record kept while you're in the same system with the same drive
-  let mwField = null, mwRecsKey = '';
+  let mwField = null, mwRecsKey = '', galStamp = 0, mwRecsCut = false; // (galStamp: galaxyData's frame; mwRecsCut: the records let go during it)
   const mwRecs = new Map();
   const MW_MARKS = landmarks(MW1_REGIONS);
+  /**
+   * A star's record on the map. A class, its station a getter on the prototype: an object literal with a getter of its own (a closure a record) is made by V8 with
+   * slow (dictionary) properties, and the map reads and writes a dozen fields of each of its 12,000 records every frame (docs/engine/cpu-frame.md). Every field the
+   * map and its drawing give a record later is declared here, in one order, so all records share one fast shape.
+   */
+  class MwRec {
+    constructor(s, seed, d, cls, who) {
+      this.id = s.id; this.pos = s.pos; this.cls = s.cls; this.color = hex(cls.color || '#ffffff'); this.d = d; this.fuel = pl.jumpFuelNow(d); this.reach = d <= pl.jumpRange();
+      this.inhabited = !!who; this.faction = who && who.faction; this.frontier = !!(who && who.frontier); this.scoop = !!cls.scoopable; this.name = null; this.lines = null; this.raw = s; this.vis = 0;
+      this._seed = seed; this._who = who; this._stn = undefined;
+      // (set later: galaxyData, panels.js, galmw.js, render/gpu/mapstars.js)
+      this.exempt = false; this.isHere = undefined; this.filtered = false; this.onRoute = false; this.hidden = false; this.mcolor = null; this.labelA = 0; this.pop = undefined;
+      this.at = null; this.foot = null; this.rpx = 0; this.mark = undefined; this.flag = undefined; this._ds = undefined;
+      this._in = 0; // (galaxyData's frame stamp: in this frame's stars)
+    }
+    /** Whether it has a station: looked for only when something asks. */
+    get station() { if (this._stn === undefined) this._stn = this._who ? !!stationIn(this._seed, this.id, data.space) : false; return this._stn; }
+  }
   /** A star as the Milky Way's map has it: as the map's records are, its station looked for only when something asks. */
   function mwRec(s) {
     let r = mwRecs.get(s.id);
     if (r) return r;
     const seed = pl.session.seed, here = pl.session.scene.sys.pos;
     const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
-    let stn;
-    r = { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel: pl.jumpFuelNow(d), reach: d <= pl.jumpRange(), inhabited: !!who, faction: who && who.faction, frontier: !!(who && who.frontier), scoop: !!cls.scoopable, name: null, lines: null, raw: s, vis: 0,
-      get station() { if (stn === undefined) stn = who ? !!stationIn(seed, s.id, data.space) : false; return stn; } };
-    if (mwRecs.size > 20000) mwRecs.clear();
+    r = new MwRec(s, seed, d, cls, who);
+    if (mwRecs.size > 20000) { mwRecs.clear(); mwRecsCut = true; }
     mwRecs.set(s.id, r);
     return r;
   }
@@ -235,7 +251,20 @@ export function galaxyMapOps(pl) {
    * each faded by how far in it it is; Sol, the pick, the jump and the route's stops always (and Sagittarius A*); the
    * names where the spec writes them; the lanes from where you are; the landmarks.
    */
-  const pre = { key: '', i: 0, done: false, list: null };
+  const pre = { key: '', i: 0, done: false, list: null, r: 0, recs: false, lanes: false };
+  /** The key the stars' records are kept under (the system, the ship's type, its reach and its jump's fuel), and the lanes' (galaxyData's own, shared with the prewarm). */
+  const recsKey = () => `${pl.session.scene.sys.id}|${pl.shipType().id}|${pl.jumpRange()}|${pl.jumpFuelNow(10).toFixed(5)}`;
+  const lanesKey = (F, MM) => `${pl.session.scene.sys.id}:${JSON.stringify(F)}:${MM.mode}:${(MM.hidden[MM.mode] || []).join(',')}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(pl.session.ship.fuel * 100)}`;
+  /** The lanes the prewarm made ({ key, list }), taken by the map's first frame if the key still holds. */
+  let lanesAhead = null;
+  /** The near stars the lanes are worked out among (the 400 nearest, as the old map's lanes take: within 30 ly round Sol, farther where the stars are sparse), their records and what the filter hides. */
+  function laneStars(seed, here, F, MM) {
+    let ring = neighbors(seed, here, 30, data.space);
+    if (ring.length < 400) ring = neighbors(seed, here, 60, data.space);
+    const near = ring.filter((s) => s.id !== pl.session.scene.sys.id).slice(0, 400).map(mwRec);
+    for (const s of near) s.hidden = hiddenOnMap(F, MM, s);
+    return near;
+  }
   /**
    * The map's first frame made ready while it is shut (docs/engine/arrival-hitch.md): its star field brought up to the view it opens on (round where you are, or during a
    * jump's tunnel round where you are going), the cubes made `ms` a frame (galview.js starField's own budget), then the populations of the settled stars it chose worked
@@ -246,8 +275,8 @@ export function galaxyMapOps(pl) {
     if (!S || !S.scene || (pl.panel && pl.panel.kind === 'galaxy')) return;
     const J = S.jump && S.jump.kind !== 'cross' && S.jump.to ? S.jump : null, seed = S.seed;
     const sys = J ? { id: J.toSystemId, pos: J.to } : S.scene.sys, key = `${seed}|${sys.id}`;
-    if (pre.key !== key) { pre.key = key; pre.i = 0; pre.done = false; pre.list = null; }
-    if (pre.done) return;
+    if (pre.key !== key) { pre.key = key; pre.i = 0; pre.done = false; pre.list = null; pre.r = 0; pre.recs = false; pre.lanes = false; lanesAhead = null; }
+    if (pre.done) { if (!J) recsAhead(ms); return; }
     const t0 = performance.now(), sol = sys.id === 'real:sol';
     if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
     const cam = { focus: focusFor(sys.pos, sol), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sol ? 0 : 1, dropTo: sol ? 0 : 1 }; // (galaxyData's opening camera)
@@ -261,7 +290,36 @@ export function galaxyMapOps(pl) {
     for (; pre.i < drawn.length && performance.now() - t0 < ms; pre.i++) { const st = drawn[pre.i].st; if (st && inhabited(seed, st)) popOf(st); }
     if (pre.i >= drawn.length) pre.done = true;
   }
+  /**
+   * The map's first frame made lighter still (docs/engine/hitches.md): once the populations are in, the records of the stars the field chose (mwRec: reach, fuel,
+   * whether settled), a slice a frame, under the key the map keeps them by, then the jump lanes from here (a few ms, in an idle moment where the browser has one).
+   * Only for where you are (in a jump's tunnel the records would be the old system's). The map takes them if nothing they hang on has changed, else makes its own as before.
+   */
+  function recsAhead(ms) {
+    if (typeof pl.shipType !== 'function' || typeof pl.jumpRange !== 'function' || typeof pl.jumpFuelNow !== 'function') return; // (a pilot without a ship's reach: nothing to key the records by)
+    const t0 = performance.now(), rk = recsKey();
+    if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; pre.r = 0; pre.recs = false; pre.lanes = false; lanesAhead = null; }
+    if (pre.lanes) return;
+    if (!pre.recs) {
+      const drawn = pre.list || [], here = pl.session.scene.sys.id;
+      for (; pre.r < drawn.length && performance.now() - t0 < ms; pre.r++) { const st = drawn[pre.r].st; if (st && st.id !== here) mwRec(st); }
+      if (pre.r < drawn.length) return;
+      pre.recs = true;
+    }
+    if (pre.lanesAsked || !routeSet().lanes) return;
+    pre.lanesAsked = true;
+    const make = () => {
+      pre.lanesAsked = false;
+      const S = pl.session;
+      if (!S || !S.scene || (pl.panel && pl.panel.kind === 'galaxy') || recsKey() !== mwRecsKey) return; // (opened meanwhile, or moved on: the map makes them itself)
+      const F = mapFilter(), MM = mapMode(), here = S.scene.sys.pos;
+      lanesAhead = { key: lanesKey(F, MM), list: jumpLanes(laneStars(S.seed, here, F, MM), here) };
+      pre.lanes = true;
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(make, { timeout: 1000 }); else make();
+  }
   mapPrewarm.state = pre; // (for the tests: the place it is making ready, how far it got)
+  const countShown = (stars) => { let n = 0; for (const s of stars) if (!s.isHere && !s.hidden && s.vis > 0.05) n++; return n; };
   function galaxyData() {
     const sc = pl.session.scene, seed = pl.session.seed, here = sc.sys.pos, sh = pl.session.ship;
     const cam = pl.panel.cam || (pl.panel.cam = { focus: focusFor(here, sc.sys.id === 'real:sol'), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sc.sys.id === 'real:sol' ? 0 : 1, dropTo: sc.sys.id === 'real:sol' ? 0 : 1 });
@@ -269,19 +327,20 @@ export function galaxyMapOps(pl) {
     if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
     mwField.f.update(v, tier, { budget: BUDGET });
     const drawn = mwField.f.drawn(); // (the chosen, and those just dropped, fading out: none pops)
-    const rk = `${sc.sys.id}|${pl.shipType().id}|${pl.jumpRange()}|${pl.jumpFuelNow(10).toFixed(5)}`;
-    if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; pl.panel.lanes = null; }
-    const stars = [];
-    for (const { st, w } of drawn) if (st.id !== sc.sys.id) { const r = mwRec(st); r.vis = starAlpha(v, tier, r.pos) * tier.k * w; r.exempt = false; stars.push(r); }
+    const rk = recsKey();
+    if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; pl.panel.lanes = null; lanesAhead = null; pre.r = 0; pre.recs = false; pre.lanes = false; }
+    const stars = [], stamp = ++galStamp; mwRecsCut = false;
+    for (const { st, w } of drawn) if (st.id !== sc.sys.id) { const r = mwRec(st); r.vis = starAlpha(v, tier, r.pos) * tier.k * w; r.exempt = false; r._in = stamp; stars.push(r); }
     // never culled, always pickable: Sol, the pick, the jump, the route's stops; and Sagittarius A*, a landmark
-    const have = new Map(stars.map((s) => [s.id, s]));
+    // (whether one is among the stars already: its record stamped this frame; looked for in the list only where the records were let go meanwhile, mwRec's cap)
+    const have = (id) => { const r = mwRecs.get(id); return r && r._in === stamp ? r : mwRecsCut ? stars.find((x) => x.id === id) : undefined; };
     for (const id of exemptIds({ hereId: sc.sys.id, selId: pl.panel.selId, jumpId: sh.jumpTo && sh.jumpTo.id, route: pl.session.route })) {
-      let s = have.get(id);
+      let s = have(id);
       if (!s) {
         let st = null;
         try { st = starById(seed, id, data.space); } catch { st = null; }
         if (!st) continue;
-        s = mwRec(st); stars.push(s); have.set(id, s);
+        s = mwRec(st); stars.push(s); s._in = stamp;
       }
       s.vis = 1; s.exempt = true;
     }
@@ -313,19 +372,13 @@ export function galaxyMapOps(pl) {
     let lanes = null;
     const laneA = 1 - smoothstep(150, 400, cam.dist);
     if (routeSet().lanes && laneA > 0) {
-      const lk = `${sc.sys.id}:${JSON.stringify(F)}:${MM.mode}:${(MM.hidden[MM.mode] || []).join(',')}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
-      if (!pl.panel.lanes || pl.panel.lanes.key !== lk) {
-        // (the 400 nearest, as the old map's lanes take: within 30 ly round Sol, farther where the stars are sparse)
-        let ring = neighbors(seed, here, 30, data.space);
-        if (ring.length < 400) ring = neighbors(seed, here, 60, data.space);
-        const near = ring.filter((s) => s.id !== sc.sys.id).slice(0, 400).map(mwRec);
-        for (const s of near) s.hidden = hiddenOnMap(F, MM, s);
-        pl.panel.lanes = { key: lk, list: jumpLanes(near, here) };
-      }
+      const lk = lanesKey(F, MM);
+      if (!pl.panel.lanes && lanesAhead && lanesAhead.key === lk) pl.panel.lanes = lanesAhead; // (made while the map was shut: mapPrewarm)
+      if (!pl.panel.lanes || pl.panel.lanes.key !== lk) pl.panel.lanes = { key: lk, list: jumpLanes(laneStars(seed, here, F, MM), here) };
       lanes = pl.panel.lanes.list;
     }
     const pv = sel >= 0 && !pl.panel.fp && !pl.panel.bm ? routePreview(stars[sel]) : null;
-    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: pl.jumpRange(), fuelRange, shown: stars.filter((s) => !s.isHere && !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
+    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: pl.jumpRange(), fuelRange, shown: countShown(stars), route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
       mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: 1, stemR: stemRadius(), markR: markRadius(), marker: marker(), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */

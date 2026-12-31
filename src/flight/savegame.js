@@ -14,6 +14,7 @@ import { arrivalDistance, ARRIVE } from './arrival.js';
 import { specFor } from './combat.js';
 import { typeOf } from './shiptypes.js';
 import { migrateFlightSave } from '../persist/rename-drives.js';
+import { writeLater, flushWrites, dropWrites } from '../persist/write-behind.js';
 import { packMarks, unpackMarks, wpNum, markById } from './waypoint.js';
 import { packPins, applyPins } from './terrain-version.js';
 import { iceGiantAt, keepNextWorld, nextWorldKept, releaseNextWorldsBut } from '../space/authored.js';
@@ -156,11 +157,15 @@ export function clearOfStar(scene, c) {
 }
 
 export function loadFlight(storage = globalThis.localStorage) {
+  flushWrites(); // (a save still waiting is written first)
   try { const o = migrateFlightSave(JSON.parse(storage && storage.getItem(FLIGHT_KEY))); return validSave(o) ? o : null; } catch { return null; }
 }
 export function saveFlight(o, storage = globalThis.localStorage) {
-  try { if (storage) storage.setItem(FLIGHT_KEY, JSON.stringify(o)); return true; } catch { return false; }
+  if (!storage) return false;
+  writeLater(storage, FLIGHT_KEY, () => JSON.stringify(o)); // (between frames: persist/write-behind.js; o is the packed flight, made now)
+  return true;
 }
 export function clearFlight(storage = globalThis.localStorage) {
+  dropWrites(FLIGHT_KEY); // (a save still waiting would bring it back)
   try { if (storage) storage.removeItem(FLIGHT_KEY); } catch { /* nothing to clear */ }
 }

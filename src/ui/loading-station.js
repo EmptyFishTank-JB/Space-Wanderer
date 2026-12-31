@@ -4,10 +4,9 @@
 // what the loading screen's STATION item waits for: the frame's passes and the station's are then built), and by the processor before that and on SOFTWARE.
 // A dozen pictures a second, as the menu draws its scenes. Nothing is read back (the picture goes onto the screen as the menu's does).
 import { v3 } from '../flight/world3d.js';
-import { solScene, EARTH_SHOT, aimed, placed, blackSky } from '../flight/menustages.js';
-import { MW1_SEED } from '../space/world.js';
+import { solScene, EARTH_SHOT, aimed, placed } from '../flight/menustages.js';
 import { MenuRenderer } from '../flight/menurender.js';
-import { skyFor } from '../render/sky.js';
+import { blankSky } from '../render/sky.js';
 import { gfx } from '../render/graphics.js';
 import { W as PW, H as PH } from '../render/gfx.js';
 
@@ -38,7 +37,7 @@ export function axisAt(stage, t) {
 export class LoadingStation {
   constructor(space) {
     this.stage = stageLoadingStation(space);
-    this.sky = this.stage ? blackSky(skyFor(MW1_SEED, this.stage.scene.sys, space)) : null;
+    this.sky = this.stage ? blankSky(this.stage.scene.sys) : null; // (black behind it: blackSky(skyFor(...)) as drawn, without making a whole sky first)
     this.R = this.stage ? new MenuRenderer() : null;
     this.cache = null; this.at = -1; this.t0 = null; this.onCard = false; this.ms = 0; this.failed = !this.stage;
   }

@@ -162,6 +162,7 @@ export function ring(ctx, c, cx, cy, r, a = 1) {
  */
 export function gridContext(g, k = 1) {
   if (!g.grid) installGrid(g);
+  if (g._kept) g._kept.length = 0;
   g.k = k; g.hair = 0;
   g.setTransform(k, 0, 0, k, 0, 0);
   g.imageSmoothingEnabled = false;
@@ -171,11 +172,21 @@ function installGrid(g) {
   g.grid = true;
   let m = null;
   const fill = g.fillRect.bind(g), draw = g.drawImage.bind(g);
-  for (const n of ['save', 'restore', 'translate', 'scale', 'rotate', 'transform', 'setTransform', 'resetTransform']) {
+  for (const n of ['translate', 'scale', 'rotate', 'transform', 'setTransform', 'resetTransform']) {
     if (typeof g[n] !== 'function') continue;
     const f = g[n].bind(g);
     g[n] = (...a) => { m = null; return f(...a); };
   }
+  // (save leaves the transform as it is, and restore puts back the one of its save: the matrix read then is kept on a stack beside the context's own, not read again
+  // with getTransform after every save and restore (a new DOMMatrix each time, most of this function's cost in a busy HUD: docs/engine/cpu-frame.md). A canvas whose
+  // size was set since its save has lost its states, so then the matrix is read again, as is one after a restore with no save of ours to match.)
+  const kept = [], cv = g.canvas;
+  if (typeof g.save === 'function' && typeof g.restore === 'function') {
+    const save = g.save.bind(g), restore = g.restore.bind(g);
+    g.save = () => { kept.push(m, cv ? cv.width : 0, cv ? cv.height : 0); return save(); };
+    g.restore = () => { const r = restore(); if (kept.length) { const h = kept.pop(), w = kept.pop(), was = kept.pop(); if (cv && (cv.width !== w || cv.height !== h)) { m = null; kept.length = 0; } else m = was; } else m = null; return r; };
+  }
+  g._kept = kept; // (emptied by gridContext: a frame's saves and restores that do not pair up are not carried into the next)
   const M = () => m || (m = g.getTransform());
   g.unturned = () => { const T = M(); return !(T.b || T.c); }; // (gfx.js snaps: rectangles land on whole texels only unturned)
   g.fillRect = (x, y, w, h) => {

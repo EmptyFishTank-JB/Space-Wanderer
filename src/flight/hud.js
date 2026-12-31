@@ -613,6 +613,13 @@ function shieldShell(id, polys) {
   shellOf.set(id, s);
   return s;
 }
+/** The shell's rings and meridians, unit directions (drawShield's grid: the same every call, made once; docs/engine/cpu-frame.md). */
+const SHIELD_GRID = (() => {
+  const grid = [];
+  for (const ph of [0.35, 0.7, 1.05, 1.4, 1.75, 2.1, 2.45, 2.8]) for (let i = 0; i < 40; i++) { const th = (i / 40) * Math.PI * 2; grid.push([Math.cos(ph), Math.sin(ph) * Math.cos(th), Math.sin(ph) * Math.sin(th)]); }
+  for (let m = 0; m < 10; m++) { const th = (m / 10) * Math.PI * 2; for (let i = 1; i < 28; i++) { const ph = (i / 28) * Math.PI; grid.push([Math.cos(ph), Math.sin(ph) * Math.cos(th), Math.sin(ph) * Math.sin(th)]); } }
+  return grid;
+})();
 /**
  * Where the shield's being struck, as a hologram round the hull (drawn at ox, oy with the hull's projection P =
  * cv.holo): the patch of the shell each hit lit, and ripples spreading out over it from the spot, ring after ring,
@@ -630,9 +637,7 @@ function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t, V = OWN_V
   const onShell = (d) => { const s = 1 / Math.hypot(d[0] / ax, d[1] / ay, d[2] / az); return [d[0] * s, d[1] * s, d[2] * s]; };
   // the bubble shows only where you're being fired on: round each hit, the patch of shell it struck lights up (in its
   // rings and meridians, fading with the distance from the spot and as the hit ages), and the ripples spread from it
-  const grid = [];
-  for (const ph of [0.35, 0.7, 1.05, 1.4, 1.75, 2.1, 2.45, 2.8]) for (let i = 0; i < 40; i++) { const th = (i / 40) * Math.PI * 2; grid.push([Math.cos(ph), Math.sin(ph) * Math.cos(th), Math.sin(ph) * Math.sin(th)]); }
-  for (let m = 0; m < 10; m++) { const th = (m / 10) * Math.PI * 2; for (let i = 1; i < 28; i++) { const ph = (i / 28) * Math.PI; grid.push([Math.cos(ph), Math.sin(ph) * Math.cos(th), Math.sin(ph) * Math.sin(th)]); } }
+  const grid = SHIELD_GRID;
   for (const hit of hits || []) {
     if (hit.age > 1.6) continue;
     const d = v3.norm(hit.dir), col = hit.shield ? [170, 225, 255] : [255, 120, 90], fade = 1 - hit.age / 1.6;

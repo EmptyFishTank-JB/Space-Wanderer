@@ -780,16 +780,20 @@ function rainNear(C, lat, lon) {
 }
 /** A world's texture from its look: its face's colors, and its clouds, glow and seas where the look has them. */
 function lookTexture(b, L, s) { return runSync(lookTextureGen(b, L, s)); }
+const LOOK_SLICE_MS = 1, sliceClock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 function* lookTextureGen(b, L, s) {
   const pal = L.palette, N = TEX_W * TEX_H;
   const data = new Uint8ClampedArray(N * 3);
   const clouds = L.clouds === 'face' ? new Uint8ClampedArray(N) : null, cloudK = L.cloudK ?? 235;
   const glow = L.glow ? new Uint8ClampedArray(N) : null; // (what glows of its own, 0..255)
   const sea = L.sea ? new Uint8Array(N) : null;
+  // (slices of LOOK_SLICE_MS, for plainTextureJob, the clock read every 16 texels: the whole map is 50 ms with a plain look and several times that with the cratered or
+  // noisier ones (the Moon's ~90 µs a texel here), so the old eight rows a slice were up to 70 ms in one frame: docs/engine/hitches.md. The texels are the same.)
+  let t0 = sliceClock();
   for (let j = 0; j < TEX_H; j++) {
-    if ((j & 7) === 7) yield; // (a slice every eight rows, for plainTextureJob: the whole map is 50 ms)
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < TEX_W; i++) {
+      if ((i & 15) === 0 && sliceClock() - t0 > LOOK_SLICE_MS) { yield; t0 = sliceClock(); }
       const lon = (i / TEX_W) * Math.PI * 2;
       const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
       const f = L.face(pal, s, x, y, z, b), c = f.c || f, k = j * TEX_W + i, o = k * 3;

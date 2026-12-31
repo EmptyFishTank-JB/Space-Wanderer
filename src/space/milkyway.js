@@ -259,6 +259,19 @@ const MAPS = new Map();
 export function galaxyMap(model = MODEL) {
   const hit = MAPS.get(model);
   if (hit) return hit;
+  return mapOf(model, bakeGalaxyMap(model));
+}
+/**
+ * A map baked elsewhere (src/space/galaxy-map-worker.js: off the main thread while the game's modules load, src/load.js) taken as the map of `model`:
+ * the same bytes galaxyMap would bake (bakeGalaxyMap, the one function). Ignored if the map is made already or the bytes are not a map's. Returns whether it was taken.
+ */
+export function adoptGalaxyMap(model, data) {
+  if (MAPS.has(model) || !MW_MODELS.includes(model) || !(data instanceof Uint8Array) || data.length !== MW.mapPx * MW.mapPx * 4) return false;
+  mapOf(model, data);
+  return true;
+}
+/** The density map's texels for `model` (RGBA, MW.mapPx square): what galaxyMap keeps. Pure: the worker and the main thread bake the same bytes. */
+export function bakeGalaxyMap(model = MODEL) {
   const N = MW.mapPx, data = new Uint8Array(N * N * 4), v2 = model !== 'milky-way-v1';
   // the bar's axis: from the core toward its near end, at azimuth BAR_PHI (its tip at longitude +28° from Sol)
   const nearEnd = fromPolar(1, BAR_PHI), ax = [nearEnd[0] - MW.core[0], nearEnd[1] - MW.core[1]];
@@ -269,6 +282,10 @@ export function galaxyMap(model = MODEL) {
     const a = w < 1 ? texelV1(x, y, ax) : null, b = w > 0 ? texelV2(x, y, ax) : null;
     for (let c = 0; c < 3; c++) data[o + c] = !b ? a[c] : !a ? b[c] : Math.round(a[c] + (b[c] - a[c]) * w);
   }
+  return data;
+}
+function mapOf(model, data) {
+  const N = MW.mapPx;
   const sample = (x, y) => {
     const u = (x - MW.core[0]) / MW.mapSize + 0.5, v = (y - MW.core[1]) / MW.mapSize + 0.5;
     if (!(u >= 0 && u < 1 && v >= 0 && v < 1)) return { r: 0, g: 0, b: 0 };

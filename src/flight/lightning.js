@@ -48,42 +48,69 @@ export function boltStart({ w = 40, h = 56, eta = 1.6, mode = 'down', seed = 1, 
 }
 function relax(st, iters) {
   // over-relaxed Gauss-Seidel; the sides with no mark reflect (no charge leaves through them)
+  // (row by row in the same order as ever, so φ is the same to the bit: a row's two end cells and the top and bottom rows take the reflecting sides; the cells between, whose four
+  // neighbors are all in the grid, skip those tests: docs/engine/giant-perf.md)
   const { w, h, phi, fixed } = st;
+  const one = (k, x, y) => {
+    const l = x > 0 ? phi[k - 1] : phi[k + 1], r = x < w - 1 ? phi[k + 1] : phi[k - 1];
+    const u = y > 0 ? phi[k - w] : phi[k + w], d = y < h - 1 ? phi[k + w] : phi[k - w];
+    phi[k] += 1.85 * ((l + r + u + d) / 4 - phi[k]);
+  };
   for (let it = 0; it < iters; it++) {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const k = y * w + x;
-      if (fixed[k]) continue;
-      const l = x > 0 ? phi[k - 1] : phi[k + 1], r = x < w - 1 ? phi[k + 1] : phi[k - 1];
-      const u = y > 0 ? phi[k - w] : phi[k + w], d = y < h - 1 ? phi[k + w] : phi[k - w];
-      phi[k] += 1.85 * ((l + r + u + d) / 4 - phi[k]);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      if (y === 0 || y === h - 1 || w < 3) { for (let x = 0; x < w; x++) if (!fixed[row + x]) one(row + x, x, y); continue; }
+      if (!fixed[row]) one(row, 0, y);
+      for (let k = row + 1, e = row + w - 1; k < e; k++) {
+        if (fixed[k]) continue;
+        phi[k] += 1.85 * ((phi[k - 1] + phi[k + 1] + phi[k - w] + phi[k + w]) / 4 - phi[k]);
+      }
+      if (!fixed[row + w - 1]) one(row + w - 1, w - 1, y);
     }
   }
 }
 /** Grow a bolt by up to n steps; returns it. Once it strikes (or can't go on) it's done, its struck path found. */
 export function boltGrow(st, n = 20) {
-  const { w, h, eta, R, phi, fixed, inCh, at, target, cells } = st, cand = [], wts = [];
+  const { w, h, eta, R, phi, fixed, inCh, target, cells } = st, N = w * h;
+  // (kept on the state between calls: φ^η by cell and the step it was worked out at, the candidates' arrays, and which channel cells are shut in (every neighbor in the grid already
+  // channel: inCh only grows, so they never offer a step again). The same candidates in the same order and the same sums as one fresh array a step, so the same pick to the bit,
+  // at a fraction of the cost: docs/engine/giant-perf.md)
+  const stamp = st.pwAt || (st.pwAt = new Int32Array(N)), pw = st.pw || (st.pw = new Float64Array(N));
   for (let s = 0; s < n && !st.done; s++) {
     st.step++;
     // the cells touching the channel (all eight ways), each pulled by φ^η
-    cand.length = 0; wts.length = 0;
-    let sum = 0;
+    const cap = cells.length * 8;
+    if (!st.cK || st.cK.length < cap) { const m = Math.max(cap, 256) * 2; st.cK = new Int32Array(m); st.cI = new Int32Array(m); st.cW = new Float64Array(m); }
+    if (!st.shut || st.shut.length < cells.length) { const o = st.shut, m = new Uint8Array(Math.max(cells.length, 64) * 2); if (o) m.set(o); st.shut = m; }
+    const cK = st.cK, cI = st.cI, cW = st.cW, shut = st.shut, tag = st.step;
+    let sum = 0, m = 0;
     for (let i = 0; i < cells.length; i++) {
-      const c = cells[i];
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const x = c.x + dx, y = c.y + dy;
-        if (x < 0 || y < 0 || x >= w || y >= h) continue;
-        const k = at(x, y);
-        if (inCh[k] >= 0) continue;
-        const p = Math.max(0, phi[k]) ** eta * (dx && dy ? 0.7 : 1); // (a diagonal step reaches a little less)
-        if (p <= 0) continue;
-        cand.push(k, i); wts.push(p); sum += p; // (the cell, and the channel cell it grows from)
+      if (shut[i]) continue;
+      const c = cells[i], cx = c.x, cy = c.y;
+      let open = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const y = cy + dy;
+        if (y < 0 || y >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const x = cx + dx;
+          if (x < 0 || x >= w) continue;
+          const k = y * w + x;
+          if (inCh[k] >= 0) continue;
+          open++;
+          let v;
+          if (stamp[k] === tag) v = pw[k]; else { v = Math.max(0, phi[k]) ** eta; pw[k] = v; stamp[k] = tag; }
+          const p = v * (dx && dy ? 0.7 : 1); // (a diagonal step reaches a little less)
+          if (p <= 0) continue;
+          cK[m] = k; cI[m] = i; cW[m] = p; sum += p; m++; // (the cell, and the channel cell it grows from)
+        }
       }
+      if (!open) shut[i] = 1;
     }
-    if (!wts.length || st.step > st.maxSteps) { st.done = true; break; }
+    if (!m || st.step > st.maxSteps) { st.done = true; break; }
     let pick = R() * sum, j = 0;
-    while (j < wts.length - 1 && (pick -= wts[j]) > 0) j++;
-    const k = cand[j * 2], parent = cand[j * 2 + 1], x = k % w, y = (k - x) / w;
+    while (j < m - 1 && (pick -= cW[j]) > 0) j++;
+    const k = cK[j], parent = cI[j], x = k % w, y = (k - x) / w;
     inCh[k] = cells.length; cells.push({ x, y, ox: x + st.jx(), oy: y + st.jx(), parent, step: st.step });
     if (target(x, y)) { st.hit = cells.length - 1; st.done = true; }
     fixed[k] = 1; phi[k] = 0;
@@ -94,6 +121,36 @@ export function boltGrow(st, n = 20) {
     st.main = new Set();
     for (let i = st.hit >= 0 ? st.hit : farthest(cells, st.mode, w, h); i >= 0; i = cells[i].parent) st.main.add(i);
   }
+  return st;
+}
+/**
+ * A bolt grown whole, flattened for a worker's message (lightning-worker.js): { cells (Float64Array, 6 a cell: x, y, ox, oy, parent, step), final (st.step when it was done), hit,
+ * main (Int32Array: the struck path's cells) }. The same tree as boltStart(o) grown by boltGrow in steps of any size (each step is the same whatever the call it falls in).
+ */
+export function growAll(o) {
+  const st = boltStart(o);
+  while (!st.done) boltGrow(st, 50);
+  const n = st.cells.length, cells = new Float64Array(n * 6);
+  st.cells.forEach((c, i) => { cells.set([c.x, c.y, c.ox, c.oy, c.parent, c.step], i * 6); });
+  return { cells, final: st.step, hit: st.hit, main: Int32Array.from(st.main) };
+}
+/**
+ * n steps of a bolt taken from its tree grown whole (growAll's G), as boltGrow(st, n) would take them: a cell a step, done at G.final, the struck path set then. st must be the same
+ * bolt (boltStart with the same settings), grown so far by boltGrow or by this. Returns st. (Its φ is not kept up: nothing reads it once a bolt is replayed.)
+ */
+export function boltReplay(st, G, n = 20) {
+  const C = G.cells, nc = C.length / 6;
+  for (let s = 0; s < n && !st.done; s++) {
+    st.step++;
+    const i = st.step;
+    if (i < nc && st.cells.length === i) {
+      const o = i * 6, x = C[o], y = C[o + 1];
+      st.inCh[y * st.w + x] = i; st.fixed[y * st.w + x] = 1;
+      st.cells.push({ x, y, ox: C[o + 2], oy: C[o + 3], parent: C[o + 4], step: C[o + 5] });
+    }
+    if (st.step >= G.final) { st.done = true; st.hit = G.hit; }
+  }
+  if (st.done && !st.main) st.main = new Set(G.main);
   return st;
 }
 /** Grow a whole bolt at once (as boltStart, then boltGrow until it's done). */

@@ -29,7 +29,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
-import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM } from './lightning3d.js';
+import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM, warmGrowWorker } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -147,7 +147,7 @@ function* warmCellsGen(ll, dth, nCell, cell) {
 const CELLS_COMP = 2.6;
 const exCache = new WeakMap(), castCache = new WeakMap(), castVehicle = new Map();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
-function castTris(m) {
+export function castTris(m) {
   if (m.mesh === 'speeder' && m.craft && isVehicle(m.craft)) {
     // (a Blender-made craft: its collision boxes' triangles, 60 to 84, not all its thousands)
     // (with its skids stowed, without their boxes)
@@ -167,8 +167,20 @@ function castTris(m) {
   for (const tr of t) for (const p of tr) size = Math.max(size, Math.hypot(p[0], p[1], p[2]));
   t.size = size;
   // (the corners once each: shadowCasts works a corner out once, not once for every triangle that has it)
+  // (found by x, then y, then z in maps of numbers, not by a string made for every corner: the same corners in the same order, -0 and 0 one as before,
+  // ~10 times cheaper: a Latchwing's 4,736 triangles were ~23 ms the first frame one cast a shadow, docs/engine/hitches.md)
   const at = new Map(), vs = [], ti = new Uint32Array(t.length * 3);
-  t.forEach((tr, i) => tr.forEach((p, k) => { const key = `${p[0]},${p[1]},${p[2]}`; let j = at.get(key); if (j === undefined) { j = vs.length / 3; at.set(key, j); vs.push(p[0], p[1], p[2]); } ti[i * 3 + k] = j; }));
+  for (let i = 0; i < t.length; i++) {
+    const tr = t[i];
+    for (let k = 0; k < 3; k++) {
+      const p = tr[k];
+      let ay = at.get(p[0]); if (!ay) at.set(p[0], (ay = new Map()));
+      let az = ay.get(p[1]); if (!az) ay.set(p[1], (az = new Map()));
+      let j = az.get(p[2]);
+      if (j === undefined) { j = vs.length / 3; az.set(p[2], j); vs.push(p[0], p[1], p[2]); }
+      ti[i * 3 + k] = j;
+    }
+  }
   t.vi = Float64Array.from(vs); t.ti = ti;
   castCache.set(mesh, t);
   return t;
@@ -1200,6 +1212,7 @@ export class SpaceRenderer {
     const t = o.t || 0, tick = Math.floor(t * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
     const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
     this.boltEye = this.eyeInGiant(b, o.cam);
+    warmGrowWorker(); // (the flashes' growth worker started before the first flash: lightning3d.js)
     if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, t); }
     // (and on a roll of its own, a tenth as often, a deep flash in the water deck: a big glow far under you, too far to hear: the storm's background, not a bolt near you;
     // seen from high over the decks too, as Galileo saw them, out toward the horizon: lightning3d.js deepDist)
@@ -3027,7 +3040,8 @@ export class SpaceRenderer {
       for (const L of lampPoints(mesh)) {
         const c = colorOf(L.p), lum = Math.max(c[0], c[1], c[2]) / 255;
         if (lum < 0.12) continue;
-        const w = v3.add(org, v3.mul(v3.add(v3.add(v3.mul(f, L.v[0]), v3.mul(r, L.v[1])), v3.mul(u, L.v[2])), 0.001));
+        const x = L.v[0], y = L.v[1], z = L.v[2]; // (the lamp in the world: v3.add(org, v3.mul(f x + r y + u z, 0.001)) written out, the same sums in the same order, no array made on the way)
+        const w = [org[0] + ((f[0] * x + r[0] * y) + u[0] * z) * 0.001, org[1] + ((f[1] * x + r[1] * y) + u[1] * z) * 0.001, org[2] + ((f[2] * x + r[2] * y) + u[2] * z) * 0.001];
         push(w, c, smoothstep(0.12, 0.9, lum), Math.max(0.3, L.r));
       }
     };

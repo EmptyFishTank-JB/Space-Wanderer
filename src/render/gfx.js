@@ -230,10 +230,11 @@ const sm = (t) => t * t * (3 - 2 * t);
 export function noise3(x, y, z, s = 0) {
   const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z);
   const tx = sm(x - x0), ty = sm(y - y0), tz = sm(z - z0);
-  const h = (i, j, k) => hash(x0 + i + (z0 + k) * 7919, y0 + j, s);
+  // (the eight corners' hashes written out: a closure made on every call was the game's biggest allocation, tens of MB a second in flight; the same integers, the same result: docs/engine/cpu-frame.md)
+  const a0 = x0 + z0 * 7919, a1 = x0 + (z0 + 1) * 7919, y1 = y0 + 1;
   return lerp(
-    lerp(lerp(h(0, 0, 0), h(1, 0, 0), tx), lerp(h(0, 1, 0), h(1, 1, 0), tx), ty),
-    lerp(lerp(h(0, 0, 1), h(1, 0, 1), tx), lerp(h(0, 1, 1), h(1, 1, 1), tx), ty),
+    lerp(lerp(hash(a0, y0, s), hash(a0 + 1, y0, s), tx), lerp(hash(a0, y1, s), hash(a0 + 1, y1, s), tx), ty),
+    lerp(lerp(hash(a1, y0, s), hash(a1 + 1, y0, s), tx), lerp(hash(a1, y1, s), hash(a1 + 1, y1, s), tx), ty),
     tz,
   );
 }

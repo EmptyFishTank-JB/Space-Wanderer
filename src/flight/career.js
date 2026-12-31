@@ -7,6 +7,7 @@ import { factionName } from '../space/ports.js';
 import { STEM_RADIUS_DEFAULT, STEM_RADIUS_OLD_DEFAULT } from './galview.js';
 import { ensureRacing } from './racecareer.js';
 import { migrateProfile } from '../persist/rename-drives.js';
+import { writeLater, flushWrites } from '../persist/write-behind.js';
 
 const KEY = 'terrarium.pilot';
 export const RANKS = [[0, 'Greenhand'], [5000, 'Spacer'], [20000, 'Pilot'], [60000, 'Navigator'], [150000, 'Captain'], [400000, 'Commodore'], [1000000, 'Legend']];
@@ -73,6 +74,7 @@ export function newProfile() {
 }
 export function loadProfile(storage = globalThis.localStorage) {
   try {
+    flushWrites(); // (a save still waiting is written first)
     const p = migrateProfile(JSON.parse(storage && storage.getItem(KEY))); // (the drives' old module ids to the new)
     if (p && p.v === 1) {
       // (the map's stem radius default went from 10 to 50 ly with the distance fade: a record still on the old default moves
@@ -94,7 +96,7 @@ export const readOnlyStore = (storage) => ({
   setItem() {}, removeItem() {},
 });
 export function saveProfile(p, storage = globalThis.localStorage) {
-  try { if (storage) storage.setItem(KEY, JSON.stringify(p)); } catch { /* private window: fine */ }
+  writeLater(storage, KEY, () => JSON.stringify(p)); // (between frames, its JSON the profile as it is then: persist/write-behind.js)
 }
 
 /** The rank for what you've earned in all, and how far to the next. */

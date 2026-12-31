@@ -133,8 +133,15 @@ Next wave:
 **Thermal Falcon** (owner, 2026-12-22): (1) the machine on its sheet (`assets/concepts/kelvaris/kelvaris-aerial-fauna.jpg`) becomes a drone-type utility for the player (design its role first: scouting, scanning or carrying); (2) Gemini renders an actual creature for the Thermal Falcon, then it joins Kelvaris's fauna.
 
 ## Waiting on the owner or the Blender session
+- [ ] **The giants' march on the RTX (1.4 to 3.3 ms)**: the one big card part left in a giant's air (`docs/engine/giant-perf.md`). The like-for-like for the lightning set's medians (main with the new tool): the doc's last section's commands.
 
+- **A returning player's catch-up before the menu** (`docs/engine/startup-perf.md`, "Not done"): the wanderer's ship life is simulated a second at a time for the time away before
+  anything is drawn, about 1 s for a day here (a week 7 s, the 120-day cap 2 minutes; perhaps a third of that on the RTX PC's processor). Options: run it in a worker beside the
+  card's warm-up (the boot order changes), or let the game reach its menu without waiting for the wanderer. Which one, if any?
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
+
+**The smoothness push (2026-12-30):**
+- [ ] **Single-frame hitches on the card** (2026-12-30, `docs/engine/hitches.md`): `node tools/hitch-run.mjs --realgpu --json hitch-after.json` on this branch, and `git worktree add ../sw-main <main before the merge>` then `node tools/hitch-run.mjs --realgpu --root ../sw-main --json hitch-before.json`: per event (cruise, audio, cam, sysmap, map, save, combat, dock, onfoot, undock, dock2, drop, jump) the worst frame, the frames over 16.7 ms and the p99, each slow frame with its cause (`--only` for some events, `--tree` for call trees). Then decide whether the scores' rooms are built ahead (about 50 to 75 MB held).
 
 **Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):
 - [ ] When the export arrives: `node tools/glb-pack.mjs` (if uncompressed) and `node tools/glb-manifest.mjs assets/stations/sagan-spire --name sagan-spire`, read its warnings, look at it in `dev/glb-viewer.html?dir=assets/stations/sagan-spire`, then set `AERO_KINDS.spire.glb` and wire the pads (`land_N`), contact (`pushSphere`), the walk from the hangars and the lifts, one at a time (the doc's last section).
@@ -198,9 +205,13 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
 - [ ] **Damian 1020's clouds by day look blocky** (seen 2026-12-30 in the rework's `damianRings` view, before and after: big squarish cloud shapes with hard steps over the sea, and Mavis 1102 hidden behind them): the clouds' passes, not the sea; not looked into.
   - (2026-12-30, the surface round: it is **Blackwater's towers**, `gpu-sea-glsl.js SEA_FS_STORM`, seen from the coast: the block goes with the storm pass off and stays with the volume off or the old deck; not the ray's ellipse (1.35 to 1.5 times the core changed nothing) nor the storm's cover grid. Left for the sea's rework, whose file it is: `docs/engine/surface-perf.md`, "Not done"; `node tools/surface-perf.mjs --views coast --shots DIR --shots-only` shows it.)
 - [ ] **The giant air's fence posts on the card and in play** (2026-12-30, `docs/air-ticks/README.md`): `node tools/air-ticks-shots.mjs --realgpu` and `--realgpu --off`. Check that the posts' pace reads well when actually flying (cruise, a glide in, the gravity drive in the air), that the ladder and deck names stay clear of the pitch ladder, the gauge and the Redline panel deep down, and the chase view.
+- [ ] **The main thread's JS per frame on the card** (2026-12-30, `docs/engine/cpu-frame.md`): `node tools/cpu-frame.mjs --realgpu --no-heap --no-profile --json cpu-frame-rtx.json` (every scene, about 4 min), then `--realgpu --scene station,combat,rocky --keep cpu-frame-rtx` and `--scene galaxy,sysmap,onfoot,concourse` for the profiles. For a before: `git worktree add ../sw-before 69ae4ddc`, copy `tools/cpu-frame.mjs` and `tools/cpu-frame-lib.mjs` there, run the same.
 - [ ] **Frame times on a real card** for the stages that only have SwiftShader numbers: `node tools/gpu-fx-frame-times.mjs`, `gpu-ground-frame-times.mjs`, `gpu-sea-frame-times.mjs`, `gpu-races-frame-times.mjs`; the golden run (`node tools/golden-run.mjs --realgpu --renderer gpu --step drive-out --profile out.cpuprofile`, then `node tools/profile-summary.mjs out.cpuprofile --frame-only --game`); the unified terrain (`node tools/terrain-descent.mjs --realgpu --prebake`); the city and the descent on the version-2 benchmark (see "The city at night" in Next up); the Beetle's drawing and the drum's 174k polygons; the volume clouds at LOW and HIGH; opponents' cockpits (`node tools/opponent-cockpits-times.mjs`).
 
 ### Listening checks (the owner's ears)
+- [ ] **Hull creaks, groans, pops and ticks in the ice giant** (2026-12-30, `src/audio/hull-voice.js`): thin creaks near the tops, deeper and more often toward the water deck with groans and a rumble there; pops on a fast dive at the lower decks, settling ticks after leveling off; the submersible's creaks at depth. Right sound? Too often or too rare?
+- [ ] **Thunder from the hidden cloud flashes** (2026-12-30, `docs/lightning/README.md`): a soft rolling bed in storms (169 thunders for 42 bolts in the play test). Too busy?
+- [ ] **The spider lightning's and megaflash's long rolling rumble** (2026-12-30): does it fit the walking channel overhead?
 
   - [ ] Hear the four improved versions against the originals and say which should replace them (the originals stay the
         default until then), and whether the levels and the small-speaker bass sound right on a laptop speaker.
@@ -221,6 +232,27 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
 
 ## Next up
 
+- **Effects queued by the owner (2026-12-30), after the smoothness round.** Card only; the processor path keeps what it draws. Each starts with shots and a frame-time budget on the RTX:
+  - **Sky lighting on ships and stations (image-based light from the drawn sky):** the procedural sky (stars, Milky Way band, atmosphere scattering, the nearby planet's disk and its lit side) rendered into a small cube map a few times a second, filtered for diffuse and a few blur levels for shine, and used to light hulls: ambient from the sky's color, a sheen from what's around. Planetshine becomes part of it. No photo skies.
+  - **Water reflections of ships, stations and the shore:** the sea, lakes and rock pools mirror what stands over them, not only the sky. Planar reflection for the sea near you (one reflected pass at low resolution), screen-space reflection where cheaper; ripples bend the reflection; Fresnel kept.
+  - **Color grading per place and mood:** one grading pass (a 3D lookup table or lift/gamma/gain), set per place: colder in ice giants, warmer at sunset, each station's own mood, underwater, the jump. Blends between places; works before the palette/dither options.
+  - **Painted material maps on models:** normal, roughness, metalness and occlusion maps from Blender exports (the Sagan Spire first) read by the .glb loader (`src/models/glb/`) and lit by the sky lighting above; still in the pixel style at 1X, sharper at higher render scales.
+- **More effects, to be worked on gradually once the four above are done (owner, 2026-12-30).** Aimed at a high-fidelity 1080p mode: tie each to the render-scale and preset settings, so the 1X pixel look stays as it is. Card only. In rough order of value:
+  - **Temporal anti-aliasing and upscaling:** draw lower, rebuild a sharp 1080p picture from earlier frames; also smooths the ray-march and cloud noise. The enabler for 1080p at 60 fps.
+  - **Auto-exposure (eye adaptation):** the eye adjusting between a dark hangar and sunlight, a night side and the star.
+  - **Shadow maps:** soft shadows from every object onto every other (cascades outdoors, local lights' shadows in hangars and stations), plus contact shadows.
+  - **Ambient occlusion everywhere:** ships, stations and the ground, not just on foot.
+  - **Bounce lighting from light probes:** colored light off walls and the ground (a red-lit hangar tints the ship red).
+  - **Volumetric fog lit by local lights:** floodlight beams in hangars, headlights in a giant's haze, smoky interiors.
+  - **Heat haze and distortion:** behind engines, the Redline burn, over lava and deserts, jump space.
+  - **Lens glare:** soft glow round stars and bright lights, flares from the cockpit glass, star spikes.
+  - **Cockpit glass:** dust, scratches, frost in cold air, rain streaks, the dash reflected at night.
+  - **Decals:** scorch marks, hull damage, pad wear, bullet holes, the rover's tracks.
+  - **Ground parallax and displacement:** rocks and cracks with real depth on foot and in the rover.
+  - **Underwater light patterns (caustics), foam and spray.**
+  - **Aurora** on worlds with magnetic fields.
+
+- **The main thread's JS, round 2 (left open 2026-12-30, `docs/engine/cpu-frame.md` "Not done"):** the galaxy map's 260 to 720 MB/s of garbage (100 to 190 minor collections in 6 s; the sampler sees a sixth of it: find its sites); the fight's shield hologram on the card (its 1,300 fill styles a hit are 27% of the fight's JS); the pilot's `pl` object as a class (dictionary properties); flight's last 5 to 14 MB/s (the constellations' lines, the halos' list, array growth).
 - **Coast blur, part 2 (left open 2026-12-28, `docs/coast-blur/README.md` "Still open"):** the breakers on beach shelves are written but not yet seen in a shot; foam lines and wet-sand run-up on the land side are not done. Also seen there: a saguaro standing in shallow water off Tamsin's shore (plants seem to be placed by the land's height and not the sea mask).
 - **Cockpit HUD styles per ship (owner, 2026-12-22):** if the Beetle's hologram dash works, use it as one of several cockpit HUD designs. Some ships get physical panel readouts (screens in the dash), others hologram panels, others their own designs. Each ship type declares its style and its blocks' placement, from the same HUD data, so the content is shared and only the presentation differs.
 - **Visual target: Alien Isolation's fidelity, at our pixel resolution (owner, 2026-12-22).** Taking principles only:

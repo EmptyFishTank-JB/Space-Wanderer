@@ -2,6 +2,7 @@
 // fleet, discoveries, charts: the pilot's record) and the flight (where you are, what's under way, and an on-foot job's
 // checkpoint) in one JSON file, and its import back. Pure but for the storage it's given.
 import { validSave, FLIGHT_KEY } from './savegame.js';
+import { flushWrites, dropWrites } from '../persist/write-behind.js';
 import { GALAXY_KEY } from '../space/world.js';
 import { MW_MODELS } from '../space/milkyway.js';
 
@@ -11,6 +12,7 @@ const PROFILE_KEY = 'terrarium.pilot';
 
 /** The game as a file's text: { format, version, exportedAtMs, profile, flight (either may be null), galaxy (the galaxy map's version the career is in, world.js GALAXY_KEY) }. */
 export function buildGameExport(storage = globalThis.localStorage) {
+  flushWrites(); // (the save just asked for, written before it's read)
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   return JSON.stringify({ format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAtMs: Date.now(), profile: read(PROFILE_KEY), flight: read(FLIGHT_KEY), galaxy: galaxyOf(storage) });
 }
@@ -29,6 +31,7 @@ export function readGameExport(textIn) {
 /** Put a read export in place (the game is then started again from it). */
 export function applyGameExport(r, storage = globalThis.localStorage) {
   if (!r.ok) return false;
+  dropWrites(); // (this game's saves still waiting never land over the one put in its place)
   storage.setItem(PROFILE_KEY, JSON.stringify(r.profile));
   if (r.flight) storage.setItem(FLIGHT_KEY, JSON.stringify(r.flight)); else storage.removeItem(FLIGHT_KEY);
   storage.setItem(GALAXY_KEY, MW_MODELS.includes(r.galaxy) ? r.galaxy : MW_MODELS[0]); // (the career's galaxy with it)

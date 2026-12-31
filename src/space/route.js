@@ -96,11 +96,17 @@ export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, mode =
  * jumpFuel(d): the share of the tank a jump of d ly takes. Returns [[from, to]], each a star (here as given).
  */
 export function laneTree(here, stars, { hop, fuel, jumpFuel, multi = true, maxNodes = 400 }) {
-  const dist = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]);
   if (!(hop > 0) || !(fuel > 0)) return [];
   const reach = multi ? hop * 16 : hop;
-  const pts = stars.filter((s) => s.id !== here.id && dist(s, here) <= reach).sort((a, b) => dist(a, here) - dist(b, here)).slice(0, maxNodes);
-  const nodes = [here, ...pts], n = nodes.length, left = new Float64Array(n).fill(-1), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  // (the same search as ever, made cheaper for the galaxy map's first frame (docs/engine/hitches.md): each star's distance from here worked out once for the sort,
+  // the positions in flat arrays, and a pair farther apart than the hop turned away on its squared length before Math.hypot is asked: the lanes are the same, bit for bit)
+  const hp = here.pos, dHere = [], cand = [];
+  for (const s of stars) { if (s.id === here.id) continue; const d = Math.hypot(s.pos[0] - hp[0], s.pos[1] - hp[1], s.pos[2] - hp[2]); if (d <= reach) { cand.push(s); dHere.push(d); } }
+  const order = cand.map((_, i) => i).sort((a, b) => dHere[a] - dHere[b]).slice(0, maxNodes);
+  const nodes = [here, ...order.map((i) => cand[i])], n = nodes.length, left = new Float64Array(n).fill(-1), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  const X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const p = nodes[i].pos; X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; }
+  const hop2 = hop * hop * (1 + 1e-9); // (a hair over: a pair right at the hop is left to Math.hypot to judge, as before)
   left[0] = fuel;
   // the most fuel left on arriving at each (the least spent getting there): a shortest-path search from here
   for (;;) {
@@ -109,11 +115,14 @@ export function laneTree(here, stars, { hop, fuel, jumpFuel, multi = true, maxNo
     if (i < 0) break;
     done[i] = 1;
     if (!multi && i !== 0) continue;
+    const xi = X[i], yi = Y[i], zi = Z[i], li = left[i];
     for (let j = 1; j < n; j++) {
       if (done[j]) continue;
-      const d = dist(nodes[i], nodes[j]);
+      const dx = X[j] - xi, dy = Y[j] - yi, dz = Z[j] - zi;
+      if (dx * dx + dy * dy + dz * dz > hop2) continue;
+      const d = Math.hypot(dx, dy, dz);
       if (d > hop) continue;
-      const rest = left[i] - jumpFuel(d);
+      const rest = li - jumpFuel(d);
       if (rest >= 0 && rest > left[j]) { left[j] = rest; from[j] = i; }
     }
   }

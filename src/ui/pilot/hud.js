@@ -49,6 +49,7 @@ export function hudOps(pl) {
   // station's lamps too: its approach beacons run kilometers out and would shrink it to a dot), cached
   const holos = new Map();
   function holoOf(id, mesh, lamps = false) {
+    if (!holos.has(id) && typeof mesh === 'function') mesh = mesh(); // (a mesh made only when its hologram is not kept yet: the survey ship's list was made again each frame, docs/engine/cpu-frame.md)
     if (!holos.has(id) && mesh) {
       // (a creature's glowing parts are its skin: kept, or its hologram shows the far side through the gaps)
       const shown = mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass' || (lamps && q.kind === 'lamp')) && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3);
@@ -193,7 +194,7 @@ export function hudOps(pl) {
       o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${pl.session.czSide ? ` · YOU: ${first(z[pl.session.czSide])}` : ' · NO SIDE'}`;
     }
     if (c.kind === 'rover') { o.holo = holoOf(`own:rover:${beetleKit(c.roverKit)}`, beetleMesh(roofOf(c.roverUtility), beetleKit(c.roverKit))); o.roverLine = roverStatus(c, pl.roverLift(c)); o.roverKitLine = pl.beetleLine(c); } // (the rover's dashboard has its hologram too)
-    if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
+    if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', () => M && M.tris.filter((q) => q.kind !== 'gear').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
     if (o.target && o.target.p && (c.kind === 'ship' || c.kind === 'rover')) o.target.view = targetView(pl.session.target, o.target, pl.W(c)); // (the rover's dashboard shows it as the ship's does)
     o.freeLook = !!(pl.session.look && pl.session.look.on); o.altFlight = !!pl.session.altFlight && c.kind !== 'rover'; o.radarK = pl.session.radarK || 1;
     // the fuel the ship's burning (t an hour): gravity drive drinks it, the thrusters don't (craft.js FUEL_SC; the jumps take theirs at once)

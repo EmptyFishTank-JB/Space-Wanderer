@@ -12,6 +12,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+<<<<<<< HEAD
 ## 2026-12-30: the surface frame's processor cuts keep the picture; the far trees wait for 6.4 km; Blackwater's block is left to the sea's rework (Claude)
 
 - **What:** the smoothness push's surface round (`docs/engine/surface-perf.md`, `tools/surface-perf.mjs`): the texture's key kept with the body record, the close detail's empty cells never keyed and its cells worked out ahead of a descent, the near plants' records pooled, the flora's and the city's instance attributes pointed per draw (not set up), `pow2` from a table, a ring's table in locals.
@@ -20,6 +21,23 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Rejected:** a WebGL state cache over the context (about 100 redundant binds a frame of 1,500 to 4,000 calls: not worth a shared wrapper's risk); dropping the post passes' unbinds (a guard against feedback loops, in a shared file); moving the ground's grids to a worker (they read the world's live state: rivers fading, the flats; the earlier round's reasons stand).
 - **Blackwater's towers draw the "blocky clouds" over Damian 1020's coast:** found and left in `gpu-sea-glsl.js` (the D3D rework's file) with what was ruled out.
 
+=======
+
+## 2026-12-30: the giants' frame pacing: lightning grown off the main thread, its programs on the loading screen (Claude)
+
+- **What:** a flash's breakdown model is grown whole in a worker (`src/flight/lightning-worker.js`) and replayed on its own schedule, so the same tree shows at the same moments (steps owed only in a flash's first two frames, before anything of it shows; a late worker caught up 20 steps a frame); `boltGrow` faster to the bit; the 3D lightning's and the wisps' programs built by the loading screen ('giant-lightning'). The tool: `tools/giant-perf.mjs --realgpu` (`docs/engine/giant-perf.md`).
+- **Why:** the RTX showed every giant view under 6 ms but spikes when lightning grew (2 to 4 ms of processor a frame) and the first strike's program build (6.5 ms; 20 ms on SwiftShader). The old 3 ms card "post" and 2 to 3 ms processor "other" were the tool's reading (the wait for the card), not the game.
+- **Not done:** the march (1.4 to 3.3 ms on the RTX), every cheaper form of which changes pixels; generic world and plume spikes (the processor agent's).
+## 2026-12-30: the main thread's JavaScript per frame in ordinary play (Claude)
+
+- **Measured in the real game, scene by scene, with the GPU renderer on** (`tools/cpu-frame.mjs`, `docs/engine/cpu-frame.md`): the frames' JS-side time (the card's waits left out), the collector from a trace, and only afterwards the allocation sampler, never during the timing: the sampler itself made a 200 to 900 ms major collection in every scene. *Source: Claude, the smoothness push (owner, 2026-12-30).*
+- **No object literal with a getter of its own where there are many of them, or where they are read in a hot loop**: V8 makes such objects with dictionary properties. The galaxy map's 12,000 star records (`MwRec`) and the settlements' flats (`Flat`) are classes now, their getters on the prototype. *Source: Claude, found by `%HasFastProperties` in the page (0 of 3,001 records fast).*
+- **The card's canvas grows and is never set back**: the frame's present and the film look draw in its bottom-left corner and the callers take that corner (`src/render/gpu/device-canvas.js`), except where the film look is drawn scaled with smoothing (SMOOTH, some SHARP), where the canvas is sized exactly as before, because the browser's filter reads past a corner's edge. *Source: Claude; checked in Chromium (0 bytes differ one to one and unsmoothed, up to 8,814 smoothed).*
+- **Rejected: the HUD's per-pixel fill styles cached by the alpha's 255 levels** (the fight's shield hologram, `css()` 27% of the fight's JS), and `globalAlpha` in their place: neither is the same picture (Chromium keeps the alpha as a float; 3 bytes in a million, 1 in 500,000 differ). The shield goes to the card in a later round. *Source: Claude.*
+- **Deferred: the pilot's `pl` object as a class** (it is a literal with hundreds of getters, so dictionary-mode too): a change to `pilot.js` beyond a line or two, for the pilot's next split pass. *Source: Claude.*
+
+---
+>>>>>>> origin/main
 ## 2026-12-30: the oceans rework: the sea's look on the card, the storm's towers and rain, under the water (Claude)
 
 - **The look is the card's alone, over the shared physical light** (`src/flight/sea-look.js`, `gpu-sea-glsl.js` LOOK): the processor's sea draws as it did (the card leads; new visual work is card-only). The parity tool's sea pictures now differ by design.
@@ -763,3 +781,21 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **The posts measure distance through the air:** velocity in the giant's turning frame minus the wind there, along the nose. Clouds drift with the wind, so drifting with it moves no posts, and the giant's spin adds nothing.
 - **A height ladder on the right** (owner: wanted, not just optional). Ticks every 500 m, 2.5 km or 10 km, picked by the smoothed vertical speed through the air like the posts' spacing, with the scale zooming smoothly. Every second tick is labeled over the 1-bar level. It has the decks' tops and bases from `giant-scale.js deckPressures` as named lines. It sits above the nose's line (below it where the nose sits high) to stay clear of the pitch ladder's caret, and steps aside while the Redline panel is up in its place.
 - **A setting in the ship's FUNCTIONS panel:** posts and height (the default), posts only, or off. It is not on the VIDEO screen, whose rows are full.
+
+## 2026-12-30: the launch's time (docs/engine/startup-perf.md)
+
+- **Generated worlds are made off the launch's way, never changed:** the Milky Way's density map is baked in a worker while the modules load (the same function, the same bytes; the main
+  thread bakes it as before when the worker's map is not there), the flight's sky is made in idle time behind the loading screen and the menu (`sky.js skyLater`: any read
+  finishes it at once, so nothing ever sees a part-made sky), the loading screen's station gets its empty sky directly. No world cache on disk was needed for these.
+- **The desktop shell keeps V8's code cache for `app://`** and serves the game's files itself (`fs.promises.readFile`, its own type table), not through `net.fetch`.
+- **The web's service worker is registered once the game is up**, not on the way to the menu (`?swnow` registers it at once).
+- **A returning player's catch-up stays as it is for now:** the time away is simulated tick by tick before the menu (about 1 s a day away here); running it in a worker
+  beside the card's warm-up, or not waiting for it in the game, is the owner's call (TODO, Waiting).
+## 2026-12-30: single-frame hitches in normal play (docs/engine/hitches.md)
+
+- **Saves are written between frames:** the autosave and the event saves are written in an idle period (`src/persist/write-behind.js`), the newest per key,
+  within 1.5 s. Reads and exports flush first, a cleared or replaced game drops what is waiting, and leaving the page writes at once.
+- **Work made ahead is sliced by time, about 1 ms a slice,** not by a fixed count of rows or parts: the moons' look textures, the traffic's built hulls.
+- **Sound buffers (noises, rooms) are made once an audio context and shared.**
+- **A score's reverb is still built when it is first wanted** (50 to 150 ms here, mostly the browser's own ConvolverNode setup). Building every score ahead
+  would hold about 50 to 75 MB of rooms: left for the owner to decide.

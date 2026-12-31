@@ -17,6 +17,7 @@ import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
 import { toneUniform } from '../render/tone.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
+import { drawDevice } from '../render/gpu/device-canvas.js';
 import { bloomOptions, bloomHdrOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { HDR_LOOK, glareOptions } from '../render/hdr-look.js';
 import { v3, fromBody } from './world3d.js';
@@ -437,10 +438,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       // (the render scale's picture goes into the canvas the app made for it; the finer canvas is left clear, for what is drawn over the picture to land on, and the app averages that down over it)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
       const t = fx.ssaa.ctx;
-      t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'copy'; t.drawImage(cv, 0, 0); t.restore();
+      t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'copy'; drawDevice(t, cv); t.restore();
     } else {
       if (cpuContext(ctx)) noteReadback('cardToCpu', 'the card\'s picture into the processor\'s canvas (render-post.js gpuTail)'); // (the browser reads the card's canvas back to do it)
-      ctx.drawImage(cv, 0, 0);
+      drawDevice(ctx, cv); // (the picture's corner of the card's canvas: render/gpu/device-canvas.js)
     }
     ctx.restore();
     if (!done.ssaa) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
