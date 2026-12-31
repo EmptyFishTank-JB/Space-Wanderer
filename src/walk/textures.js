@@ -8,6 +8,7 @@
 import { PPM, FLOOR, CEIL, rect, hline, vline, px, mul, text, textWidth, hash, glow, disc } from '../render/gfx.js';
 import { drawRoomWalk, themeFor, floorFor, decorate, SHORT, LED } from '../render/rooms.js';
 import { drawTraveler } from '../render/traveler.js';
+import { WALK_CARD } from './walk-card.js';
 import { registerRoomPicks, registerMugPick, picks } from '../render/picks.js';
 import { DOOR_H } from './world.js';
 
@@ -327,7 +328,37 @@ export function liftPanel(car, decks) {
 
 /** A person, drawn by the feeds' own figure routine into a small sprite: 64×80 px, feet at the bottom middle. */
 const spriteCanvas = canvas(64, 80);
+/**
+ * What drawTraveler would draw, as a key: its calls written down by a stand-in canvas (it draws with fillStyle, fillRect and globalAlpha alone, through gfx.js rect and px, and
+ * leaves globalAlpha at 1), so two frames with the same calls make the same picture. Null where it called anything else (then drawn every time, as before).
+ */
+export function spriteKey(k, t, privacy) {
+  const out = [privacy ? 'P' : 'p'];
+  let bad = false;
+  const rec = new Proxy({}, {
+    get: (o, n) => (n === 'fillRect' ? (x, y, w, h) => { out.push(`${x},${y},${w},${h}`); } : n === 'gpu' || n === 'hair' ? undefined : ((bad = true), () => {})),
+    set: (o, n, v) => { if (n === 'fillStyle' || n === 'globalAlpha') out.push(`${n === 'fillStyle' ? 'f' : 'a'}${v}`); else bad = true; return true; },
+  });
+  try { drawTraveler(rec, 32, k.pose === 'lie' ? 74 : 78, { ...k, x: 0, y: 78 }, t); } catch { return null; }
+  return bad ? null : out.join(';');
+}
+/** The people's pictures by spriteKey: the same texture object while the picture is the same, so the card's atlas knows it by its object and hashes nothing (walk-card.js WALK_CARD.on: off, drawn every frame as before). */
+const spriteCache = new Map(), SPRITE_CACHE_MAX = 256;
+export const spriteCacheStats = { hits: 0, misses: 0 };
+
 export function personSprite(k, t, privacy = false) {
+  const key = WALK_CARD.on && k.pose !== 'walk' ? spriteKey(k, t, privacy) : null; // (a walker's stride is a new picture nearly every frame: 496 of 600 frames measured; not worth the key)
+  if (key !== null) {
+    const hit = spriteCache.get(key);
+    if (hit) { spriteCache.delete(key); spriteCache.set(key, hit); spriteCacheStats.hits++; return hit; }
+    spriteCacheStats.misses++;
+  }
+  const tex = personSpriteDrawn(k, t, privacy);
+  if (key !== null) { spriteCache.set(key, tex); if (spriteCache.size > SPRITE_CACHE_MAX) spriteCache.delete(spriteCache.keys().next().value); }
+  return tex;
+}
+
+function personSpriteDrawn(k, t, privacy) {
   const g = ctx2(spriteCanvas);
   g.clearRect(0, 0, 64, 80);
   const lying = k.pose === 'lie';

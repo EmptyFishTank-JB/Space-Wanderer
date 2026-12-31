@@ -37,7 +37,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   // leave: asked before stepping out to the cameras; true means it took over (the game pauses instead)
   const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null, leave: null,
     // on a job in a site (src/ui/infiltrate.js): the weapon's buttons, the HUD drawn over the view, and whether you can move at all
-    combat: null, overlay: null, frozen: () => false };
+    combat: null, overlay: null, picture: null, frozen: () => false };
   const COMBAT = ['walk.fire', 'walk.throw', 'walk.reload', 'walk.arm', 'walk.grenade', 'walk.medkit'];
   // an E held at something that takes a while (a lock to bypass, a terminal to spike): { label, need (s), t, run }
   let holding = null, holdDone = false, mouseFire = false;
@@ -49,7 +49,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   const places = { ship: { world, walker, view } };
   let place = 'ship';
   /** Walk somewhere else: a layout (the 3D layout's own form) built once and kept. */
-  function setPlace(name, layout = null) {
+  /** A place built (its world, walker and view) and kept, not walked into: setPlace finds it made (the concourse made ahead while docked, src/ui/pilot/onfoot.js prefetch). */
+  function buildPlace(name, layout) {
     if (!places[name]) {
       const w = buildWorld(layout, data);
       w.npcs = layout.npcs || []; w.noHull = true; w.label = layout.name;
@@ -57,6 +58,10 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       places[name].view.noTraveler = !wanderer;
       places[name].view.escLabel = places.ship.view.escLabel;
     }
+    return places[name];
+  }
+  function setPlace(name, layout = null) {
+    buildPlace(name, layout);
     places[place].walker = walker;
     ({ world, walker, view } = places[name]);
     place = name;
@@ -304,7 +309,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
 
   return {
     get on() { return on; },
-    world, walker, view, hooks, say, setPlace, get holding() { return holding; },
+    world, walker, view, hooks, say, setPlace, buildPlace, hasPlace: (name) => !!places[name], placeOf: (name) => places[name] || null, get holding() { return holding; },
     get place() { return place; }, get here() { return places[place]; },
     enter: (s) => enter(s || state), exit, toggle: (s) => (on ? exit(true) : enter(s || state)),
     /** A different ship to walk (the tester's staged scenes): start again beside the traveler. */
@@ -353,8 +358,10 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       // the help, written from the bindings as they stand (the controller's with one connected)
       const wheel = m.ui && !holding && comboHud('walk');
       view.help = wheel ? false : performance.now() / 1000 < view.helpUntil ? helpFor(hooks.overlay ? 'site' : 'walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT', omit: wanderer ? [] : ['FIND TRAVELER'] }) : null;
-      view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull(), cardEnd: !hooks.overlay }, walker); // (cardEnd: the card may end the picture inside the view, src/walk/walk-card.js; not with a fight's gun drawn on it after)
-      if (hooks.overlay) hooks.overlay(m.ui || ctx, { walker, view, holding, ui: !!m.ui, fb: ctx });
+      // (a fight's gun, drawn on the picture: by the view (m.over), so the card can draw it before the picture's end; with no HUD layer, after the view as before, over its HUD)
+      const over = hooks.picture && m.ui ? (g) => hooks.picture(g, walker) : null;
+      view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull(), cardEnd: !hooks.overlay || !!over, over }, walker); // (cardEnd: the card may end the picture inside the view, src/walk/walk-card.js; not with a gun drawn on it after)
+      if (hooks.overlay) hooks.overlay(m.ui || ctx, { walker, view, holding, ui: !!m.ui, fb: over ? null : ctx });
       // holding A, B, X or Y: what each button does with it (the help gives way to it)
       if (wheel) drawComboHud(m.ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
       // (what's said is drawn in the HUD's message panel, with the prompts: src/walk/render.js hud)

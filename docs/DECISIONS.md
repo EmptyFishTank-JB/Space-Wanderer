@@ -28,6 +28,13 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Every pass's programs are kicked at the start of the warm-up**, a pass a step (`context.js prefetchStep`, `warm-list.js prefetchItem`), so the browser builds them side by side; each pass still waits for its own and keeps its own time budget from its turn.
 - **The volume's shade on the water near the horizon is a pass of its own** (`SEA_FS_SHADEPX`, an R32F texture of the picture's size, only the band of pixels whose nodes miss the sea): the mesh and the far sea read it instead of holding the cloud stack. The far sea's pixels get the same value; the mesh's pixels in that band take it at the mean sea's point on their ray, a few meters from the wave's (under a shade 700 m wide at least: 0.24% of one test view's pixels moved by up to 4 levels, all in the horizon band).
 - **The cloud layers' march looks the clouds up once a turn** (the sample, or one of its light taps), so the density is in that program once.
+## 2026-12-31: the models stay on the card next to a black hole and when none is on the picture; the shipyard's preview stays a panel picture (Claude)
+
+- **What:** the smoothness push's models round (`docs/engine/models-card.md`, `tools/models-card.mjs`). With the GPU renderer on, a black hole's lens bending one model no longer sends every station and model of the frame to the processor: only the bent ones are drawn there, before the lens, as ever; and a card plan with nothing on the picture (`planScene` null) draws only its leftovers (`env.left`, `leftOnly`) instead of every model and station through `model()` and `station()`.
+- **Why:** these were the only places in ordinary play where the processor still rasterized the models with the card on (2,691 triangles a frame by the hole; 3 ms for the survey ship behind the eye in orbit). The reported "traffic on the processor" was the far ships' points of light, which are the card's already.
+- **The old fallbacks are kept behind a switch** (`SpaceRenderer.oldFallbacks`, false in the game) so a before/after picture can be taken in one page with the clock pinned; nothing else reads it.
+- **Rejected: `occluder` without arrays** (no faster in Node: V8 keeps them off the heap). **Deferred: the shipyard's and the system map's previews on the card** (`src/flight/preview.js`: a 96 x 54 picture inside a 2D panel; the card would need its own small target and a quad over the panel, not the models pass into the panel's canvas, which would be a copy back): a TODO. **Left: the bent models themselves** (the lens draws over what came before it; points of light in play).
+- The pending branch's `docs/DECISIONS.md` and `docs/DONE.md` had a merge's conflict markers in them: resolved by keeping both sides. *Source: Claude, the smoothness push (owner, 2026-12-30).*
 
 ## 2026-12-30: the surface frame's processor cuts keep the picture; the far trees wait for 6.4 km; Blackwater's block is left to the sea's rework (Claude)
 
@@ -839,3 +846,17 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A texture refilled in place bumps its `rev`** (the live back walls): the card's atlas sends it into its own slot and hashes a small one again; a new object each redraw is not
   made for a picture redrawn every frame or two.
 
+## 2026-12-31: frame time on foot, round 2 (docs/engine/walk-perf.md "Round 2")
+
+- **A fight is drawn by the card on foot** (`render.js fxPrims`, `raster.js plotFx`, `interior-gl.js` fx): its flashes are primitives the processor plots exactly as before and the
+  card draws after the interior's triangles against their depth (plotFx's 1e-4), writing neither depth nor 1/z; the gun in your hand is a hook of its own (`walk.hooks.picture`), its
+  rectangles drawn by the card over the interior's end, before the picture's effects. Anything the card cannot tell exactly: the processor's way, as before.
+- **The ductwork records its triangles** like any room's: on the card alone, black behind it.
+- **The card's interior depth drops its lowest 7 mantissa bits** (2^-16 of 1/z): faces in exactly one plane tie and the first drawn keeps the pixel, tri()'s rule; the processor's
+  own choice there is rounding noise. The game's smallest offset (4 mm) still tells out to 270 m.
+- **The feeds' figures are kept by what they draw** (`textures.js spriteKey`: their drawing calls written down by a stand-in canvas): the same texture object while the picture is the
+  same. Walkers' strides are drawn as before (a new picture nearly every frame).
+- **Docked at a station, the concourse is made ahead in idle moments** (`onfoot.js concoursePrefetch`): its layout, world and view, then its rooms' plating and its people's
+  figures; the step down the gangway finds it made. The live back walls stay the frame's.
+- **Views with glass need nothing new:** round 1's cover path already has the card draw the interior inside the flight's frame over the view outside (`card: true` in every glass view).
+- `?walkcard=0` / `--off` turns all of this off with round 1's card end: the processor's picture and the old arrival, the "before".
