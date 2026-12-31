@@ -17,6 +17,11 @@ import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
 import { toneUniform } from '../render/tone.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
+import { gpuTaa } from '../render/gpu/taa-gl.js';
+import { TAA_TUNE, jitterAt, jitterCam, motionList, packMotion, resolveMats, historyOk, spunFrame } from '../render/taa.js';
+import { fovRad } from '../render/fov.js';
+import { stationFrame } from './world3d.js';
+import { W as TAA_W0 } from '../render/gfx.js';
 import { drawDevice } from '../render/gpu/device-canvas.js';
 import { bloomOptions, bloomHdrOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { HDR_LOOK, glareOptions } from '../render/hdr-look.js';
@@ -185,7 +190,9 @@ export class GraphicsRenderer extends SpaceRenderer {
     const G = this.frameFor(o);
     forgetCardPicture(); // (the frame is drawn on again)
     this.herdPend = null; this.herdArgs = null; this.herdSink = null; this.cockpitDone = false; this.cabinDrawn = false; this.PT = null; // (GPU stage 5g: what the last frame left; a frame the processor draws itself has none of it)
-    if (!G) { this.stats.gpuFrame = null; return super.render(ctx, o, scale); }
+    if (!G) { this.stats.gpuFrame = null; this.taaNow = null; return super.render(ctx, o, scale); }
+    const o0 = o;
+    o = this.taaBegin(ctx, o, G); // (TAA this frame: the camera turned by its sub-pixel jitter, every pass alike: src/render/taa.js)
     const F = G.F;
     this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = []; this.fxLast = null;
     this.snapOn = false; if (G.X) G.X.dropSnapshot(); // (the worlds' depth is kept on the card: lensFor)
@@ -209,7 +216,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       gf.readbacks += strayReadbacks(S); gf.readPixels += S.readPixels; gf.waits = S.waits; gf.glErrors = S.glErrors; gf.strays = S;
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
-    if (lost) { this.dropLayers(); this.cockpitDone = false; this.herdPend = null; this.herdSink = null; this.PT = null; this.cabinDrawn = false; super.render(ctx, { ...o, post: { ...o.post, gpu: false, frame: false } }, scale); }
+    if (lost) { this.dropLayers(); this.cockpitDone = false; this.herdPend = null; this.herdSink = null; this.PT = null; this.cabinDrawn = false; this.taaNow = null; this.taaPrev = null; super.render(ctx, { ...o0, post: { ...o0.post, gpu: false, frame: false } }, scale); }
   }
   /**
    * The last frame's picture as RGBA8 bytes (rows top to bottom, the picture's size), read back from the card because somebody asked: a
@@ -370,9 +377,11 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.jumpOnCard(o); // (Continuum's jump: the trip's sky, under the cab: gpu-jump-draw.js)
     this.cabOnCard(o); // (the cab, the visor and the struts, inside the frame: GPU stage 5g)
     if (X) this.postOnCard(X, F, o, air);
-    if (o.nightVision) X.nightVision(F, o.t);
+    // (with TAA the night vision's grain and the camera's shake go on after the resolve: neither is in the world, so neither may be carried over from the frames before)
+    const taaOn = !!(this.taaNow && X && fx && fx.taa);
+    if (o.nightVision && !taaOn) X.nightVision(F, o.t);
     const [jx, jy] = this.shakeOf(o);
-    if (jx || jy) C.shift(F, jx, jy);
+    if ((jx || jy) && !taaOn) C.shift(F, jx, jy);
     const O = this.overlayCanvases(R.w, R.h);
     this.streakN = 0; this.streaksOn = [];
     // (GPU stage 5e: the streaks, the star's glare, the flashes and the tints are records in the world, blended by one pass of the card; the canvases are only for what it leaves: a streak bent by a lens, the explosions)
@@ -393,9 +402,17 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (OVL && !OVL.empty && !D.overlays(OVL)) throw new Error('the overlays pass failed'); // (the processor's end draws them on canvases, as before)
     this.ovStats.ms = +(performance.now() - t0).toFixed(3);
     // the picture's own effects (the app's picturePasses, on the card): SSAA's average down first, then bloom, FXAA, sharpening, and the palette over it all
-    const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false };
+    const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false, taa: false };
     let G2 = F;
     const used = new Set(); // (the frames the end drew in besides F: the finer frame's passes and the render scale's are one frame's)
+    // TAA and temporal upscaling (src/render/gpu/taa-gl.js): the frame resolved with the ones before into the output frame (the render scale's, or the upscale's larger one); the rest runs on that
+    if (taaOn) {
+      const T = this.taaOnCard(X, F, o);
+      if (T) { G2 = T; used.add(T); done.taa = true; }
+      const k = G2.w / F.w;
+      if (o.nightVision) X.nightVision(G2, o.t);
+      if (jx || jy) C.shift(G2, Math.round(jx * k), Math.round(jy * k));
+    }
     // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
     const tu = toneUniform(P.tone, P.exposure), quant = fx ? fx.quant : P.quant, hdr = !!X && F.colorMode === 'hdr';
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
@@ -418,7 +435,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       used.add(G2);
     }
     if (fx) {
-      if (fx.fxaa) { X.fxaa(G2); done.fxaa = true; }
+      if (fx.fxaa || (fx.taa && !done.taa && fx.taa.mode !== 'still')) { X.fxaa(G2); done.fxaa = true; } // (TAA asked for and not done here (a walked interior laid over the view, the card's TAA lost): FXAA in its place; at 1X nothing, the pixels kept hard)
       if (fx.sharpen) { X.sharpen(G2, SHARPEN_OPTIONS); done.sharpen = true; }
       if (fx.motionBlur) { X.motionBlur(G2, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
     }
@@ -434,18 +451,98 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.shown = G2;
     ctx.save();
     if (this.scale !== 1) ctx.setTransform(1, 0, 0, 1, 0, 0); // (at a render scale the canvas is the picture's own pixels: drawn untransformed)
-    if (done.ssaa) {
+    const upOut = done.taa && fx.taa.out ? fx.taa.out : null; // (the upscale's: its picture into the output scale's canvas, as SSAA's into the render scale's)
+    if (done.ssaa || upOut) {
       // (the render scale's picture goes into the canvas the app made for it; the finer canvas is left clear, for what is drawn over the picture to land on, and the app averages that down over it)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      const t = fx.ssaa.ctx;
+      const t = (upOut || fx.ssaa).ctx;
       t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'copy'; drawDevice(t, cv); t.restore();
     } else {
       if (cpuContext(ctx)) noteReadback('cardToCpu', 'the card\'s picture into the processor\'s canvas (render-post.js gpuTail)'); // (the browser reads the card's canvas back to do it)
       drawDevice(ctx, cv); // (the picture's corner of the card's canvas: render/gpu/device-canvas.js)
     }
     ctx.restore();
-    if (!done.ssaa) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
+    if (!done.ssaa && !upOut) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
     this.tailOnCard = true;
+  }
+  // ───────── TAA and temporal upscaling (src/render/taa.js, src/render/gpu/taa-gl.js, docs/taa/README.md) ─────────
+  /**
+   * The frame's TAA, where the app asked for it (o.post.fx.taa: taa.js taaPlan's, with the upscale's output canvas): the camera turned by this frame's
+   * jitter (Halton, a fraction of a drawn pixel: jitterCam), so every pass of the frame, the card's and the processor's, is jittered alike. Not for a second
+   * view (the aft camera's feed), nor a walked interior laid over the view (it is drawn on the screen, not jittered: FXAA in its place). Returns the frame's options.
+   */
+  taaBegin(ctx, o, G) {
+    const P = o.post, fx = P && P.fx, plan = fx && fx.taa;
+    this.taaNow = null;
+    if (!plan || P.feed || !G.X || o.cover || !o.cam) return o;
+    const cw = ctx && ctx.canvas && ctx.canvas.width, sc = cw && cw > TAA_W0 ? Math.round((cw / TAA_W0) * 2) / 2 : 1;
+    const fov = o.fov > 0.3 && o.fov < 2.6 ? o.fov : fovRad(), Fr = (TAA_W0 / 2 / Math.tan(fov / 2)) * sc; // (render.js's own lens at the drawn scale)
+    const [jx, jy] = plan.jitter ? jitterAt(fx.frame | 0, plan.n) : [0, 0];
+    const camJ = plan.jitter ? jitterCam(o.cam, jx, jy, Fr) : o.cam;
+    this.taaNow = { plan, fx, cam: o.cam, camJ, jx, jy, scene: o.scene, frame: fx.frame };
+    return camJ === o.cam ? o : { ...o, cam: camJ };
+  }
+  /** The resolve on the card (taa-gl.js): the output frame, or null where it could not be done (the picture then ends as it would have). stats.taa: what it did. */
+  taaOnCard(X, F, o) {
+    const N = this.taaNow, D = gpuTaa();
+    this.stats.taa = null;
+    if (!N || !D) return null;
+    const t0 = performance.now(), plan = N.plan, out = plan.mode === 'up' ? N.fx.taa.out : null;
+    const Wr = F.w, Hr = F.h, Wo = out ? out.w : Wr, Ho = out ? out.h : Hr, Fr = this.R.focal, Fo = (Fr * Wo) / Wr;
+    const cur = { cam: N.cam, camJ: N.camJ, Wo, Ho, Fo, Wr, Hr, Fr, mode: plan.mode, frame: N.frame, scene: N.scene };
+    const prev = this.taaPrev, ok = historyOk(cur, prev, { maxKm: 1e5 });
+    const things = this.taaThings(o, N.cam), list = ok ? motionList(things, this.taaPrevThings, N.cam) : [];
+    const vol = this.taaVolume(o, N.cam);
+    let T = null;
+    try {
+      T = D.resolve(F, {
+        Wo, Ho, Fo, FoP: ok ? prev.Fo : Fo, Fr, FrP: ok ? prev.Fr : Fr, mats: resolveMats(cur, ok ? prev : null), motion: packMotion(list), valid: ok, still: plan.mode === 'still',
+        alpha: plan.mode === 'still' ? TAA_TUNE.alphaStill : vol ? TAA_TUNE.alphaVolume : TAA_TUNE.alpha, gamma: TAA_TUNE.gamma, gammaMoving: TAA_TUNE.gammaMoving, sharpen: plan.sharpen,
+      });
+    } catch (e) { this.taaPrev = null; console.warn('The TAA resolve failed: this frame ends without it.', e); return null; }
+    this.taaPrev = cur;
+    this.taaPrevThings = new Map(things.map((t) => [t.key, t]));
+    this.stats.taa = { mode: plan.mode, history: ok, objects: list.map((m) => m.key), jitter: [+N.jx.toFixed(3), +N.jy.toFixed(3)], out: [Wo, Ho], drawn: [Wr, Hr], volume: vol, ms: +(performance.now() - t0).toFixed(3) };
+    return T;
+  }
+  /**
+   * The rigid things whose move the resolve follows (taa.js motionList): the scene's models drawn by the card (their radii from this frame's plan: sceneOnCard), the cockpit (with
+   * the craft's frame, round the eye), the stations near (their spin), the worlds near (their spin and their orbit: the ground under a camera that turns with a world, its clouds
+   * and its air). Each { key, c, f, r, u, rad (m) }.
+   */
+  taaThings(o, cam) {
+    const out = [], RAD = this.taaRad, seen = new Map();
+    for (const m of o.models || []) {
+      if (!m || !m.p || !m.f || !m.r || !m.u) continue;
+      const rad = RAD && RAD.get(m);
+      if (!(rad > 0)) continue;
+      const base = m.id != null ? String(m.id) : `${m.mesh}:${m.cls || m.sp || m.kind || ''}`, n = seen.get(base) || 0;
+      seen.set(base, n + 1);
+      out.push({ key: n ? `${base}#${n}` : base, c: m.p, f: m.f, r: m.r, u: m.u, rad: rad * 1.1 + 1 });
+    }
+    const ck = o.cockpit;
+    if (ck && ck.f && ck.r && ck.u) out.push({ key: 'cockpit', c: cam.p, f: ck.f, r: ck.r, u: ck.u, rad: 8 });
+    const sc = o.scene;
+    if (!sc) return out;
+    for (const st of sc.stations || (sc.station ? [sc.station] : [])) {
+      if (!st || !st.c || !st.axis || v3.len(v3.sub(st.c, cam.p)) > 60) continue;
+      const fr = stationFrame(st, o.t || 0);
+      out.push({ key: `st:${st.id || st.type}`, c: fr.c, f: fr.f, r: fr.r, u: fr.u, rad: 3000 });
+    }
+    for (const b of sc.bodies || []) {
+      if (!b || !b.basis || !(b.R > 0) || !b.c) continue;
+      const alt = v3.len(v3.sub(cam.p, b.c)) - b.R;
+      if (alt > Math.max(2000, b.R * 2)) continue; // (farther, its move across the picture is under a pixel's worth of parallax: the static world's will do)
+      const fr = spunFrame(b.c, b.basis, b.spin || 0), margin = Math.min(b.R * 0.15, Math.max(50, (airDepth(b) || 0) * 1.5));
+      out.push({ key: `b:${b.id}`, c: fr.c, f: fr.f, r: fr.r, u: fr.u, rad: (b.R + margin) * 1000, jumpKm: 1e5 });
+    }
+    return out;
+  }
+  /** Whether the eye is in a giant's air or a cloud deck this frame: the resolve keeps more of the history there (the ray-march's noise averaged over more frames). */
+  taaVolume(o, cam) {
+    if (this.airCard || this.airFrame) return true;
+    const sc = o.scene;
+    return !!(sc && sc.bodies && sc.bodies.some((b) => inClouds(b, cam)));
   }
   /**
    * The float frame's look before its boundary (src/render/hdr-look.js, docs/float-frame/README.md phases 2 to 4): the glare of the light above white (the BLOOM row: none
@@ -1513,7 +1610,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left });
+    const radii = (this.taaRad = new Map()); // (each model's radius as the card draws it: TAA follows the move of what is inside it, taaThings)
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left, radii });
     if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;
     if (AL) plan.airLight = AL;
     const sent = plan.track || plan.last || plan.glb || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)

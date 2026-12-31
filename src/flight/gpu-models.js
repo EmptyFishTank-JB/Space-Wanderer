@@ -792,6 +792,7 @@ export function planScene(store, o, env) {
     for (const it of list) {
       const I = it.I, b = it.box !== undefined ? it.box : boxOf(I, entry.radius, view); // (a track chunk's box is its own, conservative: gpu-track.js sphereBox)
       if (!b) continue; // (behind the eye)
+      if (env.radii && it.m) env.radii.set(it.m, Math.max(env.radii.get(it.m) || 0, entry.radius * I.sc)); // (its radius, m: TAA follows the move of what is inside it, render-post.js taaThings)
       if (it.m && entry.groups.size) {
         const P = posedParts(entry, it.m);
         I.excl = P.excl;
