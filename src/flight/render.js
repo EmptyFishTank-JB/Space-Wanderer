@@ -14,6 +14,7 @@ import { floraShown } from './flora-collide.js';
 import { isLakeWorld, lakeWet, iceMarginM } from './lakes.js';
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL as FOCAL0, FOCAL_REF, setLens, bodyTexture, ringGeom, ringletK, ringProfile, ringBandAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
+import { HALO_OCC, haloSeen } from './gpu-fx.js';
 import { ringLight, ringShadeLit, bandDust, dustOfK, fwdBoost, hgRel, G as GSCAT, HAZE, dustOf, aureoleK, airBack, airTint, silverAt, hazeK } from '../render/scatter.js';
 import { ringShadowSoft, planetShadow } from '../render/ringlight.js';
 import { fovRad } from '../render/fov.js';
@@ -435,9 +436,11 @@ function glowNodes(sp, frame) {
   return GLOW_NODES.get(key);
 }
 
+/** The survey ship's lamp polygons for modelMeshOf: none (its hull is hull3d.js shipModel's triangles, drawn apart, which have no lamps; it once fell through to the marker's mesh and its halos drew the marker's green beacon 15 m over the ship, on no polygon: docs/lamp-occlusion/README.md). */
+const SHIP_NO_POLYS = Object.freeze([]);
 /** A model's mesh (the polygons of its kind, in its own axes). */
 export function modelMeshOf(m) {
-  return m.polys ? m.polys : isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'wpbeacon' ? wpBeaconMesh() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+  return m.polys ? m.polys : m.mesh === 'ship' && HALO_OCC.on ? SHIP_NO_POLYS : isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'wpbeacon' ? wpBeaconMesh() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
 }
 /** A model's lamp polygon, lit as it is at t (s): the thrust by the burn, a glow breathing, a sparkle, a nav light or beacon easing on and off (softOn), the rest steady. */
 export function modelLamp(p, m, t) {
@@ -3081,11 +3084,14 @@ export class SpaceRenderer {
       const iz = (1 / (h.z - 0.5)) * 1.03, x0 = Math.max(0, Math.floor(cx - rad)), x1 = Math.min(W - 1, Math.ceil(cx + rad)), y0 = Math.max(0, Math.floor(cy - rad)), y1 = Math.min(H - 1, Math.ceil(cy + rad));
       const lum = Math.max(h.c[0], h.c[1], h.c[2]) / 255, norm = 1 / Math.max(0.2, lum); // (the halo's color at full strength: the lamp's hue, not its dimness; its level is h.a)
       const hc = [h.c[0] * norm, h.c[1] * norm, h.c[2] * norm];
+      // (the lamp hidden behind a hull or a station: its halo laid only as much as its own point is seen, from this frame's depth (gpu-fx.js haloSeen, the card's test); not where the card lays the record)
+      const seen = !BL && HALO_OCC.on ? haloSeen((x, y) => dep[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))], cx, cy, h.z, h.size, FOCAL, SCALE) : 1;
+      if (seen * h.a * 0.7 < 0.004) continue;
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
           const q = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / (rad * rad);
           if (q >= 1) continue;
-          const w = h.a * 0.7 * (1 - q) * (1 - q) / (1 + 3 * q); // (a bright middle falling off quickly and reaching 0 at the rim with no slope)
+          const w = seen * h.a * 0.7 * (1 - q) * (1 - q) / (1 + 3 * q); // (a bright middle falling off quickly and reaching 0 at the rim with no slope)
           if (w < 0.004) continue;
           if (BL) { BL.add(x, y, iz, hc, w); continue; } // (recorded for the card's frame)
           const k = y * W + x;
