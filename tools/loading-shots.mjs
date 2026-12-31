@@ -3,6 +3,7 @@
 // the bar moved, and the screen's own report (how long it was up, each warmed item's time and result).
 //   node tools/loading-shots.mjs [--out docs/loading] [--scales 1,2] [--software] [--realgpu] [--viewport 960x540] [--at 0.35]
 //   --realgpu   the machine's installed Chrome on its real card (tools/browser-launch.mjs; SW_BROWSER, SW_ANGLE); without ?gpureal (a real card is a real card)
+//   --q '&looprule=d3d'   more of the page's address (round 3: the Direct3D loop rule forced on SwiftShader, so every warm-up program is compiled as Direct3D gets it)
 //   --twice     a second start in the same browser after the first (its record kept, the browser's program cache warm): whether the skip is offered, and how long the warm-up takes then
 //   --fake-parallel   SwiftShader has no KHR_parallel_shader_compile: pretend it has (every build reported done at once), so the capture path (shader-capture.js: a pass's programs
 //               found on a stand-in, kicked, then built for real) runs on every warmer and item; prints how many programs were linked twice with the same sources (the kick, then the
@@ -17,7 +18,7 @@ import { decodePng } from './png.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
-const FAKE = flag('--fake-parallel'), TWICE = flag('--twice'), OUT = opt('--out', 'docs/loading'), SCALES = opt('--scales', '1,2').split(',').map(Number), SOFT = flag('--software'), REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), AT = Number(opt('--at', 0.35));
+const EXTRA_Q = opt('--q', ''), FAKE = flag('--fake-parallel'), TWICE = flag('--twice'), OUT = opt('--out', 'docs/loading'), SCALES = opt('--scales', '1,2').split(',').map(Number), SOFT = flag('--software'), REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), AT = Number(opt('--at', 0.35));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -56,7 +57,7 @@ for (const scale of SCALES) {
   const warns = []; p.on('console', (m) => { if (/would not build|left on the processor|threw/i.test(m.text())) warns.push(m.text().slice(0, 200)); });
   const q = SOFT ? '&renderer=cpu' : `&renderer=gpu${REAL ? '' : '&gpureal=1'}`;
   const t0 = Date.now();
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?loading=1${q}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?loading=1${q}${EXTRA_Q}`);
   await p.waitForFunction(() => window.__loading && window.__loading.frames > 1, null, { timeout: 180000 });
   const track = [];
   let shot = false, done = false;
