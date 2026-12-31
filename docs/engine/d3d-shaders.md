@@ -1,6 +1,6 @@
 # The GPU warm-up on Direct3D 11 (ANGLE + FXC)
 
-*2026-12-30. Branch `claude/wip-d3d-shaders`. Tools: `tools/shader-build-times.mjs`, `tools/shader-audit.mjs` (`tools/glsl-audit.mjs`). Test: `tests/d3d-shader-budget.test.mjs`, `tests/gpu-warm-prefetch.test.mjs`.*
+*2026-12-30, rounds 2 and 3 on 2026-12-31 (below). Branch `claude/wip-d3d-shaders`. Tools: `tools/shader-build-times.mjs`, `tools/shader-audit.mjs` (`tools/glsl-audit.mjs`). Test: `tests/d3d-shader-budget.test.mjs`, `tests/gpu-warm-prefetch.test.mjs`.*
 
 ## The problem
 
@@ -180,6 +180,63 @@ Inconclusive: this machine is shared and the same build's frame swings by 30% fr
 - **`cloudAt` in the sea's pixel** (five copies in the mesh and the far sea, about 10 s of each): its call sites are in five functions; folding them means restructuring the sea pixel.
 - The mesh's vertex shader still takes about 7 s here.
 - **Damian 1020's "blocks" by day** (the TODO) are Blackwater's towers (`SEA_FS_STORM`), traced by the surface agent; read from the shader, the cause is the tower's shape (its footprint stood up, a wall threshold that barely moves with height, a flat base and top), not its march (the hit's binary search narrows a wall to about 40 m at 2 to 3 km steps). A look change, left for picture work: docs/TODO.md.
+
+## Round 3 (2026-12-31, branch `claude/wip-d3d-shaders3`)
+
+### The owner's numbers for round 2 (RTX 3060 Ti, branch 4c93ed4e)
+
+- `shader-build-times --realgpu --angle d3d11 --parallel`: 133 programs, 72.1 s one at a time, **31.4 s all at once**. Slowest alone: sea clouds#1 15.2 s (fs 56,266), sea#1 11.1 (mesh), sea#2 10.9 (far), sea#3 5.6, giant#1 3.6, hole#1 3.2, sea clouds#3 2.8, ground#2/#3 about 2.4, sea clouds#2 1.9, ocean#1 1.7, worlds#1 1.3.
+- One program **failed to build on Direct3D 11**: "this place#8" (fs 23,519), the giant cloud map ("ERROR: 0:450: 'compose' : no matching overloaded function found").
+- `SW_ANGLE=d3d11 loading-shots --realgpu --scales 1`: **shownMs 97,994** (main 241,765), nothing skipped but that failure. The programs build in 31 s side by side, so some 65 s went elsewhere.
+- Sea frame times (OpenGL backend, `ocean-pack-shots rework --reps 30`, median ms, main → round 2): the surface views 0.3 to 0.5 ms faster (calmHigh 2.0→1.7, windDay 2.4→2.0, sunset 2.4→1.9, moonNight 2.3→1.8, coastReef 2.0→1.6), the views under and across the water 0.1 to 0.4 ms slower (under2 1.4→1.8, under20 1.4→1.6, under200 2.0→2.4, cross1 1.5→1.9, cross2 1.6→1.9).
+- On main, RETRY SKIPPED GPU (Developer page) on Direct3D froze the game, then Windows reset the graphics driver and Chrome restarted.
+
+### The cloud map's build error
+
+Not Direct3D's: the giant ripples work (a37a6eb7, on main) added an argument to `compose()` (sw, the km of chi a pixel spans) and changed the giant's face shader's call, but not the cloud map's (`gpu-cloudmap-glsl.js`), which reuses the face's functions. It failed to build on every backend, and the air was marched without its map. Fixed: the map passes `abs(dFdx(chi)) + abs(dFdy(chi))` and the texel's km, as the face passes them. `tests/d3d-shader-compile.test.mjs` now compiles every exported shader with glslangValidator (Khronos' reference compiler) under both loop rules (`d3d`, `gl`) and both depth modes, and the near sea's programs as built, and checks that the old call is rejected.
+
+### Where the warm-up's time went
+
+Four things, found with the local Direct3D 11 stand-in (`tools/fxc-wine.mjs`), ANGLE's own source and the game's warm-up on SwiftShader:
+
+1. **Every program was built twice.** The warm-up kicked a pass's programs early (round 1), deleted them once built, then let the pass compile and link the same sources again, counting on the browser's program cache to serve the second link at once. Chrome's cache is small (about 6 MB, least recently used out first) and every program was kicked at the warm-up's start; where it missed, the second build was a whole FXC build with the page waiting on its LINK_STATUS, one pass after another. On SwiftShader with every build reported done at once (`loading-shots --fake-parallel`): 282 links for 134 distinct programs, 133 of them linked twice.
+2. **Direct3D 11 builds a second pixel shader at the first draw of most programs.** ANGLE's D3D11 backend compiles a program's pixel shader at link time for one output layout only: its lowest-numbered output alone (`ProgramExecutableD3D.cpp GetDefaultOutputLayoutFromShader`). A draw whose layout differs (the attachments that are attached, enabled in drawBuffers and written by the program: `FramebufferD3D::getColorAttachmentsForRender`) gets another pixel shader generated and compiled with FXC inside the draw call, on the browser's GPU thread, every page's drawing stopped meanwhile (`Context11::triggerDrawCallProgramRecompilation`). Every pass that writes the frame's color and depth (`oColor`, `oDepth`) into two enabled targets pays for its pixel shader twice: at its link (side by side with the others) and at its first draw (alone). Measured here with a small harness (ANGLE D3D11 + FXC under Wine, the FXC proxy's log): the cloud map's program, link 2,357 ms of FXC, then 2,950 ms more inside its first draw with both targets enabled; with `[ATT0, NONE]` nothing (the link's layout); `[NONE, ATT1]` 286 ms (the color dead). Binding a two-target framebuffer before the link changes nothing (the link's layout comes from the shader alone). `tools/d3d-variants.mjs` lists the programs the game draws with another layout: **20 during the loading screen**, 327k characters of fragment source, the sea's two biggest (55k and 24k), models (41k), ocean (37k), the air (six outputs, 36k), ground, giant, hole, worlds, rings among them. These draw-time builds run one after another, after each pass's link: the likeliest bulk of the 65 s.
+3. **Deleting a program that is still building waits for it.** ANGLE's `Program::onDestroy` resolves the link first (waits for it), on the browser's GPU thread. A pass the warm-up gave up for its time had its kicked programs deleted at once. On main the near sea's programs took 139 to 345 s on Direct3D 11; past the pass's 60 s the warm-up deleted them, and the GPU thread stopped for the minutes left: the owner's freeze at RETRY SKIPPED GPU, and the driver reset that followed (Chrome's GPU watchdog, then Windows').
+4. **The later passes were kicked late.** One capture a warm-up step (round 1), and the loading screen's items (cities, cloud map, lightning, terrain, the map's) only after the card's warm-up was over, one a frame.
+
+### The remedies
+
+1. **The kicked programs are the ones the passes use** (`shader-build.js`). Every program the warm-up kicks goes into a pool of its context, keyed by its exact sources (and bound attributes). Every pass builds through `buildProgram` (the 24 places that linked programs now call it), which takes the kicked program with the same sources (built by then) instead of building again; with nothing kicked it builds and asks at once, as before (`buildStats.cold` counts those). The near sea's own early kick takes from the pool (`takeKicked`). The capture stand-in records `bindAttribLocation` (the haze's), so the kicked program is the one the pass links. On SwiftShader with `--fake-parallel --q '&looprule=d3d'`: 149 links (the 6 repeats are the same small programs on the map's context and the frame's), **119 programs adopted, 1 built cold** (the staging copy, 197 characters, built with the context before any warm-up), no warnings.
+2. **Nothing the browser is still building is deleted** (`retireProgram`, `sweepRetired`): a program given up is kept until COMPLETION_STATUS_KHR says it is built, then deleted (`context.js gpuDecide` sweeps every frame). Every deletion of a kicked program goes through it (the warm-up's, the loading screen's, the near sea's groups and its lazy two).
+3. **Every pass kicked in the first frames**: the warm-up's step finds and kicks later passes for up to 40 ms (PREFETCH_MS), the loading screen kicks its items from its first frames (as the card would want them; the ones not wanted after all are deleted when the warm-up ends: `dropPrefetched`), up to 20 ms a frame. The sea clouds' soft filter is kicked with its group.
+4. **The blind queries counted**: `diagnostics.js` counts a LINK_STATUS asked of a program the browser has not said is built (`diag.blind`, in the diagnostics file and `loading-shots`' report). Here: 1, the staging copy. `tests/d3d-program-pool.test.mjs` scans the source: no file but `shader-build.js` links, compiles, asks a compile status or deletes a program (the galaxy disk deletes its own built ones).
+
+Not done: **the draw-time pixel shaders** (2 above) can't be moved off the GPU thread from WebGL: ANGLE builds them in the draw. The ways out change the frame: passes with one output each (the depth written as `gl_FragDepth` into a depth texture, or in a pass of its own), or the color and depth packed in one target. On the owner's card they cost about what each program's link costs (the sea's two about 11 s each). The warm-up's test draws are where they happen now, so play does not hitch on them; a pass whose programs are drawn first in play (the sea clouds' march is not drawn during the loading screen) hitches there once. A decision for the owner: docs/TODO.md.
+
+Expected on the RTX: the 31 s side-by-side build plus the draw-time builds of the passes drawn during the warm-up, one after another, partly overlapping the builds still running: roughly 45 to 60 s on screen, not 20 to 30; the latter needs the draw-time builds gone (above). The owner's run will say (`loading-shots` now prints each step's time, the slow waits and the event log with ms).
+
+### Under the water: the shade pass
+
+The views under and across the water were slower than main's because of round 1's shade pass (`SEA_FS_SHADEPX`): with the eye under the mean sea every upward node "misses" it, so the pass worked out the volume's whole shade for most of the picture, at a point that was NaN (the tangent fallback is the square root of a negative under water; a card may read NaN as anything, SwiftShader as 1). Measured here (SwiftShader, the same build with the pass left out by `?shadepx=0`, side by side, median ms of 8 frames, two runs): under2 501 → 365, under20 482 → 364, under200 876 → 745, cross1 970 → 888: about a quarter of an under-water frame. Now, with the eye under the mean sea, the target is cleared to 1 (unshaded) instead of drawn, and the shader writes 1 there too: the ocean rework's views identical to the pixel against round 2 (under2, under20, under200, cross, cross3, sunset, windDay) and against main under the water.
+
+### The clouds' noise (the owner's billows)
+
+The table equals the old noise only on lattice points 0..127 of each axis: the hash's multipliers are odd, so the old lattice repeats every 2^32 cells, and a 128-cell table cannot hold it. Measured over 20,000 points each (`wx-noise.js` against the old hashed noise): on lattice points 0..127 the largest difference is 0.0002 (the half float), 0.0035 with a card's 8-bit filter weights, correlation 1.000; at lattice points 1000 to 1127 and 50,000 to 60,000 (where the world's billows are), correlation 0.017 and 0.007, mean difference 0.21. So the billows' shapes changed because the lattice repeats, not because of precision or interpolation, and no table can bring them back. `?wxhash=2` draws the old noise exactly (hashed, not repeating: main's billows) for the owner's comparison (`cloud-layers-shots.mjs --set gallery --q '&wxhash=2'`); making it the default costs the build time round 2 won (the near sea's programs 75 to 90% density, round 1's table). A decision for the owner.
+
+### Measure on the owner's PC (round 3)
+
+On main and on the branch (`git checkout <sha>` each):
+
+```
+node tools/shader-build-times.mjs --realgpu --angle d3d11 --parallel
+SW_ANGLE=d3d11 node tools/loading-shots.mjs --realgpu --scales 1
+SW_ANGLE=d3d11 node tools/loading-shots.mjs --realgpu --scales 1 --q "&gpuwarm=sea:budget=5000"
+node tools/ocean-pack-shots.mjs rework --realgpu --reps 30
+node tools/ocean-pack-shots.mjs rework --realgpu --reps 30 --only under2,under20,under200,cross1,cross2 --q "&shadepx=0"
+SW_ANGLE=d3d11 node tools/d3d-variants.mjs --realgpu
+```
+
+The second prints `shownMs`, then `builds` (adopted, waited, cold, blind: expected 0 waited and at most 1 cold and 1 blind), the slow LINK_STATUS waits, the steps' times (`slices`: the draw-time builds show as the long ones) and the event log in ms. The third makes the near sea give up after 5 s while its programs build: on main the page stops until they are built (the freeze, shorter), on the branch it goes on. The fifth is the shade pass's remaining cost on the card. The sixth lists the programs whose first draw builds another pixel shader.
 
 ## How to measure (the owner's PC)
 

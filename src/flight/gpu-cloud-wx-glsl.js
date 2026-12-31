@@ -11,8 +11,11 @@ import { WX, tropopauseOf, KNOB_ORDER } from './weather.js';
 import { WXG } from './wx-ground.js';
 import { TAB } from './gpu-ocean.js';
 import { WXN_SIDE } from './wx-noise.js';
-/** ?wxhash=1: the noise's lattice hashed in the shader instead of fetched (the same lattice: for comparing the two's draw time on a card). */
-const WXN_HASHED = typeof location !== 'undefined' && /[?&]wxhash=1\b/.test(location.search || '');
+/** ?wxhash=1: the noise's lattice hashed in the shader instead of fetched (the same lattice: for comparing the two's draw time on a card). ?wxhash=2: the lattice before round 2, hashed and not
+ * repeating (main's billows exactly: the table equals it only on lattice points 0..127 of each axis, and is uncorrelated with it elsewhere, round 3 of docs/engine/d3d-shaders.md), for the owner's
+ * comparison of the look (the builds are round 1's slow ones then). */
+const WXN_MODE = typeof location !== 'undefined' ? (/[?&]wxhash=([12])\b/.exec(location.search || '') || [])[1] || '' : '';
+const WXN_HASHED = !!WXN_MODE;
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /** A genus's share from the world's knobs (weather.js weatherKnobsOf): 1 + its slot. */
@@ -298,7 +301,7 @@ float wxH(ivec3 c) { uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + 
 uniform highp sampler3D uWxN;
 ${WXN_HASHED ? `float wxN(vec3 p) { // (?wxhash=1: the same lattice hashed at its 8 corners, not fetched: a comparison of the two's cost, not a picture)
   vec3 i = floor(p), t = p - i; t = t * t * (3.0 - 2.0 * t);
-  ivec3 c = ivec3(mod(i, ${f(WXN_SIDE)})), c1 = (c + 1) & ${WXN_SIDE - 1};
+  ${WXN_MODE === '2' ? 'ivec3 c = ivec3(i), c1 = c + 1; // (?wxhash=2: not wrapped, the old lattice)' : `ivec3 c = ivec3(mod(i, ${f(WXN_SIDE)})), c1 = (c + 1) & ${WXN_SIDE - 1};`}
   float a = mix(mix(wxH(c), wxH(ivec3(c1.x, c.y, c.z)), t.x), mix(wxH(ivec3(c.x, c1.y, c.z)), wxH(ivec3(c1.x, c1.y, c.z)), t.x), t.y);
   float b = mix(mix(wxH(ivec3(c.x, c.y, c1.z)), wxH(ivec3(c1.x, c.y, c1.z)), t.x), mix(wxH(ivec3(c.x, c1.y, c1.z)), wxH(c1), t.x), t.y);
   return mix(a, b, t.z);

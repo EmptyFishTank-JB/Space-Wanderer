@@ -12,6 +12,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-31: Direct3D 11 warm-up, round 3 (docs/engine/d3d-shaders.md "Round 3", Claude)
+- **The kicked programs are the ones the passes use**: every program is built through `shader-build.js buildProgram`, which takes the warm-up's kicked program with the same sources from a pool instead of compiling and linking again. Rejected: relying on the browser's program cache for the second build (about 6 MB in Chrome, least recently used out first; a miss was a whole FXC build with the page waiting, a pass at a time).
+- **A program the browser is still building is never deleted**: ANGLE waits for the link to finish before deleting (on the GPU thread). Given-up programs are kept until COMPLETION_STATUS_KHR, then deleted (`retireProgram`). This was the freeze at RETRY SKIPPED GPU on main, and the driver reset after it.
+- **Every pass and loading-screen item kicked in the first frames** (40 ms and 20 ms a frame for the captures), not one a frame after the card's warm-up.
+- **Direct3D 11's draw-time pixel shaders are left as they are** (ANGLE builds a pixel shader for a program's lowest output alone at link time, and another, synchronously, at the first draw with two enabled targets: 20 programs during the loading screen). The ways out (one output a pass, or color and depth in one target) change the frame: the owner's call (docs/TODO.md).
+- **Under the mean sea the shade pass is a clear to 1**: its point was NaN there; identical pictures, about a quarter of an under-water frame on SwiftShader.
+- **The clouds' noise table stays**: it cannot reproduce the old billows (the old lattice repeats every 2^32 cells; the 128-cell table matches it only on lattice points 0..127, correlation 0.01 elsewhere). `?wxhash=2` draws the old noise for the owner's comparison; making it the default costs round 2's build time: the owner's call.
+- **The giant cloud map's `compose()` call fixed** (an argument short since the ripples work, on every backend), and every exported shader compiled by glslangValidator under both loop rules in the tests.
+
 ## 2026-12-31: Direct3D 11 warm-up, round 2 (docs/engine/d3d-shaders.md "Round 2", Claude)
 - **FXC is measured here now**: ANGLE's own D3D11 backend and Microsoft's `d3dcompiler_47.dll` (both from Electron 33) under Wine (`tools/fxc-wine.mjs`): the same HLSL and compiler as Chrome on Windows; its times rank like the owner's (about 1.8 times his on this machine).
 - **The clouds' value noise reads its lattice from a texture** (`wx-noise.js`: the same hash on 128 cells a side, repeating, R16F, one filtered fetch). Same noise, frequencies and octaves; the cells (Worley, cumulus) keep the exact hash, so the clouds stay where they were and their billows and patches are the new lattice's. The processor's rain twin reads the same lattice.
