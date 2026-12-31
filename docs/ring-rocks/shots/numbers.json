@@ -1,0 +1,479 @@
+{
+ "card": "SwiftShader (software: frame times for shape only)",
+ "saturn-orbit": {
+  "where": {
+   "ring": "Saturn's rings",
+   "rr": 1.8,
+   "z": -160000,
+   "sunUp": -0.15
+  },
+  "ringRocks": null,
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 52.3,
+   "p90": 64.7
+  },
+  "frameMsBefore": {
+   "median": 93.9,
+   "p90": 101
+  }
+ },
+ "saturn-approach": {
+  "where": {
+   "ring": "Saturn's rings",
+   "rr": 2.17,
+   "z": -0.6,
+   "sunUp": -0.15
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 396,
+   "lods": [
+    5,
+    26,
+    132,
+    233
+   ],
+   "fading": 24,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 418,
+   "thick": 0.08,
+   "ring": "Saturn's rings",
+   "draws": 4,
+   "tris": 36924,
+   "bytes": 32768,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 46,
+   "p90": 46.8
+  },
+  "frameMsBefore": {
+   "median": 93.7,
+   "p90": 126.4
+  }
+ },
+ "saturn-inside": {
+  "where": {
+   "ring": "Saturn's rings",
+   "rr": 2.17,
+   "z": 0.01,
+   "sunUp": -0.15
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 849,
+   "lods": [
+    21,
+    77,
+    322,
+    429
+   ],
+   "fading": 57,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 516,
+   "thick": 0.08,
+   "ring": "Saturn's rings",
+   "draws": 4,
+   "tris": 109476,
+   "bytes": 65536,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 64.5,
+   "p90": 65.3
+  },
+  "frameMsBefore": {
+   "median": 105.6,
+   "p90": 116.2
+  }
+ },
+ "saturn-backlit": {
+  "where": {
+   "ring": "Saturn's rings",
+   "rr": 2.17,
+   "z": 0.005,
+   "sunUp": -0.15
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 834,
+   "lods": [
+    27,
+    89,
+    302,
+    416
+   ],
+   "fading": 57,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 747,
+   "thick": 0.08,
+   "ring": "Saturn's rings",
+   "draws": 4,
+   "tris": 122712,
+   "bytes": 65536,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 71.5,
+   "p90": 77
+  },
+  "frameMsBefore": {
+   "median": 170.6,
+   "p90": 203
+  }
+ },
+ "saturn-b-ring": {
+  "where": {
+   "ring": "Saturn's rings",
+   "rr": 1.75,
+   "z": 0.02,
+   "sunUp": -0.15
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 1108,
+   "lods": [
+    23,
+    98,
+    405,
+    582
+   ],
+   "fading": 63,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 1236,
+   "thick": 0.08,
+   "ring": "Saturn's rings",
+   "draws": 4,
+   "tris": 132804,
+   "bytes": 81920,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 69.3,
+   "p90": 77.3
+  },
+  "frameMsBefore": {
+   "median": 104.7,
+   "p90": 123.6
+  }
+ },
+ "mavis-orbit": {
+  "where": {
+   "ring": "Mavis 1102 A Ring",
+   "rr": 2,
+   "z": -260000,
+   "sunUp": -0.196
+  },
+  "ringRocks": null,
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 85.2,
+   "p90": 109.5
+  },
+  "frameMsBefore": {
+   "median": 159.2,
+   "p90": 184.5
+  }
+ },
+ "mavis-inside": {
+  "where": {
+   "ring": "Mavis 1102 A Ring",
+   "rr": 2.1,
+   "z": 0.03,
+   "sunUp": -0.196
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 624,
+   "lods": [
+    8,
+    53,
+    227,
+    336
+   ],
+   "fading": 33,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 545,
+   "thick": 0.4,
+   "ring": "Mavis 1102 A Ring",
+   "draws": 4,
+   "tris": 65268,
+   "bytes": 49152,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 73.8,
+   "p90": 83.3
+  },
+  "frameMsBefore": {
+   "median": 134,
+   "p90": 148.2
+  }
+ },
+ "thal-orbit": {
+  "where": {
+   "ring": "Thal 3903 g A Ring",
+   "rr": 1.8,
+   "z": -60000,
+   "sunUp": -0.067
+  },
+  "ringRocks": null,
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 69,
+   "p90": 86.5
+  },
+  "frameMsBefore": {
+   "median": 119.1,
+   "p90": 186
+  }
+ },
+ "thal-approach": {
+  "where": {
+   "ring": "Thal 3903 g A Ring",
+   "rr": 1.794,
+   "z": -1.5,
+   "sunUp": -0.067
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 284,
+   "lods": [
+    3,
+    12,
+    100,
+    169
+   ],
+   "fading": 8,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 395,
+   "thick": 0.21536134293853956,
+   "ring": "Thal 3903 g A Ring",
+   "draws": 4,
+   "tris": 23196,
+   "bytes": 32768,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 64.8,
+   "p90": 105.6
+  },
+  "frameMsBefore": {
+   "median": 109.5,
+   "p90": 130.9
+  }
+ },
+ "thal-inside": {
+  "where": {
+   "ring": "Thal 3903 g A Ring",
+   "rr": 1.794,
+   "z": 0.01,
+   "sunUp": -0.067
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 910,
+   "lods": [
+    13,
+    81,
+    331,
+    485
+   ],
+   "fading": 54,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 555,
+   "thick": 0.21536134293853956,
+   "ring": "Thal 3903 g A Ring",
+   "draws": 4,
+   "tris": 99024,
+   "bytes": 65536,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 86.5,
+   "p90": 128.8
+  },
+  "frameMsBefore": {
+   "median": 127.9,
+   "p90": 227.1
+  }
+ },
+ "ker-orbit": {
+  "where": {
+   "ring": "Ker 3867 h A Ring",
+   "rr": 1.8,
+   "z": -90000,
+   "sunUp": -0.006
+  },
+  "ringRocks": null,
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 66.6,
+   "p90": 82.3
+  },
+  "frameMsBefore": {
+   "median": 107.1,
+   "p90": 129.3
+  }
+ },
+ "ker-site": {
+  "where": {
+   "ring": "Ker 3867 h A Ring",
+   "rr": 1.7228,
+   "z": 0.05,
+   "sunUp": -0.006
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 2851,
+   "lods": [
+    62,
+    250,
+    1015,
+    1524
+   ],
+   "fading": 177,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 514,
+   "thick": 0.12240098566084102,
+   "ring": "Ker 3867 h A Ring",
+   "draws": 4,
+   "tris": 343044,
+   "bytes": 196608,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 141.2,
+   "p90": 201
+  },
+  "frameMsBefore": {
+   "median": 269.8,
+   "p90": 358.4
+  }
+ },
+ "catalog": {
+  "where": {
+   "ring": "Saturn's rings",
+   "rr": 2.17,
+   "z": -0.2,
+   "sunUp": -0.15
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 40,
+   "lods": [
+    40,
+    0,
+    0,
+    0
+   ],
+   "fading": 0,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 0,
+   "thick": 0.08,
+   "ring": "Saturn's rings",
+   "draws": 1,
+   "tris": 69120,
+   "bytes": 16384,
+   "extra": 40
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 130.8,
+   "p90": 145.5
+  },
+  "frameMsBefore": {
+   "median": 282.8,
+   "p90": 364.1
+  }
+ },
+ "belt-cluster": {
+  "where": {
+   "ring": "Flora family",
+   "rr": 4,
+   "z": 0.4,
+   "sunUp": 0.096
+  },
+  "ringRocks": {
+   "ok": true,
+   "ms": 0,
+   "rows": 841,
+   "lods": [
+    15,
+    50,
+    311,
+    465
+   ],
+   "fading": 41,
+   "cut": 0,
+   "made": 0,
+   "waiting": 0,
+   "cols": 656,
+   "thick": 7,
+   "ring": "Flora family",
+   "draws": 4,
+   "tris": 86688,
+   "bytes": 65536,
+   "extra": 0
+  },
+  "readbacks": 0,
+  "rocks": 0,
+  "frameMs": {
+   "median": 81.3,
+   "p90": 117.8
+  },
+  "frameMsBefore": {
+   "median": 166.4,
+   "p90": 197.6
+  }
+ }
+}

@@ -95,6 +95,6 @@ test('the warm list builds the program and the pool of shapes behind the loading
   // the pass is the card's alone: the processor's renderer has the stubs, render-post.js the pass
   const R = readFileSync(new URL('../src/flight/render.js', import.meta.url), 'utf8'), P = readFileSync(new URL('../src/flight/render-post.js', import.meta.url), 'utf8');
   assert.ok(R.includes('ringRocksPlan() { return null; }') && R.includes('ringRocksOnCard() { return false; }'));
-  assert.ok(P.includes('rockShapes: this.ringField ? null : SpaceRenderer.shapes()'), 'the models\' pass leaves the ring\'s rocks to the field');
+  assert.ok(P.includes('planScene(store, this.ringField ? { ...o, rocks: null } : o'), 'the models\' pass leaves the ring\'s rocks to the field');
   assert.ok(R.includes('if (!(this.ringField && this.ringField.drawn)) this.rocks(o);'), 'the processor\'s rocks where the card did not draw them');
 });

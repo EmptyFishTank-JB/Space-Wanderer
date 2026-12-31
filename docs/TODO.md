@@ -185,7 +185,7 @@ Nothing here moves until the owner answers or the Blender session delivers. (Ent
 
 ### Checks on the owner's real card
 
-- **The rings' rocks on the RTX** (`docs/ring-rocks/README.md`, 2026-12-31): `node tools/ring-rocks-shots.mjs --realgpu --time --before` (Saturn, Mavis 1102, Thal 3903 g, Ker 3867 h's resource site, the main belt's cluster, the catalog). Check 60 fps at 1X HIGH inside a ring and at a site (up to about 2,900 rocks, 250k triangles), the shape table's prefetch (no hitch the first time a ring is in view) and the look of ice in full sun (bloom).
+- **The rings' rocks on the RTX** (`docs/ring-rocks/README.md`, 2026-12-31): `node tools/ring-rocks-shots.mjs --realgpu --time --before` (Saturn, Mavis 1102, Thal 3903 g, Ker 3867 h's resource site, the main belt's cluster, the catalog). Check 60 fps at 1X HIGH inside a ring and at a site (up to about 2,900 rocks, 345k triangles at Ker 3867 h's site), the shape table's prefetch (no hitch the first time a ring is in view) and the look of ice in full sun (bloom).
 
 Everything built on SwiftShader and marked untested on a real card is waiting for the RTX; these are the checks, with the rerun commands:
 

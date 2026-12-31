@@ -48,6 +48,7 @@ export function syncTerrain(session, eye) {
   // (a ring held on the version it was saved on, no craft of yours in it any more: the default again, ring-version.js)
   if (session.ringPins && Object.keys(session.ringPins).length) {
     const sc = session.scene, at = (c) => (c && c.fr && Array.isArray(c.p) && c.mode !== 'docked' && c.fr.kind !== 'station' ? ringAt(sc, toWorld(sc, c.fr, c.p), 8) : null);
-    reconcileRingPins(session, at, (id) => sc.byId[id] || (beltClusters(sc).find((c) => c.ring.body.id === id) || {}).ring?.body || null); // (the field's rocks are the same on either version: only which are solid changes)
+    const bodyOf = (id) => sc.byId[id] || (beltClusters(sc).find((c) => c.ring.body.id === id) || {}).ring?.body || null;
+    for (const id of reconcileRingPins(session, at, bodyOf)) { const b = bodyOf(id); if (b) b._ringField = undefined; } // (its field made again: its sites are the new version's, ring-field.js; the eye has left the ring, its columns fade in)
   }
 }

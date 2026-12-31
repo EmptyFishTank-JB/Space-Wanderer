@@ -88,7 +88,28 @@ These use the same field. A belt cluster is ring-like (`belts.js`), so its rocks
 
 `--before` adds each view with `?ringlook=0&ringrocks=0&ringv=1`: the sheet as the processor draws it and the old rocks. The pictures and `numbers.json` (rows, LODs, draws, triangles, frame times) are in `docs/ring-rocks/shots/`.
 
-**Frame times** in `numbers.json` are **SwiftShader's** (the software card in this container): for shape only.
+**Frame times** in `numbers.json` are **SwiftShader's** (the software card in this container): for shape only. The 2026-12-31 run (`--time --before`), median ms a frame:
+
+| scene | rocks (rows) | draws | triangles | readbacks | ms (after) | ms (before) |
+|---|---|---|---|---|---|---|
+| saturn-orbit | - | - | - | 0 | 52 | 94 |
+| saturn-approach | 396 | 4 | 36,924 | 0 | 46 | 94 |
+| saturn-inside | 849 | 4 | 109,476 | 0 | 65 | 106 |
+| saturn-backlit | 834 | 4 | 122,712 | 0 | 72 | 171 |
+| saturn-b-ring | 1,108 | 4 | 132,804 | 0 | 69 | 105 |
+| mavis-orbit | - | - | - | 0 | 85 | 159 |
+| mavis-inside | 624 | 4 | 65,268 | 0 | 74 | 134 |
+| thal-orbit | - | - | - | 0 | 69 | 119 |
+| thal-approach | 284 | 4 | 23,196 | 0 | 65 | 110 |
+| thal-inside | 910 | 4 | 99,024 | 0 | 87 | 128 |
+| ker-orbit | - | - | - | 0 | 67 | 107 |
+| ker-site | 2,851 | 4 | 343,044 | 0 | 141 | 270 |
+| catalog | 40 | 1 | 69,120 | 0 | 131 | 283 |
+| belt-cluster | 841 | 4 | 86,688 | 0 | 81 | 166 |
+
+**Do not read the before and after columns as a speed-up.** Each "before" picture is a page opened fresh (its code not yet warm) while the "after" page was reused, and the full test suite was running on the same processor. They say only that nothing here is an order of magnitude off. The real numbers need the RTX run.
+
+**The "before" pictures show no old rocks.** In these staged views the free camera holds the session still, so its solid-rock list (`rocksNear`) is never built; in play there would have been a few dozen of the old six icosahedra. The before pictures show the old sheet (`?ringlook=0`) and nothing else.
 
 ## Tests
 
@@ -100,7 +121,7 @@ These use the same field. A belt cluster is ring-like (`belts.js`), so its rocks
 
 ## Rough edges and what needs the owner
 
-- **The real card:** `node tools/ring-rocks-shots.mjs --realgpu --time --before` on the RTX. The budget is designed for 1X HIGH at 60 fps (a few thousand rocks, 50k to 250k triangles, one pass), but it is untested there.
+- **The real card:** `node tools/ring-rocks-shots.mjs --realgpu --time --before` on the RTX. The budget is designed for 1X HIGH at 60 fps (a few thousand rocks, 25k to 345k triangles, one pass: the most at a resource site), but it is untested there.
 - **Entering a ring on version 2** makes the solid rocks' columns at once for the collision (about 2,500 rocks within 5.5 km: roughly 10 to 15 ms once, on arrival, if the drawer has not made them already).
 - **The radar** shows every solid rock at its size, and on version 2 there are about four times as many (every body 20 m and up within 5.5 km).
 - **Equinox:** a world whose Sun is in its ring plane (Ker 3867 h now) has nearly unlit rings, as in reality. The pictures use worlds that are not at equinox.
