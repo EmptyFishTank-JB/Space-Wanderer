@@ -37,7 +37,7 @@ const int MAX_B = ${MAX_B};
 const int MAX_G = ${MAX_G};
 const int PROF_W = ${PROF_W};
 const int RING_VEC4 = ${RING_VEC4};
-const int H_VIEW = ${HEAD.VIEW}, H_BOX = ${HEAD.BOX}, H_EYE = ${HEAD.EYE}, H_AXIS = ${HEAD.AXIS}, H_LIGHT = ${HEAD.LIGHT}, H_EDGES = ${HEAD.EDGES}, H_KIND = ${HEAD.KIND}, H_TINT = ${HEAD.TINT};
+const int H_VIEW = ${HEAD.VIEW}, H_BOX = ${HEAD.BOX}, H_EYE = ${HEAD.EYE}, H_AXIS = ${HEAD.AXIS}, H_LIGHT = ${HEAD.LIGHT}, H_EDGES = ${HEAD.EDGES}, H_KIND = ${HEAD.KIND}, H_TINT = ${HEAD.TINT}, H_EXTRA = ${HEAD.EXTRA};
 const float TAU = 6.283185307179586;
 // (scatter.js's, the same numbers: tests/forward-scatter.test.mjs reads them from here)
 const float TAU_MAX_K = ${fl(RING.TAU_MAX_K)}, MU_MIN = ${fl(RING.MU_MIN)};
@@ -178,6 +178,24 @@ float planetShadow(vec3 p, vec3 Ld, float pp, float sunTan) {
   return c * c * (3.0 - 2.0 * c);
 }
 
+// the card's own (docs/ring-rocks/README.md): ice's sparkle on the sheet close up. Cells on the ring's plane a pixel's footprint across (a power of two in km, so
+// they stay put as the eye moves), a few of them each holding a crystal facet turned its own way: a glint where that facet mirrors the star to the eye.
+float rgH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float sparkle(vec3 p, float R, float ppKm, vec3 d, vec3 Ld, vec3 ax, float ice) {
+  float cell = exp2(ceil(log2(max(ppKm * 1.5, 1e-4))));
+  vec3 e1 = normalize(abs(ax.x) < 0.9 ? cross(ax, vec3(1.0, 0.0, 0.0)) : cross(ax, vec3(0.0, 1.0, 0.0))), e2 = cross(ax, e1);
+  vec2 q = vec2(dot(p, e1), dot(p, e2)) * R / cell, id = floor(q);
+  if (rgH2(id) < 1.0 - 0.06 * ice) return 0.0;
+  vec3 nf = normalize(ax * (rgH2(id + 7.1) < 0.5 ? -1.0 : 1.0) + (e1 * (rgH2(id + 3.3) - 0.5) + e2 * (rgH2(id + 5.9) - 0.5)) * 1.6);
+  return pow(max(dot(reflect(-Ld, nf), -normalize(d)), 0.0), 300.0);
+}
+// the haze inside the ring's layer: the length (km) of the eye's way to a point tKm along the ray that lies in |h| < H, the eye at height he, the ray's slope dh
+float slabKm(float he, float dh, float H, float tKm) {
+  if (abs(dh) < 1e-9) return abs(he) < H ? tKm : 0.0;
+  float t0 = clamp((-H - he) / dh, 0.0, tKm), t1 = clamp((H - he) / dh, 0.0, tKm);
+  return abs(t1 - t0);
+}
+
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   vec4 base = texelFetch(uColor, P, 0);
@@ -237,8 +255,35 @@ void main() {
         }
         vec3 rc = bt.rgb;
         col = clamp(floor(col + (rc * lit - col) * ra + rc * gl), 0.0, 255.0);
+        // (the card's own: ice crystals glinting on the lit face close up, fading out past a few thousand km)
+        vec4 ex = uR[H_EXTRA];
+        if (ex.w > 0.5 && ex.y > 0.05 && ra > 0.0 && ax.w * kd.z >= 0.0 && trKm < 6000.0) {
+          float sp = sparkle(p, R, pp * R, d, lt.xyz, ax.xyz, ex.y) * ex.y * min(1.0, ra * 2.0) * (1.0 - sc) * (1.0 - smth(2000.0, 6000.0, trKm));
+          col = clamp(floor(col + vec3(255.0, 250.0, 240.0) * sp * 1.4), 0.0, 255.0);
+        }
         alpha = 255.0;
         if (ra > 0.5) dep = max(dep, iz);
+      }
+    }
+  }
+  // (the card's own: inside the ring's layer, the haze of its rocks and dust along the way through it, to what is drawn there or a long way off)
+  vec4 ex = uR[H_EXTRA];
+  if (ex.w > 0.5 && ex.x > 0.0 && abs(ex.z) < ex.x * 6.0 && !(pc.x < box.x || pc.y < box.y || pc.x > box.z || pc.y > box.w)) {
+    vec4 eye = uR[H_EYE], ax = uR[H_AXIS], ed = uR[H_EDGES], kd = uR[H_KIND], lt = uR[H_LIGHT];
+    float R = eye.w, rrE = length(eye.xyz - ax.xyz * ax.w);
+    if (rrE > ed.x && rrE < ed.y) {
+      float dx = (pc.x + 0.5 - vw.x / 2.0) / vw.z, dy = -(pc.y + 0.5 - vw.y / 2.0) / vw.z;
+      vec3 d = normalize(vec3(1.0, dx, dy));
+      float k = ringProfile(rrE, 1e-6, int(ed.z), int(ed.w), kd.y > 0.5, ed.x, ed.y) * ringletK(rrE, 1e-6, ed.x, ed.y, kd.x);
+      float tKm = dep > 0.0 ? 1.0 / (dep * 1000.0) * length(vec3(1.0, dx, dy)) : ex.x * 400.0;
+      float path = slabKm(ex.z, dot(d, ax.xyz), ex.x * 0.5, min(tKm, ex.x * 400.0));
+      float fog = clamp((1.0 - exp(-ringTau(k) * 0.35 * path / ex.x)), 0.0, 0.9);
+      if (fog > 0.0) {
+        vec4 bt = kd.y > 0.5 ? ringTint(rrE, int(ed.z), uR[H_TINT].rgb) : vec4(uR[H_TINT].rgb, 0.0);
+        float cT = dot(lt.xyz, d), df = bt.a;
+        vec3 hc = bt.rgb * lt.w * (1.0 + df * max(0.0, hgRel(G_RING_DUST, cT) - 1.0) * 0.5);
+        col = clamp(floor(col + (hc - col) * fog), 0.0, 255.0);
+        alpha = 255.0;
       }
     }
   }

@@ -121,6 +121,14 @@ const V3_SLOPE = { split: 0.3, cull: 0.3 }, V3_SLOPE_RIV = { ...V3_SLOPE, own: t
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
+import { gpuRingRocks } from './gpu-ring-rocks-draw.js';
+import { frameNumbers } from './gpu-ring-rocks.js';
+import { ringFieldAt } from './rings.js';
+import { fieldOf, planField, lodPlanR, structTint } from './ring-field.js';
+import { ringRockPoolReady, poolSteps, SHAPES } from './ring-rock-shapes.js';
+import { rockLook, MAT } from './ring-matter.js';
+import { cardGeom } from './ring-structure.js';
+import { ringBandAt as ringBandAtR } from '../render/celestial.js';
 
 /** How many ships in gravitational cruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
 const STREAKS_MAX = 12;
@@ -1513,7 +1521,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left });
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: this.ringField ? null : SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left });
     if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;
     if (AL) plan.airLight = AL;
     const sent = plan.track || plan.last || plan.glb || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
@@ -1549,6 +1557,58 @@ export class GraphicsRenderer extends SpaceRenderer {
     for (const st of left.cpuStations) this.station(o, st);
     for (const m of left.cpu) this.model(m, o);
     return true;
+  }
+  /**
+   * Whether the card draws a ring's (or a belt cluster's) field of rocks this frame (docs/ring-rocks/README.md), known before the models' pass (which then leaves the
+   * ring's rocks to it): the GPU frame, the drawer built, its shape table on the card, a ring within the field's reach of the eye. Null where not: the rocks are
+   * drawn as before (the models' pass, or the processor). this.stats.ringRocks: the pass's numbers.
+   */
+  ringRocksPlan(o) {
+    this.stats.ringRocks = null;
+    if (!(o.post && o.post.gpu) || o.ringRocks === false) return null;
+    // (the pool made a shape a frame where the loading screen did not make it (src/render/warm-list.js): a page opened straight into flight)
+    if (!ringRockPoolReady(0) && gpuRingRocks()) { this.poolJob = this.poolJob || poolSteps(0); if (this.poolJob.next().done) this.poolJob = null; }
+    const at = ringFieldAt(o.scene, o.cam.p);
+    if (!at) return null;
+    const D = gpuRingRocks(), pool = ringRockPoolReady(0);
+    if (!D || !pool || !D.tableReady()) return null;
+    return { D, pool, at, drawn: false };
+  }
+  /** The ring's rocks on the card: the field round the eye (ring-field.js planField) and the solid rocks a craft has round it that are not the field's (ring version 1), in one pass. */
+  ringRocksOnCard(o) {
+    const P = this.ringField, R = this.R, { cam, scene } = o, at = P.at, ring = at.ring, t0 = performance.now();
+    const S = fieldOf(ring, scene), shapes = P.pool.shapes, L = { x: at.x, y: at.y, z: at.z };
+    const view = { f: cam.f, r: cam.r, u: cam.u, focal: R.focal, W: R.w, H: R.h, t: o.t || 0 };
+    // (the solid rocks of ring version 1 and the ore fragments drifting: rows of their own, each its shape from its seed, its look from the ring's mix)
+    const extra = [];
+    for (const k of o.rocks || []) {
+      if (k.field) continue; // (version 2's are the field's own: drawn by it)
+      const dv = [(k.p[0] - cam.p[0]) * 1000, (k.p[1] - cam.p[1]) * 1000, (k.p[2] - cam.p[2]) * 1000], rad = k.r * 1000, dist = Math.hypot(dv[0], dv[1], dv[2]);
+      const zc = dv[0] * cam.f[0] + dv[1] * cam.f[1] + dv[2] * cam.f[2];
+      if (zc < -rad || (2 * rad * R.focal) / Math.max(1, dist) < 1) continue;
+      const shape = k.seed % SHAPES, look = k.look || rockLook(S.mix, k.tint && k.tint !== ring.tint ? k.tint : structTint(ring, at.rr), k.seed >>> 0, S.cold);
+      const ore = k.tint && k.tint !== ring.tint; // (an ore fragment: its ore's color, rock)
+      const p = lodPlanR(shapes[shape].err, rad, dist, R.focal), ax = [Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2], al = Math.hypot(ax[0], ax[1], ax[2]);
+      extra.push({ rel: dv, D: 2 * rad, shape, mat: ore ? MAT.silicate : look.mat, c: ore ? k.tint.map((v) => v / 255) : look.c, frost: ore ? 0 : look.frost, axis: ax.map((v) => v / al), ang: (k.seed % 6283) / 1000 + (k.spin || 0) * (o.t || 0), fade: 0, px: (2 * rad * R.focal) / Math.max(1, dist), z: 0, lod: p.lod });
+    }
+    const plan = planField(ring, S, L, view, shapes, { extra });
+    // the frame's numbers: the star, the ring's world (its shadow and its light), the layer (its thickness, optical depth and haze here)
+    const star = scene.star || { c: [0, 0, 0], R: 7e5 }, Ld = [star.c[0] - cam.p[0], star.c[1] - cam.p[1], star.c[2] - cam.p[2]], dS = Math.hypot(Ld[0], Ld[1], Ld[2]) || 1;
+    let tau = 0.05, dust = 0.3, tint = ring.tint || [180, 170, 160];
+    if (!ring.cluster) {
+      const G = ring.cardG || (ring.cardG = cardGeom(ring.geom)), b = ringBandAtR(G, at.rr / ring.body.R);
+      if (b) { tau = Math.min(3, b.tau || 0); dust = b.dustFrac ?? (b.dust ? 0.8 : 0.1); tint = b.tint; } else tau = 0;
+    } else tau = 0.04 * (ring.density ? ring.density(at.rr) : 0);
+    const lit = 0.5 + 0.5 * Math.abs((Ld[0] * ring.axis[0] + Ld[1] * ring.axis[1] + Ld[2] * ring.axis[2]) / dS);
+    const planet = ring.cluster ? null : { c: ring.body.c, R: ring.body.R };
+    let shine = 0;
+    if (planet) { const pc = [cam.p[0] - planet.c[0], cam.p[1] - planet.c[1], cam.p[2] - planet.c[2]], pl = Math.hypot(...pc) || 1, ps = Math.hypot(...planet.c) || 1; shine = 0.5 * (1 - (pc[0] * planet.c[0] + pc[1] * planet.c[1] + pc[2] * planet.c[2]) / (pl * ps)) * Math.min(1, (planet.R / pl) * 4); }
+    const nums = frameNumbers({ eye: cam.p, L: Ld, sunK: 1, planet, sunTan: (star.R || 7e5) / dS, axis: ring.axis, thick: S.thick, tau, hz: at.z, haze: tint.map((c) => c * lit), dust, shine, shineC: [190, 175, 150], t: o.t || 0 });
+    this.flushLayers();
+    const ok = P.D.drawRocks(R, plan, nums, view);
+    P.drawn = ok;
+    this.stats.ringRocks = { ok, ms: +(performance.now() - t0).toFixed(2), rows: plan.rows.length, lods: plan.lods, fading: plan.fading, cut: plan.cut, made: plan.made, waiting: plan.waiting, cols: S.cols.size, thick: S.thick, ring: ring.name, draws: P.D.last.draws, tris: P.D.last.tris, bytes: P.D.last.bytes, extra: extra.length };
+    return ok;
   }
   /**
    * The trackside pieces of a course made from a file (o.props: trackside.js, handed by the race session): the card's alone, one instanced draw a piece and level in the one GPU frame, after the

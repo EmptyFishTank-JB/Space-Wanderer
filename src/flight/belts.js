@@ -50,6 +50,7 @@ export function beltClusters(scene) {
         const kind = SITE_KINDS[Math.floor(hash(h, 50 + k) * SITE_KINDS.length)], lab = kind === 'Normal' ? '' : ` [${kind}]`;
         const local = [(hash(h, 60 + k) - 0.5) * 8, (hash(h, 70 + k) - 0.5) * 8, 0];
         c.site = { id: `res:${id}`, name: `Resource Extraction Site${lab}`, intensity: kind, ring, local, p: v3.add(p, local) };
+        ring.site = c.site; // (the field of rocks thickens round it: ring-field.js)
       }
       out.push(c);
     }
@@ -69,6 +70,7 @@ function clusterRecord(belt, id, name, p, h, k) {
     const kind = SITE_KINDS[Math.floor(hash(h, 50 + k) * SITE_KINDS.length)], lab = kind === 'Normal' ? '' : ` [${kind}]`;
     const local = [(hash(h, 60 + k) - 0.5) * 8, (hash(h, 70 + k) - 0.5) * 8, 0];
     c.site = { id: `res:${id}`, name: `Resource Extraction Site${lab}`, intensity: kind, ring, local, p: v3.add(p, local) };
+        ring.site = c.site; // (the field of rocks thickens round it: ring-field.js)
   }
   return c;
 }

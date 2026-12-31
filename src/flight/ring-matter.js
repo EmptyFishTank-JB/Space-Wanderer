@@ -37,7 +37,7 @@ export function tempOf(body, scene) {
 export function ringMix(ring, scene) {
   if (ring.mix) return ring.mix;
   let mix;
-  if (ring.cluster) mix = ring.ice ? [0.18, 0.47, 0.1, 0.25, 0] : [0, 0.01, 0.5, 0.41, 0.08];
+  if (ring.cluster) mix = (ring.ice ?? (ring.tint && ring.tint[2] > ring.tint[0])) ? [0.18, 0.47, 0.1, 0.25, 0] : [0, 0.01, 0.5, 0.41, 0.08];
   else {
     const T = tempOf(ring.body, scene), t = ring.tint || [190, 185, 175];
     const blue = Math.max(0, Math.min(1, (t[2] - t[0] + 20) / 50)), bright = Math.max(0, Math.min(1, (t[0] + t[1] + t[2] - 420) / 240));
@@ -76,6 +76,19 @@ export function rockLook(mix, tint, h, cold = 0) {
   return { mat, c, frost };
 }
 
+/** rockLook written into out at o (mat, r, g, b, frost), nothing made on the way: the field's columns (ring-field.js) make thousands. */
+export function rockLookInto(out, o, mix, tint, h, cold = 0) {
+  const mat = pickMaterial(mix, hash(h, 101)), M = MATERIALS[mat];
+  const v = (0.86 + 0.28 * hash(h, 102)) / 255, w = (hash(h, 103) - 0.5) * 0.1;
+  const tk = mat === 4 ? 0.1 : mat <= 1 ? 0.45 : 0.3, tb = (tint[0] + tint[1] + tint[2]) / 3 || 1;
+  for (let i = 0; i < 3; i++) {
+    const x = M.c[i], ti = (tint[i] / tb) * x, c = (x + (ti - x) * tk) * v * (1 + (i === 0 ? w : i === 2 ? -w : 0));
+    out[o + 1 + i] = c < 0 ? 0 : c > 1 ? 1 : c;
+  }
+  out[o] = mat;
+  const fr = M.frost * (0.35 + 0.65 * hash(h, 104)) * (mat <= 1 ? 1 : cold);
+  out[o + 4] = fr < 0 ? 0 : fr > 1 ? 1 : fr;
+}
 /** The seed of a ring's pool of shapes: one pool everywhere (the variety is in the instances), kept as a hook. */
 export const poolSeedOf = () => 0;
 /** A stable hash for a ring (its world's id, or the cluster's). */

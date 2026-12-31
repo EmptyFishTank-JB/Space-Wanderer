@@ -170,12 +170,23 @@ function lodError(radii, l) {
   return worst;
 }
 
-const pools = new Map();
-/** The pool for a seed (made once): { seed, shapes: [makeShape ...] }. */
+const pools = new Map(), partial = new Map();
+/** The pool for a seed (made once, at once: 0.2 s on a fast processor; the game makes it a shape at a time behind the loading screen, poolSteps): { seed, shapes: [makeShape ...] }. */
 export function ringRockPool(seed = 0) {
   let P = pools.get(seed);
-  if (!P) { P = { seed, shapes: Array.from({ length: SHAPES }, (_, i) => makeShape(i, seed)) }; pools.set(seed, P); }
+  if (!P) { for (const _ of poolSteps(seed)) void _; P = pools.get(seed); }
   return P;
+}
+/** The pool if it is made, else null (never makes it: the frame that would draw it waits, poolSteps makes it). */
+export const ringRockPoolReady = (seed = 0) => pools.get(seed) || null;
+/** The pool made a shape a step (a generator: the loading screen's warm list runs it a step a frame, src/render/warm-list.js); done, the pool is ringRockPool's. */
+export function* poolSteps(seed = 0) {
+  if (pools.has(seed)) return;
+  const list = partial.get(seed) || [];
+  partial.set(seed, list);
+  while (list.length < SHAPES) { list.push(makeShape(list.length, seed)); if (list.length < SHAPES) yield list.length; }
+  pools.set(seed, { seed, shapes: list });
+  partial.delete(seed);
 }
 
 /**
