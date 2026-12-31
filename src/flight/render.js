@@ -2130,15 +2130,12 @@ export class SpaceRenderer {
         const key = `${li}:${i}:${j}`;
         let it = cache.get(key);
         if (it === undefined) {
-          it = null;
-          {
-            const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
-            if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
-            if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
-            const G = v3.mul(nn, R0 + relief(body, nn));
-            const { east, north } = rockFrame(body, nn); // (the touch's own frame, pole-safe: world3d.js rockFrame)
-            it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
-          }
+          const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
+          if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
+          if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
+          const G = v3.mul(nn, R0 + relief(body, nn));
+          const { east, north } = rockFrame(body, nn); // (the touch's own frame, pole-safe: world3d.js rockFrame)
+          it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
           cache.set(key, it);
           if (cache.size > 12000) cache.delete(cache.keys().next().value);
         }

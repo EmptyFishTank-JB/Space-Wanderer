@@ -93,10 +93,67 @@ What the profiles named, again and again, across the views:
    frame to 2,665.
 7. **`pow2` from a table** (`gpu-ground.js`): the same numbers (0 differences over 2 million values), 3 times faster. **A ring's static table in locals** (`staticTrisGen`):
    the corners, edges and normal as numbers, not arrays, the sums in the same order (the same table: a checksum over every ring of two ground sets).
+8. **The shore's distance transform in slices** (`shore.js distanceTransformGen`, `TRANSFORM_STEP`): the near sea's coast square (`shoreRegionGen`, made again every 3 km of
+   travel near a coast) handed the frame back while its lattice was read, then did the whole transform in one step (60 to 90 ms in a loaded page here); now every 16 columns
+   or rows, so the sea's own time budget (`gpu-sea-draw.js SHORE_SLICE_MS`, not touched) holds. The same distances (a checksum). Its lattice's `dirOn` makes one array, not two.
+9. **The city's boxes counted by tag when the tag changes** (`city/life.js Boxes`): a keyed write per box (thousands a frame) became one per tag; `counts()` gives the same.
 
 ## Pictures
 
+`node tools/surface-perf.mjs --views orbit,forest,desert,moon,descent,coast,storm,city --shots-only --shots DIR` from main (`--root`) and from this tree, side by side,
+the film's grain off; the pixels that differ by more than 16 levels in any channel, of 230,400 (640 x 360), and the mean difference:
+
+| picture | before against after | this tree against itself (a second run: the floor) |
+|---|---|---|
+| desert | 0 (mean 0.02) | |
+| forest | 0 (mean 0.80: the falling snow) | |
+| moon | 4 | |
+| orbit | 224 (single points in the sky: stars and traffic) | |
+| descent at 100 km, 10 km, 1 km, 100 m | 276, 0, 4, 0 | |
+| city | 2,788 | 4,372 |
+| storm | 27,784 | 44,716 |
+| coast | 96,892 | 101,956 |
+
+The ground, rocks and plants are the same pixels. Where the sea is in the picture the waves run on the clock and the view's clock depends on when the page reached it, so two
+runs of the same tree differ as much (the right column). Saved here: `surface-perf/forest-*.png`, `descent-1km-*.png`, `city-*.png` (before, after).
+
 ## Numbers
+
+**The frame's JS, before (main 69ae4ddc) and after, run side by side** (the same moment, the same load: two pages at once on this machine, load 1 to 15 over the
+run; SwiftShader, 640 x 360 window, 1X, HIGH; 90 frames a view at 1/60 s each, the descent's 20 s at 20 frames a second; `/tmp` JSON, `tools/surface-perf.mjs`):
+
+| view | JS before: median / p90 / p99 ms | after | tiles before: mean (worst) ms a frame | after | frames |
+|---|---|---|---|---|---|
+| orbit | 8.0 / 12.1 / 16.0 | 7.7 / 12.0 / 14.6 | 0.19 (1.1) | 0.22 (1.5) | 103 / 104 |
+| forest | 44.6 / 84.0 / 685 | **36.2** / 76.7 / 1022 | 0.87 (22) | 1.8 (36) | 92 / 93 |
+| desert (Mars) | 17.2 / 26.9 / 37.1 | **13.9** / 22.5 / 35.7 | 0.46 (5.9) | 0.43 (4.6) | 97 / 100 |
+| moon | 9.3 / 16.9 / 22.9 | **7.9** / 16.2 / 22.0 | 0.15 (1.4) | 0.28 (6.6) | 103 / 98 |
+| rover | 37.6 / 59.4 / 90.6 | 38.2 / 57.0 / 140 | 0.47 (5.1) | 0.59 (8.4) | 92 / 93 |
+| descent | 55.0 / 99.5 / 317 | 54.2 / **93.0** / **236** | 4.38 (158) | **2.84 (71)** | 403 / 402 |
+| coast (Damian) | 32.2 / 56.6 / 455 | **27.8** / 45.9 / 831 | 0.55 (7.2) | 0.33 (3.6) | 93 / 93 |
+| storm (Blackwater) | 19.9 / 42.6 / 90.4 | 23.6 / 49.9 / 106 | 0.41 (6.2) | 0.58 (12.5) | 92 / 92 |
+| city | 28.7 / 44.0 / 61.6 | 28.9 / 44.5 / 64.2 | 0.51 (4.2) | 0.59 (5.9) | 93 / 92 |
+| foot | 49.0 / 100 / 819 | 55.1 / 122 / 1239 | 0.75 (7.4) | 0.55 (8.8) | 92 / 92 |
+
+How to read it: the medians that moved (forest -19%, Mars -19%, the Moon -15%, the coast -14%) are the views whose profiles were led by the cuts; the rest moved
+within this machine's noise (runs of the same tree differ by 10 to 20%). The p99s are mostly each view's first frames after the warm-up (on SwiftShader the 3 s warm-up is
+two frames of the forest, so first-sight work lands in the measure: in both columns), and they swing from run to run; on the RTX the warm-up is hundreds of frames.
+In the descent the after column has one 21.8 s frame (the film look's shader built under a load of 20: not this work) left out of the p99 above by its rank.
+
+**The pieces alone, in Node** (the minimum of alternating runs, main against this tree, the same output checked):
+
+| what | before | after | same output |
+|---|---|---|---|
+| `wetAt` on Earth, 200,000 calls | 131 ms | 85 ms | the same answers |
+| a ring's static table (`staticTris`, 232 rings of two ground sets, plain and crisp) | 2.85 ms | 1.51 to 1.82 ms | checksum of every table |
+| `nearFrame`, ~930 plants, 100 frames of a moving eye | 1.15 ms a frame | 0.70 | checksum of every frame's buffer and groups |
+| `pow2`, 5 million calls | 372 ms | 128 ms | 0 differences in 2 million values |
+| the shore region's transform | one step (~6 ms here, 60 to 90 ms in a loaded page) | steps of 16 columns or rows | checksum of the distances |
+
+**WebGL calls a frame** (`--glcalls`): the forest 3,110 to 2,665 (the flora's per-group attribute calls, 612 to 205); Port Merrow 4,119 to 3,634 (the city's boxes 9 calls a
+tile to 3: 1,291 attribute calls a frame to 477).
+
+**The game's save** (every 5 s inside a frame): 0.1 to 1.9 ms: not a hitch worth moving.
 
 ## Not done, and for the owner
 
@@ -106,6 +163,8 @@ What the profiles named, again and again, across the views:
   1.5 times the core in the served copy: unchanged) and not the storm's cover grid (bypassed for the analytic cover: unchanged). The shader is the D3D rework's file, so it is
   left there: the next look is the march's hit and its binary search at the walls (`twInside`, `edge`) from far off, where the steps are 2 to 3 km.
   Pictures: `docs/engine/surface-perf/storm-block-*.png`.
+- **The traffic ships are the processor's** (the models' area, not this round's): round Earth 14 to 20 `npc` ships a frame are drawn by `render.js model()` into the opaque
+  layer by the processor's rasterizer (`walk/raster.js poly`), not by the card's models pass (`--pagejs` probe in the note's tool: `npc:layer`), 0.6 ms a frame of the descent here.
 - **Card time on the RTX**: the tool's card column and parts need the owner's run; SwiftShader cannot say which pass is dear on a real card.
 - The post passes bind and unbind every input per pass (200 to 430 bind calls a frame, `post-gl.js smallPass`): a shared file and a guard against feedback loops; left.
 - The shore's lattice for the near sea (`shore.js`, through `gpu-sea-draw.js sendShore`): 1.4 ms a frame of the descent here, now cheaper through the texture's key; its

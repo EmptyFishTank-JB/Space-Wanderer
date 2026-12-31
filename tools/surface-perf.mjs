@@ -153,7 +153,7 @@ async function runSystem(sysKey, views) {
       const still = async (file, el) => {
         await ev(async (e) => (await import('/tools/surface-perf-views.mjs')).hold(e), el);
         await sleep(REAL ? 2500 : 6000);
-        await p.screenshot({ path: path.join(SHOTS, file) });
+        await p.screenshot({ path: path.join(SHOTS, file), timeout: 300000 });
         await ev(async () => (await import('/tools/surface-perf-views.mjs')).hold(null));
       };
       if (VIEWS[name].kind === 'cam') await still(`${name}.png`, 0);
@@ -180,7 +180,7 @@ async function runSystem(sysKey, views) {
     // (a --pagejs probe's findings: window.__spDump(), if it set one, printed after each view)
     const dump = await ev(() => (typeof window.__spDump === 'function' ? window.__spDump() : null)).catch(() => null);
     if (dump != null) console.log(`${name} probe:`, JSON.stringify(dump).slice(0, 2000));
-    if (SHOTS && VIEWS[name].kind !== 'cam' && !isDescent) await p.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+    if (SHOTS && VIEWS[name].kind !== 'cam' && !isDescent) await p.screenshot({ path: path.join(SHOTS, `${name}.png`), timeout: 300000 });
     const L = report(name, note, got, prof, st);
     if (GLCALLS) { const C = await ev(() => window.__glc), nF = Math.max(1, got.fr.length), per = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round((v / nF) * 10) / 10]); L.glcalls = { total: Math.round(Object.values(C.n).reduce((a, b) => a + b, 0) / nF), byName: per(C.n).slice(0, 20), redundant: per(C.redundant), sites: per(C.sites || {}).slice(0, 25) }; }
     L.settleMs = settled.ms;
