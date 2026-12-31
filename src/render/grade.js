@@ -62,7 +62,7 @@ export const toVec = (g) => [g.temp, g.tint, g.sat, g.contrast, ...g.shadows, ..
 export const fromVec = (v) => ({ temp: v[0], tint: v[1], sat: v[2], contrast: v[3], shadows: v.slice(4, 7), mids: v.slice(7, 10), highs: v.slice(10, 13) });
 const N0 = toVec(NEUTRAL);
 const VEC = Object.fromEntries(Object.entries(GRADES).map(([k, g]) => [k, toVec(g)]));
-const lerpV = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+const lerpV = (a, b, t) => (t >= 1 ? b.slice() : a.map((x, i) => x + (b[i] - x) * t));
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
 /**
