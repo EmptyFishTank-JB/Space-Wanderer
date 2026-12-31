@@ -105,7 +105,7 @@ export function sitesIn(scene, b) {
   for (let i = 0; i < n; i++) {
     // in a dense band: a few tries for the place, the densest kept
     let best = null;
-    for (let t = 0; t < 6; t++) {
+    for (let t = 0, tries = ringVersionOf(ring) === RING_V2 ? 24 : 6; t < tries; t++) { // (ring version 2: more tries, its rings' structure has narrow dense parts)
       const rr = ring.inner + (ring.outer - ring.inner) * (0.12 + 0.76 * hash(h, 10 + i * 13 + t * 2)), a = hash(h, 11 + i * 13 + t * 2) * Math.PI * 2;
       const k = ringDensity(ring, rr);
       if (!best || k > best.k) best = { rr, a, k };

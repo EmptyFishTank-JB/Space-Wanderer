@@ -233,9 +233,9 @@ void main() {
         float pp = tr / (F * max(0.1, abs(dA)));
         vec4 exN = uR[H_EXTRA];
         // (near the eye the sheet fades as the rocks stand for it; on the card, outside the layer, the unresolved particles below the rocks a carpet still: a third of it)
-        float nearK = clamp01((trKm - 6.0) / 90.0);
-        if (exN.w > 0.5 && abs(exN.z) > exN.x * 0.5) nearK = 0.33 + 0.67 * nearK;
-        float ra = ringProfile(rr, pp, nb, ng, bands, ed.x, ed.y) * 0.9 * nearK * ringletK(rr, pp, ed.x, ed.y, kd.x);
+        float rp = ringProfile(rr, pp, nb, ng, bands, ed.x, ed.y) * ringletK(rr, pp, ed.x, ed.y, kd.x);
+        float ra = rp * 0.9 * clamp01((trKm - 6.0) / 90.0);
+        if (exN.w > 0.5 && abs(exN.z) > exN.x * 0.5) ra = rp * 0.9 * (0.33 + 0.67 * clamp01((trKm - 6.0) / 90.0));
         // (seen from inside a giant's air, card only: the way crosses the sheet slant, through tau / |cos| of it, so the arch low in the sky is a solid band, not a see-through streak)
         if (kd.w > 0.5 && ra > 0.0) ra = min(0.98, 1.0 - exp(-ringTau(ra) / max(abs(dA) / length(d), 0.03)));
         // (the world's shadow, its edge soft: planetShadow)

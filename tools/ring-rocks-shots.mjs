@@ -73,8 +73,13 @@ const ringCam = (p, q) => p.evaluate(async (q) => {
   else { const body = q.body === 'mavis' ? sc.bodies.find((b) => b.b && b.b.authored === 'mavis') : sc.byId[q.body]; ring = Rg.ringOf(sc, body); if (q.site) local = Rg.sitesIn(sc, body)[0].local.slice(); }
   const Ls = V.norm(V.mul(ring.body.c, -1)), aSun = Math.atan2(V.dot(Ls, ring.e2), V.dot(Ls, ring.e1)), a = aSun + (q.phi || 0);
   const rad = [Math.cos(a), Math.sin(a), 0], tan = [-Math.sin(a), Math.cos(a), 0];
-  if (!local) { const rr = q.rr * (ring.cluster ? 1 : ring.body.R); local = [rad[0] * rr, rad[1] * rr, 0]; }
-  local[2] = q.z || 0;
+  if (!local && q.rr === 'dense') { // (the densest radius of its rocks, as the field has them)
+    const F = await import('/src/flight/ring-field.js');
+    let best = -1; for (let x = ring.inner; x < ring.outer; x += (ring.outer - ring.inner) / 2000) { const d = F.structDensity(ring, x); if (d > best) { best = d; q.rrKm = x; } }
+  }
+  if (!local) { const rr = q.rrKm ?? q.rr * (ring.cluster ? 1 : ring.body.R); local = [rad[0] * rr, rad[1] * rr, 0]; }
+  local[2] = (q.z || 0) * (q.litSide && V.dot(Ls, ring.axis) < 0 ? -1 : 1); // (litSide: on the star's side of the plane, the ring's lit face)
+  if (q.litSide && V.dot(Ls, ring.axis) < 0 && Array.isArray(q.look)) q.look = [q.look[0], q.look[1], -q.look[2]];
   const toW = (l) => V.add(ring.body.c, V.add(V.add(V.mul(ring.e1, l[0]), V.mul(ring.e2, l[1])), V.mul(ring.axis, l[2])));
   const dirW = (d) => V.norm(V.add(V.add(V.mul(ring.e1, d[0]), V.mul(ring.e2, d[1])), V.mul(ring.axis, d[2])));
   let f;
@@ -98,7 +103,7 @@ const ringCam = (p, q) => p.evaluate(async (q) => {
   return { ring: ring.name, rr: +(L.rr / (ring.cluster ? 1 : ring.body.R)).toFixed(4), z: +L.z.toFixed(3), sunUp: +V.dot(Ls, ring.axis).toFixed(3) };
 }, q);
 
-const SATURN = 'real:sol', MAVIS = 'mw1:-1.0.0.11', KER = 'mw1:-1.0.0.3';
+const SATURN = 'real:sol', MAVIS = 'mw1:-1.0.0.11', KER = 'mw1:-1.0.0.3', THAL = 'mw1:-1.0.0.15';
 const SCENES = {
   // Saturn: from orbit (its rings open, the planet's shadow across them), just over the A ring's layer, in the layer, looking at the Sun through it
   'saturn-orbit': { system: SATURN, q: { body: 'saturn', rr: 1.8, phi: 0.6, z: -160000, look: [0.3, -0.2, -1], aim: true, fov: 1.1 } },
@@ -107,12 +112,13 @@ const SCENES = {
   'saturn-backlit': { system: SATURN, q: { body: 'saturn', rr: 2.17, phi: 0.5, z: 0.005, look: 'sun' } },
   'saturn-b-ring': { system: SATURN, q: { body: 'saturn', rr: 1.75, phi: 0.3, z: 0.02, look: [1, -0.1, 0.06] } },
   // Mavis 1102
-  'mavis-orbit': { system: MAVIS, q: { body: 'mavis', rr: 2.0, phi: 0.7, z: 260000, look: [0.3, -0.2, -1], aim: true, fov: 1.1 } },
+  'mavis-orbit': { system: MAVIS, q: { body: 'mavis', litSide: true, rr: 2.0, phi: 0.7, z: 260000, look: [0.3, -0.2, -1], aim: true, fov: 1.1 } },
   'mavis-inside': { system: MAVIS, q: { body: 'mavis', rr: 2.1, phi: 0.4, z: 0.03, look: [1, 0.1, 0.05] } },
   // a generated giant's rings: Ker 3867 h (its ring made by ring-structure.js), and its resource extraction site
-  'ker-orbit': { system: KER, q: { body: 'p6', rr: 1.8, phi: 0.6, z: 90000, look: [0.3, -0.2, -1], aim: true, fov: 1.1 } },
-  'ker-approach': { system: KER, q: { body: 'p6', rr: 1.9, phi: 0.5, z: 2.5, look: [1, 0.05, -0.25] } },
-  'ker-inside': { system: KER, q: { body: 'p6', rr: 1.9, phi: 0.5, z: 0.02, look: [1, 0.12, 0.05] } },
+  'thal-orbit': { system: THAL, q: { body: 'p5', litSide: true, rr: 1.8, phi: 0.6, z: 60000, look: [0.3, -0.2, -1], aim: true, fov: 1.1 } },
+  'thal-approach': { system: THAL, q: { body: 'p5', litSide: true, rr: 'dense', phi: 0.5, z: 1.5, look: [1, 0.05, -0.25] } },
+  'thal-inside': { system: THAL, q: { body: 'p5', rr: 'dense', phi: 0.5, z: 0.01, look: [1, 0.12, 0.05] } },
+  'ker-orbit': { system: KER, q: { body: 'p6', litSide: true, rr: 1.8, phi: 0.6, z: 90000, look: [0.3, -0.2, -1], aim: true, fov: 1.1 } },
   'ker-site': { system: KER, q: { body: 'p6', site: true, z: 0.05, look: [1, 0.2, -0.02] } },
   // a catalog: the pool's kinds in each material, up close (8 to 20 m bodies 40 to 80 m off), in Saturn's A ring's light
   'catalog': { system: SATURN, catalog: true, q: { body: 'saturn', rr: 2.17, phi: 0.5, z: -0.2, look: [0.55, -0.83, 0.08], shipAhead: 0.6 } },
