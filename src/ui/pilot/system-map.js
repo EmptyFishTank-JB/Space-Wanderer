@@ -15,6 +15,7 @@ import { chartOf } from '../../flight/explore.js';
 import { factionName } from '../../flight/career.js';
 import { board, nextStep } from '../../flight/missions.js';
 import { bookmarksIn } from '../../flight/bookmarks.js';
+import { stormLines } from '../../flight/storm-finder.js';
 
 export function systemMapOps(pl) {
   const { data, sound, profile, keys } = pl; // (the pilot's own objects, fixed for its life)
@@ -28,6 +29,7 @@ export function systemMapOps(pl) {
     }
     if (it.kind === 'belt') { const au = it.belt.a / 499; return [it.name, it.belt.shape === 'group' ? 'small bodies' : it.belt.shape === 'shell' ? 'a shell of icy bodies' : it.belt.authored === 'sol' && it.belt.ice && it.belt.shape !== 'trojan' ? 'a belt of icy bodies' : 'asteroid belt', `${au < 100 ? au.toFixed(2) : Math.round(au).toLocaleString('en-US')} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble', ...(it.belt.about ? [it.belt.about] : [])]; }
     if (it.kind === 'companion') return [it.name, `${it.comp.cls} class companion star`, `${Math.round(it.comp.sepAU).toLocaleString('en-US')} AU out`, 'too far to fly to: a bright star in the sky'];
+    if (it.kind === 'storm') { const sc = (pl.panel && pl.panel.otherScene) || pl.session.scene, b = sc.byId[it.bodyId]; return b ? stormLines(b, it.storm) : [it.name]; } // (a giant's storm, where the weather has it now: storm-finder.js)
     return null;
   }
   function describeIn(sc, it) {
@@ -41,6 +43,7 @@ export function systemMapOps(pl) {
   }
   function describe(it) {
     const o = describeOther(it);
+    if (o && it.kind === 'storm') { const ti = pl.targetInfo(it.id), here = pl.W(pl.session[pl.flying] || pl.session.ship).p; return ti ? [...o, fmtDist(v3.len(v3.sub(ti.p, here)))] : o; } // (and how far it is)
     if (o) return o;
     const sc = pl.session.scene, here = pl.W(pl.session[pl.flying] || pl.session.ship).p;
     if (it.kind === 'aerostat') {

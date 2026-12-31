@@ -533,7 +533,7 @@ export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44, warnX = W / 2, w
   // (gliding: where the glide ends, in its place)
   const glide = g.glideEnd != null, ys = yOf(Math.max(0.01, glide ? g.glideEnd : g.min - off)), lc = g.star ? RED : BLUE;
   rect(ctx, lc, x - 3, ys, 9, 1);
-  text(ctx, g.star ? 'DROP' : glide ? 'END' : 'SC', x - (g.star ? 21 : glide ? 17 : 13), ys - 2, lc);
+  text(ctx, g.star ? 'DROP' : glide ? 'END' : 'GC', x - (g.star ? 21 : glide ? 17 : 13), ys - 2, lc); // (GC: gravity cruise, the drive's name on screen since supercruise was renamed: persist/rename-drives.js)
   if (warnY != null && g.star && g.warn && Math.sin(performance.now() / 120) > -0.2) { const s2 = 'STAR CLOSE: PULL UP OR DROP'; box(ctx, warnX - textWidth(s2) / 2 - 3, warnY, textWidth(s2) + 6, 9); text(ctx, s2, warnX - textWidth(s2) / 2, warnY + 2, RED); } // (the message panel says it now: drawn here only where a caller gives warnY)
   // where you are
   const ya = Math.max(y0, Math.min(y0 + hgt, yOf(at))), ok = glide ? at > g.glideEnd : g.alt >= g.min;

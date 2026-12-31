@@ -73,6 +73,7 @@ import { siteRunner } from './infiltrate.js';
 import { makeFighter, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
+import { stormTarget, stormsIn } from '../flight/storm-finder.js'; // (a giant's storms as targets: 2026-12-31)
 import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility, glassHudOn } from '../flight/rover-cab.js';
 import { roverWalkOps } from './pilot-rover-walk.js';
@@ -967,6 +968,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!id) return null;
     if (id !== 'station' && id.startsWith('stn:')) { const o = stationById(sc, id); return o ? { name: o.name, kind: 'station', kindLabel: `${(STATION_TYPES[o.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[o.host].name}`, p: o.c, R: 1 } : null; }
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
+    if (id.startsWith('storm:')) return stormTarget(sc, id); // (a giant's storm, where the weather has it now, at its cloud tops: src/flight/storm-finder.js)
     if (wpNum(id) != null) {
       // a surface waypoint (src/flight/waypoint.js): a spot on a world's ground, going round with it; its coordinates and the ground between you and it ride on the target
       const m = markById(wpMarks(), id), body = m && m.sys === session.systemId ? sc.byId[m.body] : null, p = body ? markPos(sc, m) : null;
@@ -1023,6 +1025,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const st of session.sites || []) add(st.id, 'signal');
     for (const c of beltClusters(sc)) add(c.id, 'signal');
     for (const q of session.pois || []) add(q.id, 'signal');
+    for (const s of stormsIn(sc, knownBody)) add(s.id, 'signal'); // (the found giants' storms)
     {
       // fauna near enough to see: each creature, an Aero-glint swarm as one; the nearest few
       const near = [], swarms = new Set();
