@@ -12,7 +12,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
-<<<<<<< HEAD
 ## 2026-12-30: the surface frame's processor cuts keep the picture; the far trees wait for 6.4 km; Blackwater's block is left to the sea's rework (Claude)
 
 - **What:** the smoothness push's surface round (`docs/engine/surface-perf.md`, `tools/surface-perf.mjs`): the texture's key kept with the body record, the close detail's empty cells never keyed and its cells worked out ahead of a descent, the near plants' records pooled, the flora's and the city's instance attributes pointed per draw (not set up), `pow2` from a table, a ring's table in locals.
@@ -21,7 +20,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Rejected:** a WebGL state cache over the context (about 100 redundant binds a frame of 1,500 to 4,000 calls: not worth a shared wrapper's risk); dropping the post passes' unbinds (a guard against feedback loops, in a shared file); moving the ground's grids to a worker (they read the world's live state: rivers fading, the flats; the earlier round's reasons stand).
 - **Blackwater's towers draw the "blocky clouds" over Damian 1020's coast:** found and left in `gpu-sea-glsl.js` (the D3D rework's file) with what was ruled out.
 
-=======
 
 ## 2026-12-30: the giants' frame pacing: lightning grown off the main thread, its programs on the loading screen (Claude)
 
@@ -37,7 +35,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Deferred: the pilot's `pl` object as a class** (it is a literal with hundreds of getters, so dictionary-mode too): a change to `pilot.js` beyond a line or two, for the pilot's next split pass. *Source: Claude.*
 
 ---
->>>>>>> origin/main
 ## 2026-12-30: the oceans rework: the sea's look on the card, the storm's towers and rain, under the water (Claude)
 
 - **The look is the card's alone, over the shared physical light** (`src/flight/sea-look.js`, `gpu-sea-glsl.js` LOOK): the processor's sea draws as it did (the card leads; new visual work is card-only). The parity tool's sea pictures now differ by design.
@@ -807,3 +804,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   follow this; `tests/giant-lod.test.mjs` guards the giant's.
 - **The giants' streaks are filtered over each pixel on the card** (their value and slope the mean over the pixel's footprint along the streamline label), not sampled once.
 - **The processor's giant keeps its picture** (`giantflow.js`: its `la1` and its one-sample streaks): the card leads. Giving it `lodNoise` is the owner's call.
+## 2026-12-30: frame time on foot (docs/engine/walk-perf.md)
+
+- **On foot with the GPU renderer on, the card ends the walked picture whether or not a flight frame is drawn** (`src/walk/walk-card.js`): with no glass in view, the card draws the
+  interior alone (the helm's interior pass, `interior-gl.js`) and runs the picture's effects (bloom, FXAA, sharpening, the trail, the palette) itself, in the processor's order with its
+  options; where the processor drew the picture anyway (a fight, the ductwork) it is sent up once and the card ends it. The film look reads the card's texture. The processor path
+  keeps what it draws (`?walkcard=0`, no card, a failure, SSAA, a processor canvas).
+- **The card's interior pass takes tri()'s pixels and texels to the precision of doubles where it matters:** each triangle's weights and 1/z, u/z, v/z are planes about a point on the
+  screen, worked out on the processor; the depth is 1/z itself (by GREATER), not 1 - 1/z.
+- **A texture refilled in place bumps its `rev`** (the live back walls): the card's atlas sends it into its own slot and hashes a small one again; a new object each redraw is not
+  made for a picture redrawn every frame or two.
+
