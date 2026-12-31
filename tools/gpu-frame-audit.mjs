@@ -243,7 +243,12 @@ try {
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); const pb = await grab(page, S); fs.writeFileSync(path.join(SHOTS, `${id}.png`), Buffer.from(pb.png.split(',')[1], 'base64')); }
       }
       out.memory = await page.evaluate(() => window.__fa.memory());
-      out.readbacks = await page.evaluate(() => { const g = window.__pilot.dev.stats().gpuFrame; return g ? { readbacks: g.readbacks, readPixels: g.readPixels, pictures: g.pictures } : null; });
+      out.readbacks = await page.evaluate(async () => {
+        const g = window.__pilot.dev.stats().gpuFrame;
+        let skipped = null; try { const X = await import('/src/render/gpu/context.js'); skipped = X.gpuSkippedList ? X.gpuSkippedList().map((x) => `${x.feature || x.name}: ${x.why}`) : null; } catch { /* fine */ }
+        return g ? { readbacks: g.readbacks, readPixels: g.readPixels, pictures: g.pictures, sent: g.sentPictures || null, syncs: g.syncs || null, skipped } : null;
+      });
+      if (out.readbacks && (out.readbacks.readbacks || out.readbacks.pictures)) console.log(`NOT READBACK-FREE ${id}: ${JSON.stringify(out.readbacks)}`);
       // (the pacing: the clock running, the counting off; on a real card each pass timed by the card)
       const timed = async (GT) => {
         await page.evaluate(([gt]) => { window.__still(false); const A = window.__fa; A.ms = []; A.iv = []; A.timing = gt; A.gpu = {}; A.gpuN = {}; A.on = gt; A.timeOn = true; A.frames = []; }, [GT]);

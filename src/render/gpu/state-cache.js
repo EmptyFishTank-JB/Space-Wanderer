@@ -27,13 +27,13 @@ export function setEngine(on, which = null) {
 }
 const flushers = new Set();
 /** The calls let through and skipped since the last take (per context: gl.__swCache.counts). */
-export const cacheCounts = (gl) => (gl && gl.__swCache ? gl.__swCache.counts : null);
+export const cacheCounts = (gl) => (gl && gl.__swCache && gl.__swCache.counts) || null;
 
 const NULLFB = {}; // (the default framebuffer, as a key)
 
 /** Put the cache on a context (once). Returns gl. */
 export function cacheGl(gl) {
-  if (!gl || gl.__swCache) return gl;
+  if (!gl || (gl.__swCache && gl.__swCache.counts)) return gl;
   const S = {
     prog: undefined, unit: undefined, tex: new Map(), draw: undefined, read: undefined, vao: undefined, abuf: undefined,
     on: new Map(), vp: null, sc: null, kv: new Map(), dbuf: new Map(), rbuf: new Map(), px: new Map(),
@@ -171,4 +171,4 @@ export function cacheGl(gl) {
 /** Forget everything the cache knows about a context (the next call of each kind goes through): for code that changed the state behind it. */
 export function dropShadow(gl) { if (gl && gl.__swCache) gl.__swCache.reset(); }
 /** The context's scissor epoch (state-cache.js counts every call touching the scissor), or null where the context has no cache: frame.js then takes every pass as drawing the whole picture. */
-export const scissorEpoch = (gl) => (gl && gl.__swCache ? gl.__swCache.scissorEpoch : null);
+export const scissorEpoch = (gl) => { const c = gl && gl.__swCache; return c && typeof c.scissorEpoch === 'number' ? c.scissorEpoch : null; };
