@@ -11,6 +11,7 @@
 // tenth of a second or more), not in the middle of a flight.
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { WORLDS_VS, WORLDS_FS } from './gpu-worlds-glsl.js';
 import { packRun, packTextures, hiEntryOf, RUN_FLOATS, MAX_E, KIND, COST } from './gpu-worlds.js';
@@ -25,14 +26,6 @@ export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uHi: 4 };
 /** How many worlds' textures the card keeps at once: a run's most. */
 const LAYERS = MAX_E;
 
-function shader(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the worlds' shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 export class GpuWorlds {
   /** On a card (context.js gpuDevice's): its program, its block, its texture arrays. Throws where they can't be made. */
   constructor(dev) {
@@ -40,11 +33,7 @@ export class GpuWorlds {
     this.dev = dev; this.gen = dev.generation;
     // (what a trip costs on it: a software one's dearer, so a small run stays the processor's: gpu-worlds.js COST)
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST.software : COST.card;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, WORLDS_VS, dev.zMode));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, WORLDS_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the worlds' shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(WORLDS_VS, dev.zMode), withZ(WORLDS_FS, dev.zMode), `the worlds' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Run'), 0);

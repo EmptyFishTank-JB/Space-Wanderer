@@ -8,6 +8,7 @@
 // blending, biplanar mapping (the two dominant axes of the surface's normal, so cliffs do not stretch), anti-tiling (a stochastic square-cell blend with random offset and 90 degree turns, contrast kept, at the
 // finest scale; two more scales at integer-matrix turns, so no patch seam), all under the planet's own large-scale color: a material gives the DETAIL (its texture over its own mean) on the world's color.
 import { MATERIAL_LIB, MATERIAL_FUNCS, MATERIALS } from './gen/terrain-materials-glsl.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 
 const NSCALES = 4; // (the coarser scales over the finest, each 16 times the last)
 export const MAT_SIZE = 512, MAT_LEVELS = 10, MAT_N = MATERIALS.length;
@@ -81,15 +82,7 @@ void main() {
 }`;
 
 function program(gl, fs, what) {
-  const p = gl.createProgram();
-  for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
-    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`terrain material ${what}: ${gl.getShaderInfoLog(sh)}`);
-    gl.attachShader(p, sh);
-  }
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`terrain material ${what} link: ${gl.getProgramInfoLog(p)}`);
-  return p;
+  return buildProgram(gl, VS, fs, `terrain material ${what}`, { lostOk: true }); // (the warm-up's kicked program where it kicked one: shader-build.js)
 }
 
 export class TerrainMaterials {

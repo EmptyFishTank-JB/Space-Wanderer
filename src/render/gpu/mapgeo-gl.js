@@ -23,6 +23,7 @@
 // (`picture`: the processor's bubbles or haze where the card could not draw them), and only when it changed (stats.pictures).
 import { geoGlSized, geoGl } from './mapgl.js';
 import { GEO_VS, GEO_FS } from './mapgeo-glsl.js';
+import { buildProgram } from './shader-build.js';
 import { GeoRec, replay, STRIDE } from './mapgeo-pack.js';
 import { GpuDisk } from './galdisk-gl.js';
 import { galaxyModel } from '../../space/milkyway.js';
@@ -45,24 +46,13 @@ precision highp float;
 uniform sampler2D uTex; in vec2 vUv; out vec4 o;
 void main() { o = texture(uTex, vUv); }`;
 
-function shader(gl, type, src) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the map geometry's shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
 
 /** The program and its buffer on the geometry's card. */
 export class GpuGeo {
   constructor(m) {
     const gl = (this.gl = m.gl);
     this.m = m; this.gen = m.generation;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, GEO_VS));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, GEO_FS));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the map geometry's shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, GEO_VS, GEO_FS, `the map geometry's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     this.u = { size: gl.getUniformLocation(p, 'uSize'), add: gl.getUniformLocation(p, 'uAdd'), sc: gl.getUniformLocation(p, 'uS') };
     this.vao = gl.createVertexArray(); this.buf = gl.createBuffer(); this.cap = 0;
     gl.bindVertexArray(this.vao);
@@ -113,9 +103,7 @@ export class GpuGeo {
   ensurePic() {
     const gl = this.gl;
     if (!this.pic) {
-      const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the map's picture shader: ${gl.getShaderInfoLog(sh)}`); return sh; };
-      const pr = gl.createProgram(); gl.attachShader(pr, mk(gl.VERTEX_SHADER, PIC_VS)); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, PIC_FS)); gl.linkProgram(pr);
-      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(`the map's picture shader: ${gl.getProgramInfoLog(pr)}`);
+      const pr = buildProgram(gl, PIC_VS, PIC_FS, `the map's picture shader`); // (the warm-up's kicked program where it kicked one: shader-build.js)
       this.pic = { prog: pr, dst: gl.getUniformLocation(pr, 'uDst'), size: gl.getUniformLocation(pr, 'uSize'), tex: gl.getUniformLocation(pr, 'uTex'), texs: new Map(), vao: gl.createVertexArray() };
     }
     return this.pic;

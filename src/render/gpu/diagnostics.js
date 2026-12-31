@@ -7,7 +7,7 @@ import { angleBackendOf } from './backend-ui.js';
 
 /** The numbers kept (a day of play never grows them past these). */
 const MAX_PROGRAMS = 200, MAX_EVENTS = 80;
-export const diag = { t0: 0, programs: [], slices: [], events: [], warmMs: 0, atlas: null, skipped: [] };
+export const diag = { t0: 0, programs: [], slices: [], events: [], warmMs: 0, atlas: null, skipped: [], blind: 0, blindWhat: [] }; // (blind: LINK_STATUS asked of a program the browser had not said was built, on a card that says so: the page waited there)
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 let labelNow = ''; // the warm-up step (or 'late') a program is being built in
 
@@ -64,10 +64,16 @@ export function instrumentGl(gl) {
     r.linkMs += now() - t;
     return out;
   });
+  const built = new WeakSet();
+  let par = null;
   wrap('getProgramParameter', (o, a) => {
+    if (a[1] === 0x91b1) { const out = o(...a); if (out) built.add(a[0]); return out; } // (COMPLETION_STATUS_KHR: the browser says it is built)
     if (a[1] !== gl.LINK_STATUS) return o(...a);
+    if (par === null) { try { par = !!gl.getExtension('KHR_parallel_shader_compile'); } catch { par = false; } }
+    if (par && !built.has(a[0])) { diag.blind++; const r0 = rec.get(a[0]); if (diag.blindWhat.length < 40) diag.blindWhat.push(`${(r0 && r0.label) || labelNow || 'late'} (${r0 ? r0.fsChars : 0} chars)`); }
     const t = now(), out = o(...a), r = rec.get(a[0]);
     if (r) { r.waitMs += now() - t; r.ok = !!out; }
+    built.add(a[0]);
     return out;
   });
   return gl;
@@ -114,7 +120,7 @@ export function gpuDiagnostics(env = globalThis) {
     warm,
     atlas: diag.atlas,
     skipped: diag.skipped.map((x) => ({ ...x })),
-    totals: { programs: progs.length, buildMs: progs.reduce((n, p) => n + p.totalMs, 0), slowestMs: progs.reduce((n, p) => Math.max(n, p.totalMs), 0), warmMs: Math.round(diag.warmMs) },
+    totals: { programs: progs.length, buildMs: progs.reduce((n, p) => n + p.totalMs, 0), slowestMs: progs.reduce((n, p) => Math.max(n, p.totalMs), 0), warmMs: Math.round(diag.warmMs), blindQueries: diag.blind }, blindWhat: diag.blindWhat.slice(),
     slices: diag.slices.map((s) => ({ ...s, ms: Math.round(s.ms) })).sort((a, b) => b.ms - a.ms),
     programs: progs.sort((a, b) => b.totalMs - a.totalMs),
     events: diag.events.slice(),

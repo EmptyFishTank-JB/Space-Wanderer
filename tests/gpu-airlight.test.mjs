@@ -99,8 +99,8 @@ test('the models\' shader takes the air\'s own GLSL (one source with the march),
   // the steps toward the star: one constant, the shader's define is made from it
   assert.ok(AIR_LIGHT.includes(`#define AL_STEPS ${AIRLIGHT.sunSteps}`) && AIRLIGHT.sunSteps >= 2 && AIRLIGHT.sunSteps <= 8, 'a few steps');
   assert.ok(AIR_LIGHT.includes(`#define AL_MAXB ${AIRLIGHT.maxBolts}`));
-  assert.ok(/for \(int i = 0; i <= AL_STEPS; i\+\+\)/.test(AIR_LIGHT), 'the loop is the constant\'s');
-  assert.equal((AIR_LIGHT.match(/sampleAt\(/g) || []).length, 2, 'one point of the air at the pixel, one in the loop (the tail too: one call site, not a copy a step)');
+  assert.ok(/for \(int i = -1; i <= AL_STEPS; i\+\+\)/.test(AIR_LIGHT), 'the loop is the constant\'s'); // (changed by the D3D work, docs/engine/d3d-shaders.md: the pixel's own point is the loop's step -1)
+  assert.equal((AIR_LIGHT.match(/sampleAt\(/g) || []).length, 1, 'the point of the air at the pixel and the steps toward the star: one call site'); // (changed by the D3D work: one call site, Direct3D's compiler copies each)
   // the march still marches with the frame's flash by the distance from the eye; the models' pass puts that out and lights by the bolts
   assert.ok(AIR_SAMPLE.includes('float gFlashK = 1.0;') && AIR_LIGHT.includes('gFlashK = 0.0;'));
   // resolution independent and stereo-ready: the pixel's own way from the block's focal length and center, its depth from the frame; no size of a picture
