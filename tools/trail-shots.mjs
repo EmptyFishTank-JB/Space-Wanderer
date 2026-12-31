@@ -80,7 +80,7 @@ try {
     window.__still = true;
     if (pl.freeCam) pl.leaveFreeCam();
     Rn.SpaceRenderer.oldTrails = !!o.old;
-    const R = pl.renderer; if (R.trails) R.trails.reset(); if (R.trail) R.trail.length = 0; if (R.exLast) R.exLast.clear();
+    const R = pl.renderer; R.trailStats = null; if (R.trails) R.trails.reset(); if (R.trail) R.trail.length = 0; if (R.exLast) R.exLast.clear();
     sh.type = 'survey';
     Object.assign(sh, { dock: null, atSpire: null, dockSpire: null, lift: null, gear: false, mode: 'normal', throttle: o.throttle, hull: 1, fuel: 1, heat: 0.1, shield: 1, redline: null, rlAsk: null, rot: [0, 0, 0], faOff: false, boostT: 0, boostCD: 0 });
     s.inside = false; s.at = null; s.target = null; s.comms.length = 0; pl.dev.flying = 'ship'; s.views.ship = 'chase';

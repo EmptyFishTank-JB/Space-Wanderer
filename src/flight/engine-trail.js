@@ -20,10 +20,10 @@ export const TRAIL = {
   tau: 0.8, // s: how fast the exhaust's own push dies away
   glow: { life: 0.9, w0: 0.85, wGrow: 1.6, amp: 0.55, outer: [70, 110, 255], red: [255, 110, 50] },
   smoke: {
-    vacLife: 1.3, airLife: 14, // s
-    vacSpread: 4.0, // r a second: the gas spreading in vacuum
+    vacLife: 1.8, airLife: 14, // s
+    vacSpread: 3.0, // r a second: the gas spreading in vacuum
     airSpread: 1.5, airSpreadR: 0.5, airPow: 0.65, // a contrail's widening: (airSpreadR r + airSpread m) * age^airPow
-    vacDens: 0.14, airDens: 0.75, // the share it covers at its middle, fresh, at full burn
+    vacDens: 0.3, airDens: 1.0, // the share it covers at its middle, fresh, at full burn
     vacGap: 0.05, airGap: 0.15, // s it takes to show (the exhaust cooling till its water condenses)
     vac: [150, 156, 168], air: [236, 238, 242],
     drift: 0.6, // m/s: a contrail's slow drift in the air

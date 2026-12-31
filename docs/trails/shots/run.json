@@ -1,0 +1,255 @@
+{
+ "card": "SwiftShader (software: frame times are not the game's)",
+ "ice": {
+  "systemId": "mw1:-1.0.0.11",
+  "bodyId": "p5",
+  "made": "remade"
+ },
+ "scenarios": {
+  "space-boost": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 27.2
+    },
+    "flight": {
+     "t": 7.4385999999940235,
+     "speed": 460,
+     "alt": 1500.0000004605936,
+     "trail": null,
+     "fx": {
+      "rings": 30,
+      "discs": 2921,
+      "lines": 140,
+      "draws": 3,
+      "bytes": 148848,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 27.1
+    },
+    "flight": {
+     "t": 11.43859999999401,
+     "speed": 460,
+     "alt": 1500.0000004613757,
+     "trail": {
+      "glow": 68,
+      "smoke": 128
+     },
+     "fx": {
+      "rings": 30,
+      "discs": 1474,
+      "lines": 140,
+      "draws": 5,
+      "bytes": 98208,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    }
+   },
+   "fps10": {
+    "t": 15.438599999993995,
+    "speed": 460,
+    "alt": 1500.0000013821154,
+    "trail": {
+     "glow": 68,
+     "smoke": 128
+    },
+    "fx": {
+     "rings": 30,
+     "discs": 1328,
+     "lines": 140,
+     "draws": 5,
+     "bytes": 91200,
+     "smoke": null,
+     "smokeBytes": null
+    },
+    "readbacks": 0
+   }
+  },
+  "space-cruise": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 27.1
+    },
+    "flight": {
+     "t": 19.438599999994164,
+     "speed": 260,
+     "alt": 1500.0000001470326,
+     "trail": null,
+     "fx": {
+      "rings": 30,
+      "discs": 2999,
+      "lines": 140,
+      "draws": 3,
+      "bytes": 152592,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 27.1
+    },
+    "flight": {
+     "t": 23.438599999994363,
+     "speed": 260,
+     "alt": 1500.0000001471672,
+     "trail": {
+      "glow": 0,
+      "smoke": 128
+     },
+     "fx": {
+      "rings": 30,
+      "discs": 1400,
+      "lines": 140,
+      "draws": 4,
+      "bytes": 88128,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    }
+   }
+  },
+  "air-boost": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 27
+    },
+    "flight": {
+     "t": 27.438599999994562,
+     "speed": 458.9474735054481,
+     "alt": 15.000539404092706,
+     "trail": null,
+     "fx": {
+      "rings": 0,
+      "discs": 3176,
+      "lines": 0,
+      "draws": 1,
+      "bytes": 152448,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    },
+    "heldMs": {
+     "frames": 23,
+     "median": 118.8,
+     "p90": 160.3
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 27
+    },
+    "flight": {
+     "t": 31.43859999999476,
+     "speed": 458.9455512487042,
+     "alt": 15.0028393602297,
+     "trail": {
+      "glow": 72,
+      "smoke": 320
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 1588,
+      "lines": 0,
+      "draws": 3,
+      "bytes": 113856,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    },
+    "heldMs": {
+     "frames": 24,
+     "median": 123.6,
+     "p90": 160.4
+    }
+   },
+   "fps10": {
+    "t": 35.438599999994814,
+    "speed": 456.85189865200135,
+    "alt": 14.996210559897008,
+    "trail": {
+     "glow": 72,
+     "smoke": 320
+    },
+    "fx": {
+     "rings": 0,
+     "discs": 1592,
+     "lines": 0,
+     "draws": 3,
+     "bytes": 114048,
+     "smoke": null,
+     "smokeBytes": null
+    },
+    "readbacks": 0
+   }
+  },
+  "air-cruise": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 27
+    },
+    "flight": {
+     "t": 39.43859999999459,
+     "speed": 259.535348271032,
+     "alt": 15.005030951520894,
+     "trail": null,
+     "fx": {
+      "rings": 0,
+      "discs": 3087,
+      "lines": 0,
+      "draws": 1,
+      "bytes": 148176,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 26.9
+    },
+    "flight": {
+     "t": 43.43859999999436,
+     "speed": 259.5338368976683,
+     "alt": 14.995141679897642,
+     "trail": {
+      "glow": 0,
+      "smoke": 320
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 1282,
+      "lines": 0,
+      "draws": 2,
+      "bytes": 92256,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0
+    }
+   }
+  }
+ },
+ "errors": []
+}

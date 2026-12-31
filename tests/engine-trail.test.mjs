@@ -58,8 +58,8 @@ test('a burn that stops and starts again leaves two runs, not one span across th
 });
 
 test('the smoke: a contrail in cold air lingers and widens; in vacuum it is short and faint; it shows a moment behind the nozzle and fades to nothing', () => {
-  assert.ok(smokeLife(1) > 8 * smokeLife(0) && smokeLife(0) < 2, 'air life far longer than vacuum life');
-  assert.ok(smokeStrength(1, 0) < 0.3 * smokeStrength(1, 1), 'faint in vacuum');
+  assert.ok(smokeLife(1) > 6 * smokeLife(0) && smokeLife(0) < 2, 'air life far longer than vacuum life');
+  assert.ok(smokeStrength(1, 0) < 0.35 * smokeStrength(1, 1), 'faint in vacuum');
   for (const airK of [0, 0.5, 1]) {
     let w = 0;
     for (let a = 0; a < smokeLife(airK); a += 0.1) { const s = smokeAt(a, 0.5, 2, airK); assert.ok(s.w >= w - 1e-9, 'it only widens'); w = s.w; }
