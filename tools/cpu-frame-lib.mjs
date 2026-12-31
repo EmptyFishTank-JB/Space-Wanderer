@@ -12,10 +12,13 @@ export function frameStatsOf(js, at = []) {
 
 /**
  * The collector's work from trace events (devtools.timeline's MinorGC and MajorGC, each with its duration and the heap used before and after):
- * { minor, major, pauseMs, worstMs, mbps (bytes the program allocated between collections, per second), seconds }.
+ * { minor, major, pauseMs, worstMs, mbps (bytes the program allocated between collections, per second), seconds }. `thread`: only that thread's events
+ * (`pid:tid`, threadKey). The trace holds every thread's and process's collections (the page's workers, the GPU process...), each its own heap: taken
+ * together, one heap's size was subtracted from another's (docs/engine/cpu-frame2.md), so the tool reads the page's main thread on its own (mainThreadOf).
  */
-export function gcStatsOf(events, seconds) {
-  const gcs = events.filter((e) => (e.name === 'MinorGC' || e.name === 'MajorGC') && (e.ph === 'X' || e.ph === 'B' || e.ph === 'E')).sort((a, b) => a.ts - b.ts);
+export const threadKey = (e) => `${e.pid}:${e.tid}`;
+export function gcStatsOf(events, seconds, thread = null) {
+  const gcs = events.filter((e) => (e.name === 'MinorGC' || e.name === 'MajorGC') && (e.ph === 'X' || e.ph === 'B' || e.ph === 'E') && (thread == null || threadKey(e) === thread)).sort((a, b) => a.ts - b.ts);
   let minor = 0, major = 0, pause = 0, worst = 0, allocated = 0, prevAfter = null;
   const open = new Map();
   for (const e of gcs) {
@@ -30,6 +33,28 @@ export function gcStatsOf(events, seconds) {
     if (after != null) prevAfter = after;
   }
   return { minor, major, pauseMs: pause, worstMs: worst, mbps: seconds > 0 ? allocated / 1048576 / seconds : 0, seconds };
+}
+/** The threads' names from the trace's metadata events (thread_name): pid:tid -> name. */
+export function threadNames(events) {
+  const m = new Map();
+  for (const e of events) if (e.ph === 'M' && e.name === 'thread_name' && e.args && e.args.name) m.set(threadKey(e), e.args.name);
+  return m;
+}
+/** The page's main thread: the CrRendererMain with the most collections (null if the trace names none). */
+export function mainThreadOf(events) {
+  const names = threadNames(events), n = new Map();
+  for (const e of events) if ((e.name === 'MinorGC' || e.name === 'MajorGC') && names.get(threadKey(e)) === 'CrRendererMain') n.set(threadKey(e), (n.get(threadKey(e)) || 0) + 1);
+  let best = null, most = -1;
+  for (const [k, c] of n) if (c > most) { most = c; best = k; }
+  if (best) return best;
+  for (const [k, v] of names) if (v === 'CrRendererMain') return k;
+  return null;
+}
+/** Every thread with collections in the trace, each on its own: [{ thread, name, ...gcStatsOf }], the busiest first. */
+export function gcByThread(events, seconds) {
+  const names = threadNames(events), keys = new Set();
+  for (const e of events) if (e.name === 'MinorGC' || e.name === 'MajorGC') keys.add(threadKey(e));
+  return [...keys].map((k) => ({ thread: k, name: names.get(k) || '?', ...gcStatsOf(events, seconds, k) })).sort((a, b) => b.minor + b.major - (a.minor + a.major));
 }
 
 const WAIT = /^(drawImage|getError|finish|readPixels|getImageData|getSyncParameter|clientWaitSync|\(program\)|\(idle\)|\(garbage collector\))$/;

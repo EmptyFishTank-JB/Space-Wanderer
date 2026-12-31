@@ -2,7 +2,9 @@
 // another (on foot, flight by a station with its traffic, the hangar, gravitational cruise, a fight, low over a rocky world, the galaxy and system maps), and in each:
 //   - every requestAnimationFrame callback timed, minus the calls that make the page wait for the card (drawImage, getError, finish, readPixels, ...: SwiftShader draws inside
 //     them, a real card does not; the same set tools/scene-perf.mjs and tools/golden-run.mjs leave out): median, p90, p99, worst, mean, frames over 16.7 ms;
-//   - the garbage collector, from a CDP trace (v8 gc events) over the same seconds: minor and major collections, their pauses, and the heap allocated per second;
+//   - the garbage collector, from a CDP trace (v8 gc events) over the same seconds: minor and major collections, their pauses, and the heap allocated per second, the
+//     page's main thread's on its own (the trace holds every thread's: the galaxy map's bubbles' worker's, each its own heap; docs/engine/cpu-frame2.md), every thread's
+//     together beside it (round 1's figure);
 //   - then, on their own (the sampler makes the collector's work dearer, so never during the timing): allocation sites (CDP HeapProfiler sampling, the objects
 //     later collected included), the top functions by bytes allocated per second;
 //   - a V8 sampling profile (CDP, 0.25 ms) of the frame callback: the top functions by self time (the waits left out).
@@ -22,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
-import { frameStatsOf, gcStatsOf, selfTop, allocTop } from './cpu-frame-lib.mjs';
+import { frameStatsOf, gcStatsOf, gcByThread, mainThreadOf, selfTop, allocTop } from './cpu-frame-lib.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
@@ -190,7 +192,7 @@ async function measure(p, cdp, id) {
   // 1. the frames and the collector: a trace of v8's gc events (their pause and the heap before and after), nothing else listening (the allocation sampler
   // makes the collector's work far dearer: it showed a 200 to 900 ms major collection in every scene that the game alone does not have)
   const events = [];
-  const onData = (d) => { for (const e of d.value) if (/GC|gc/.test(e.name) && e.ph !== 'M') events.push(e); };
+  const onData = (d) => { for (const e of d.value) if ((/GC|gc/.test(e.name) && e.ph !== 'M') || (e.ph === 'M' && e.name === 'thread_name')) events.push(e); }; // (the threads' names: the page's main thread is read on its own)
   cdp.on('Tracing.dataCollected', onData);
   await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['v8', 'devtools.timeline', 'disabled-by-default-v8.gc'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
   const h0 = await p.evaluate(() => { window.__cf.js.length = 0; window.__cf.at.length = 0; window.__cf.resizes = 0; window.__cf.where = {}; window.__cf.on = true; return performance.now(); });
@@ -199,7 +201,8 @@ async function measure(p, cdp, id) {
   const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
   await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', onData);
   const sec = (fr.t - h0) / 1000;
-  const frame = { ...frameStatsOf(fr.js, fr.at), resizesPerFrame: fr.js.length ? fr.resizes / fr.js.length : 0, resizedAt: Object.entries(fr.where).sort((a, b) => b[1] - a[1]).slice(0, 4) }, gc = gcStatsOf(events, sec);
+  // (the collector: the page's main thread's on its own; every thread's together as the tool gave it before, and each other thread's, for comparison)
+  const main = mainThreadOf(events), frame = { ...frameStatsOf(fr.js, fr.at), resizesPerFrame: fr.js.length ? fr.resizes / fr.js.length : 0, resizedAt: Object.entries(fr.where).sort((a, b) => b[1] - a[1]).slice(0, 4) }, gc = { ...gcStatsOf(events, sec, main), thread: main, all: gcStatsOf(events, sec), threads: gcByThread(events, sec).filter((t) => t.thread !== main).slice(0, 4) };
   // 2. where it allocates: the sampling heap profiler (the objects collected since included), on its own
   let heap = null, alloc = { mbps: 0, top: [] };
   if (!NOHEAP) {
@@ -240,7 +243,8 @@ try {
       const f = r.frame, g = r.gc;
       console.log(`\n=== ${id}: ${r.what}  ${JSON.stringify(r.state)}  (${Math.round((Date.now() - t0) / 1000)} s)`);
       console.log(`JS ms/frame: median ${fmt(f.median)} p90 ${fmt(f.p90)} p99 ${fmt(f.p99)} worst ${fmt(f.worst)} mean ${fmt(f.mean)}  frames ${f.n} (${fmt(f.fps, 1)} fps), over 16.7 ms: ${f.over16}, canvas resizes a frame ${fmt(f.resizesPerFrame, 2)}${f.resizedAt.length ? ' ' + JSON.stringify(f.resizedAt) : ''}`);
-      console.log(`GC: ${g.minor} minor + ${g.major} major in ${fmt(g.seconds, 1)} s, pauses ${fmt(g.pauseMs, 1)} ms total, worst ${fmt(g.worstMs, 2)} ms; allocated ${fmt(g.mbps, 2)} MB/s (gc trace; the sampler's own count, after: ${fmt(r.alloc.mbps, 2)})`);
+      console.log(`GC (the page's main thread): ${g.minor} minor + ${g.major} major in ${fmt(g.seconds, 1)} s, pauses ${fmt(g.pauseMs, 1)} ms total, worst ${fmt(g.worstMs, 2)} ms; allocated ${fmt(g.mbps, 2)} MB/s (gc trace; the sampler's own count, after: ${fmt(r.alloc.mbps, 2)})`);
+      console.log(`GC, every thread together (round 1's figure): ${g.all.minor} minor + ${g.all.major} major, ${fmt(g.all.mbps, 2)} MB/s; others: ${g.threads.map((t) => `${t.name} ${t.minor}+${t.major} ${fmt(t.mbps, 1)} MB/s`).join(', ') || 'none'}`);
       console.log('allocation sites (KB/s):'); for (const a of r.alloc.top) console.log(`  ${fmt(a.kbps, 1).padStart(8)}  ${a.key}`);
       if (r.self) { console.log(`self time, frame callback only (${fmt(r.self.totalMs, 0)} ms of JS in ${PSECONDS} s):`); for (const s of r.self.top) console.log(`  ${fmt(s.ms, 1).padStart(8)} ms ${fmt(s.pct, 1).padStart(5)}%  ${s.key}`); }
     } catch (e) {

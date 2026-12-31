@@ -5,6 +5,7 @@
 // map zooms out. The galaxy map (src/flight/panels.js) draws with this.
 // Pure but for the stars it loads (src/space/milkyway.js): no DOM.
 import { MW, armMarks, fromPolar, starsInCube } from '../space/milkyway.js';
+import { hypot2, hypot3 } from '../render/gfx.js'; // (Math.hypot without its garbage, the same doubles: docs/engine/cpu-frame2.md)
 
 /** The farthest the map zooms out (ly), and how far from the core its focus may go. */
 export const MAP_FAR_MW = MW.maxZoom;
@@ -28,7 +29,7 @@ const edge = (x, e) => (x <= 0 ? 0 : x >= e ? 1 : smooth(x / e));
 
 /** The focus kept within FOCUS_R of the core (a copy). */
 export function clampFocus(p) {
-  const d = [p[0] - MW.core[0], p[1] - MW.core[1], p[2] - MW.core[2]], l = Math.hypot(d[0], d[1], d[2]);
+  const d = [p[0] - MW.core[0], p[1] - MW.core[1], p[2] - MW.core[2]], l = hypot3(d[0], d[1], d[2]);
   if (l <= FOCUS_R) return p.slice();
   const k = FOCUS_R / l;
   return [MW.core[0] + d[0] * k, MW.core[1] + d[1] * k, MW.core[2] + d[2] * k];
@@ -45,7 +46,7 @@ export const gridPlaneZ = (focusZ, dist) => focusZ * (1 - smoothstep(1000, 3000,
  */
 export const focusFor = (pos, sol = false) => pos.slice(); // eslint-disable-line no-unused-vars
 /** How far under the focus the grid lies (ly): 1 under any star, none at Sol (on the grid at z = 0), easing between. */
-export const gridDrop = (focus) => smoothstep(0.5, 3, Math.hypot(focus[0], focus[1], focus[2]));
+export const gridDrop = (focus) => smoothstep(0.5, 3, hypot3(focus[0], focus[1], focus[2]));
 
 /**
  * The camera and its projection for a map window (size: the UI layer's, in UI units): { C (the camera), f, r, u (its
@@ -61,7 +62,7 @@ export function mapView(cam, size = { w: 320, h: 180 }) {
   const target = [cam.focus[0], cam.focus[1], gridPlaneZ(cam.focus[2], cam.dist)];
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
   const C = target.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
-  const rl = Math.hypot(f[1], f[0]) || 1, r = [f[1] / rl, -f[0] / rl, 0];
+  const rl = hypot2(f[1], f[0]) || 1, r = [f[1] / rl, -f[0] / rl, 0];
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   return { C, f, r, u, center, target, planeZ, dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch, W, H, MW: MWd, cx: Math.round(MWd / 2), cy: Math.round(H / 2) + 6, top: 18, bottom: H - 18 };
 }
@@ -95,7 +96,7 @@ export function microTier(dist) {
 }
 
 /** A point's straight-line distance from the camera's eye (ly). */
-export const eyeDistance = (v, p) => Math.hypot(p[0] - v.C[0], p[1] - v.C[1], p[2] - v.C[2]);
+export const eyeDistance = (v, p) => hypot3(p[0] - v.C[0], p[1] - v.C[1], p[2] - v.C[2]);
 
 /**
  * How much a star at p is in the tier's volume (0..1), each volume's edge a soft fade so nothing pops; `pad` (ly)
@@ -158,7 +159,7 @@ export function cubesInView(v, tier, pad = 20) {
       for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
         const d = [(x + 0.5) * C - v.C[0], (y + 0.5) * C - v.C[1], (z + 0.5) * C - v.C[2]];
         const zc = d[0] * v.f[0] + d[1] * v.f[1] + d[2] * v.f[2];
-        if (zc < -R || Math.hypot(d[0], d[1], d[2]) > D + R) continue; // (the far cutoff is the distance from the eye)
+        if (zc < -R || hypot3(d[0], d[1], d[2]) > D + R) continue; // (the far cutoff is the distance from the eye)
         const sx = d[0] * v.r[0] + d[1] * v.r[1] + d[2] * v.r[2], sy = d[0] * v.u[0] + d[1] * v.u[1] + d[2] * v.u[2];
         if (Math.abs(sx) > Math.max(0, zc) * th + R * 1.5 + pad || Math.abs(sy) > Math.max(0, zc) * tv + R * 1.5 + pad) continue;
         add(x, y, z);
@@ -181,7 +182,7 @@ export function lumWeights(classes) {
  */
 export function starPriority(s, center, alpha, lumW, scale) { // (center: the point nearness is measured from: the grid's center in the cube, the camera's eye in the frustum)
   if (alpha <= 0) return 0;
-  const d = Math.hypot(s.pos[0] - center[0], s.pos[1] - center[1], s.pos[2] - center[2]) / scale;
+  const d = hypot3(s.pos[0] - center[0], s.pos[1] - center[1], s.pos[2] - center[2]) / scale;
   return (alpha * (lumW[s.cls] || 0.5) * (s.real ? 4 : 1)) / (1 + d * d);
 }
 /** The `budget` best of `cands` by `pri` (parallel arrays), in no order; all of them if there are no more than that. */
@@ -230,21 +231,22 @@ export function starField(seed, space) {
     get loadedCubes() { return loaded.size; },
     /**
      * The stars to draw, each with its weight (0..1): those chosen easing in (in about a third of a second), those just
-     * dropped easing out, so a change of the budget never pops a star in or out. [{ st, w }]
+     * dropped easing out, so a change of the budget never pops a star in or out. [{ st, w }]. `out`: an array to fill instead of a new one (the map's own,
+     * kept: a caller that holds on to the list, as the prewarm does, takes a new one).
      */
-    drawn(now = performance.now()) {
+    drawn(now = performance.now(), out = []) {
       const dt = fadeT == null ? 1 : Math.min(0.25, Math.max(0, (now - fadeT) / 1000)), k = Math.min(1, dt * 6), first = fade.size === 0;
       fadeT = now;
       // (which are chosen now: their entries stamped with this call's number, not a set of the ids made a frame: docs/engine/cpu-frame.md)
       const stamp = ++drawnStamp;
-      for (const st of chosen) { let e = fade.get(st.id); if (!e) { e = { st, w: first ? 1 : 0, in: 0 }; fade.set(st.id, e); } e.in = stamp; }
-      const out = [];
-      for (const [id, e] of fade) {
+      for (let ci = 0; ci < chosen.length; ci++) { const st = chosen[ci]; let e = fade.get(st.id); if (!e) { e = { st, w: first ? 1 : 0, in: 0 }; fade.set(st.id, e); } e.in = stamp; }
+      out.length = 0;
+      fade.forEach((e, id) => { // (forEach, in the map's order as a for-of: no [id, e] pair nor iterator result made for each of 12,000 entries a frame; docs/engine/cpu-frame2.md)
         const on = e.in === stamp;
         e.w += ((on ? 1 : 0) - e.w) * k;
-        if (!on && e.w < 0.02) { fade.delete(id); continue; }
+        if (!on && e.w < 0.02) { fade.delete(id); return; }
         out.push(e);
-      }
+      });
       return out;
     },
     /** Whether everything the view wants is loaded (or enough of it to fill the look). */
@@ -369,8 +371,8 @@ export function labelAlpha(dist, p, center, planeZ) {
   const on = 1 - smoothstep(50, 56, dist);
   if (on <= 0) return 0;
   const t = 1 - smoothstep(30, 50, dist); // (0: the 10 ly ball, 1: the cylinder)
-  const dx = p[0] - center[0], dy = p[1] - center[1], dz = p[2] - planeZ, rh = Math.hypot(dx, dy);
-  const ball = edge(10 - Math.hypot(dx, dy, p[2] - center[2]), 2), cyl = edge(20 - rh, 3) * edge(5 - Math.abs(dz), 1.5);
+  const dx = p[0] - center[0], dy = p[1] - center[1], dz = p[2] - planeZ, rh = hypot2(dx, dy);
+  const ball = edge(10 - hypot3(dx, dy, p[2] - center[2]), 2), cyl = edge(20 - rh, 3) * edge(5 - Math.abs(dz), 1.5);
   return on * (ball + (cyl - ball) * t);
 }
 /**
@@ -379,7 +381,7 @@ export function labelAlpha(dist, p, center, planeZ) {
  * → { focus, dist, done }.
  */
 export function flyPlan(from, d0, to, d1) {
-  const span = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  const span = hypot3(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
   return { from: from.slice(), to: to.slice(), d0, d1, peak: Math.min(MAP_FAR_MW, Math.max(d0, d1, span * 0.9)), T: 1 + 0.3 * Math.log10(1 + span) };
 }
 export function flyAt(P, t) {
@@ -388,7 +390,7 @@ export function flyAt(P, t) {
   return { focus: P.from.map((v, i) => v + (P.to[i] - v) * m), dist: Math.exp(ld), done: s >= 1 };
 }
 /** Whether a place is far enough from the view to fly to rather than glide. */
-export const farFrom = (focus, dist, to) => Math.hypot(to[0] - focus[0], to[1] - focus[1], to[2] - focus[2]) > Math.max(300, dist * 8);
+export const farFrom = (focus, dist, to) => hypot3(to[0] - focus[0], to[1] - focus[1], to[2] - focus[2]) > Math.max(300, dist * 8);
 
 /**
  * What the map names zoomed out: Sol and Sagittarius A* (stars, pickable), the arms by name (each at a few places along
@@ -463,7 +465,7 @@ export const stemRadiusFade = (off, R) => (R <= 0 ? 0 : 1 - smoothstep(FADE_FULL
  * The same for a system at `pos`: its distance in 3D from the grid's center `c` (x, y) at the grid's height z0. With `zoom`
  * (ly out) the radius R is the setting's and is scaled by the zoom (effectiveRadius); without, it is the effective radius.
  */
-export const stemReach = (pos, c, z0, R, zoom = null) => stemRadiusFade(Math.hypot(pos[0] - c[0], pos[1] - c[1], pos[2] - z0), zoom == null ? R : effectiveRadius(R, zoom));
+export const stemReach = (pos, c, z0, R, zoom = null) => stemRadiusFade(hypot3(pos[0] - c[0], pos[1] - c[1], pos[2] - z0), zoom == null ? R : effectiveRadius(R, zoom));
 
 /**
  * How a settled system is marked on the map, a setting (kept with the record; the filter panel's VIEW group): 'foot' (the
@@ -800,7 +802,7 @@ export function lookPixels(look) {
   const rad = look.rad, R = Math.ceil(rad), out = [];
   const hole = look.letter === 'BH';
   for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
-    const d = Math.hypot(dx, dy);
+    const d = hypot2(dx, dy);
     if (d > rad) continue;
     if (hole && rad > 1 && d < rad - 1) continue;
     out.push([dx, dy, d > rad - 1 && rad > 1.2 ? 0.7 : 1]);
@@ -892,7 +894,7 @@ export const STEM_UP = [96, 214, 150], STEM_DOWN = [226, 108, 92];
  * clean. Nothing for a stem of a pixel or two.
  */
 export function stemPieces(q, foot, fadePx = 8) {
-  const dx = q.x - foot.x, dy = q.y - foot.y, L = Math.hypot(dx, dy);
+  const dx = q.x - foot.x, dy = q.y - foot.y, L = hypot2(dx, dy);
   if (L < 2) return [];
   const at = (t) => [foot.x + dx * t, foot.y + dy * t], t0 = Math.max(0, L - fadePx) / L, out = [];
   if (t0 > 0) out.push([foot.x, foot.y, ...at(t0), 1]);
@@ -936,7 +938,7 @@ export function pickAt(stars, x, y, R, onStars = false) {
   let best = null, bd = R;
   for (const s of stars) {
     if (s.hidden) continue;
-    for (const q of onStars ? [s.at, s.foot] : [s.foot]) if (q) { const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = s; } }
+    for (const q of onStars ? [s.at, s.foot] : [s.foot]) if (q) { const d = hypot2(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = s; } }
   }
   return best;
 }

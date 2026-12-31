@@ -198,7 +198,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // ───────── pl: the pilot as its split-out subsystems see it (src/ui/pilot/*.js, docs/engine/pilot-split.md) ─────────
   // Each subsystem module is a factory, xxxOps(pl), called where its code used to be. pl reaches the pilot's live state and functions through getters
   // (and setters for what a module assigns), so the closure stays the one owner of its variables. A name a module needs gets a getter here.
-  const pl = {
+  // (copied onto a plain object: V8 makes a literal with this many getters with slow (dictionary) properties, so every pl.x was a hash lookup; the copy has the same getters and setters, fast: docs/engine/cpu-frame2.md)
+  const pl = Object.defineProperties({}, Object.getOwnPropertyDescriptors({
     // (the names, each under the first module that needed it, in the order the modules were split out; any module may read any of them)
     // travel.js
     get W() { return W; }, get comm() { return comm; }, get data() { return data; }, get feedback() { return feedback; }, get now() { return now; },
@@ -278,7 +279,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get redlineHud() { return redlineHud; },
     // cloudrace.js
     get cloud() { return cloud; }, get earn() { return earn; },
-  };
+  }));
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
   fleetOf(profile);
