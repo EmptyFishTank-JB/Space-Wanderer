@@ -878,3 +878,12 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+## 2026-12-31: sky light on ships, stations and models (docs/skylight/README.md)
+
+- **The hulls are lit by the game's own drawn surroundings**, never a photo sky: stars and band, the worlds' disks (lit and night sides, their air's rim), a world's ring, the air you are in,
+  drawn into a 32 px cube on the card a few times a second (`gpu-skylight.js`), with SH9 for the diffuse light and four blurred levels for the reflections. No readbacks. The star's light stays the hulls' direct light.
+- **With it on, deep space is dark on a shadowed side**: the flat ambient in space is `SKY.amb` 0.03 instead of 0.14 (realism). Hangar, cockpit and drum interiors keep their own lights. In a giant's air the air's per-pixel light stays the diffuse light.
+- **Planetshine keeps the diffuse light of the worlds it picks**. The cube marks their share and the SH projection leaves it out, so nothing is counted twice. Both use the same colors (`planetshine.js albedoAt`).
+- **The SKY LIGHT row**: OFF / LOW (diffuse) / HIGH (with reflections). LOW and MEDIUM presets take LOW, HIGH and ULTRA take HIGH.
+- **A `.glb` material's roughness and metalness reach the shader** (record texel 10). Other faces take a roughness by kind (hull 0.75, built 0.6, station 0.7, glass 0.06).
+
