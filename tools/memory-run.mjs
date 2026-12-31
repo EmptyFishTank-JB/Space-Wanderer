@@ -264,4 +264,5 @@ console.log(`peak GL ${peak('gl')} MB, peak heap ${peak('heap')} MB; ${crashed ?
 save();
 const j = JSON.parse(fs.readFileSync(JSON_OUT, 'utf8')); j.leaks = leaks; fs.writeFileSync(JSON_OUT, JSON.stringify(j, null, 1));
 console.log(`written ${JSON_OUT}`);
-await browser.close(); srv.close();
+await browser.close().catch(() => {}); srv.close();
+if (crashed) process.exit(2); // (a lost page: a script can try again)

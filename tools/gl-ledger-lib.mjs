@@ -88,8 +88,8 @@ export function installLedger() {
       setBytes(recs.get(S(this).buf.get(target)), 'data', n); return bD.apply(this, arguments);
     };
     const rS = orig('renderbufferStorage'); P.renderbufferStorage = function (t, ifmt, w, h) { setBytes(recs.get(S(this).rb), 'data', w * h * texel(ifmt)); return rS.call(this, t, ifmt, w, h); };
-    // (a texture attached to a framebuffer is a render target: the memory run's "targets" (tools/memory-run.mjs), with every renderbuffer)
-    for (const n of ['framebufferTexture2D', 'framebufferTextureLayer']) { const f = orig(n); if (f) P[n] = function (t, att, a2, o, ...rest) { const tex = n === 'framebufferTexture2D' ? o : a2; const r = tex && recs.get(tex); if (r && !r.target) { r.target = true; site(r).target = true; } return f.call(this, t, att, a2, o, ...rest); }; }
+    // (a texture attached to a framebuffer that is drawn into (not READ_FRAMEBUFFER: a copy's source) is a render target: the memory run's "targets" (tools/memory-run.mjs), with every renderbuffer)
+    for (const n of ['framebufferTexture2D', 'framebufferTextureLayer']) { const f = orig(n); if (f) P[n] = function (t, att, a2, o, ...rest) { const tex = n === 'framebufferTexture2D' ? o : a2; const r = t !== 0x8ca8 && tex && recs.get(tex); if (r && !r.target) { r.target = true; site(r).target = true; } return f.call(this, t, att, a2, o, ...rest); }; }
     const rSM = orig('renderbufferStorageMultisample'); if (rSM) P.renderbufferStorageMultisample = function (t, s, ifmt, w, h) { setBytes(recs.get(S(this).rb), 'data', w * h * texel(ifmt) * Math.max(1, s)); return rSM.call(this, t, s, ifmt, w, h); };
   }
   wrap(window.WebGL2RenderingContext); wrap(window.WebGLRenderingContext);

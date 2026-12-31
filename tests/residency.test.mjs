@@ -83,7 +83,7 @@ function texelGl() {
 /** A texture of w x h whose texels say where they are (so a copy to the wrong place shows). */
 const marked = (w, h, seed) => { const d = new Uint32Array(w * h); for (let i = 0; i < d.length; i++) d[i] = (Math.imul(i + 1, 2654435761) ^ seed) >>> 0; return { w, h, data: d }; };
 
-test('models atlas: it starts at ATLAS_ROWS0 rows and grows by doubling as its shelves fill, every texel where it was put, uploads still waiting sent into the new rows', () => {
+test('models atlas: it starts at ATLAS_ROWS0 rows and grows in steps of 1024 as its shelves fill, every texel where it was put, uploads still waiting sent into the new rows', () => {
   const gl = texelGl(), G = Object.create(GpuModels.prototype), R = new Residency({ mb: 100000 });
   const store = new ModelStore(undefined, 2048);
   const atlas = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2048, ATLAS_ROWS0);
@@ -95,7 +95,7 @@ test('models atlas: it starts at ATLAS_ROWS0 rows and grows by doubling as its s
   store.atlas.add(t2); store.atlas.add(t3); // (t2 at row 512 beside nothing, t3 beside it: both reach row 1312 or so)
   G.sendAtlas();
   G.queue.pump({ frame: 2, budgetBytes: 1 << 20 }); // (part of them sent)
-  assert.equal(G.atlasRows, 2048, 'grown to the next power of two that holds the shelves');
+  assert.equal(G.atlasRows, 2048, 'grown to the rows the shelves reach, rounded up to 1024');
   assert.ok(gl.calls.some((c) => c[0] === 'copyTexSubImage2D' && c[1] === 2048 && c[2] === ATLAS_ROWS0), 'the old rows copied on the card');
   assert.ok(gl.calls.some((c) => c[0] === 'deleteTexture' && c[1] === atlas.t), 'the old texture let go');
   G.queue.flush();
@@ -172,7 +172,7 @@ test('index atlas: a texture kept as palette indices goes to the card as its byt
   assert.ok(e.indexed && e.pal === 0, 'the base level indexed, its palette in row 0');
   assert.ok(!store.atlas.entries[first + 1].indexed, 'its mips in the atlas as words (averaged colors are not the palette\'s)');
   G.sendAtlas(); G.queue.flush();
-  assert.equal(G.idxRows, 32, 'the index atlas grown to hold it');
+  assert.equal(G.idxRows, 1024, 'the index atlas grown to hold it (rounded up to 1024)');
   const T = G.idxTex;
   for (let y = 0; y < h; y += 5) for (let x = 0; x < w; x += 7) assert.equal(T.px[((e.y + y) * T.w + e.x + x) * 4], idx[y * w + x], 'the index bytes where the entry is'); // (the stand-in keeps 4 bytes a texel; the index is the first)
   const P = G.palTex.px; for (const i of [0, 9, 200]) assert.deepEqual([P[i * 4], P[i * 4 + 1], P[i * 4 + 2], P[i * 4 + 3]], [pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2], 255]);

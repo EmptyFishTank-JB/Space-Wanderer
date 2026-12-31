@@ -29,7 +29,7 @@ export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, u
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
-/** The models' atlas's first rows on the card (it is size wide, and grows by doubling as its shelves fill: growAtlas). Most systems use a few hundred rows of the 8192; Sol's built drum most of them. */
+/** The models' atlas's first rows on the card (it is size wide, and grows as its shelves fill: growAtlas). Most systems use a few hundred rows of the 8192; Sol's built drum most of them. */
 export const ATLAS_ROWS0 = 1024;
 /** The index atlas's first rows (a byte a texel, as wide as the atlas): it grows as the models' atlas does. */
 export const INDEX_ROWS0 = 256;
@@ -238,7 +238,7 @@ export class GpuModels {
     }
   }
   /**
-   * The atlas's shelves have reached past the rows on the card: a taller texture (the rows doubled until they hold `need`, at most the square), the old rows copied
+   * The atlas's shelves have reached past the rows on the card: a taller texture (`need` rounded up to 1,024 rows and at least a quarter more, at most the square), the old rows copied
    * into it on the card (copyTexSubImage2D from a framebuffer over the old: no readback, the same texels), the uploads still on their way to the old one sent to the
    * new one instead, and the old one let go. A card that cannot give the rows reports GL_OUT_OF_MEMORY at the pass's own error check after the draw (glError), as
    * the full square made at the warm-up would have; `?atlas=4096` (or 2048) caps the rows as it caps the square.
@@ -248,7 +248,7 @@ export class GpuModels {
   growIndex(need) { return this.growRows('idxTex', 'idxRows', () => GL_R8UI, 1, need, this.idxRes, 'index atlas', 256 * PAL_ROWS * 4); }
   growRows(texKey, rowsKey, fmtOf, bpt, need, res, what, extra = 0) {
     const gl = this.gl, A = this.store.atlas, W = A.size, old = this[texKey], oldRows = this[rowsKey] || W;
-    let rows = oldRows; while (rows < need && rows < W) rows *= 2; rows = Math.min(rows, W);
+    const step = 1024, rows = Math.min(W, Math.ceil(Math.max(need, oldRows * 1.25) / step) * step); // (the rows the shelves reach, rounded up to 1024 and at least a quarter more: a few copies on the way, not the doubling's overshoot)
     if (rows <= oldRows) return false;
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
