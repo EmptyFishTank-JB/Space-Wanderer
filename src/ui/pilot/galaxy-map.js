@@ -12,7 +12,8 @@ import { mavisEntry } from '../../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../../space/search.js';
 import { systemProfile, systemPopulation, fmtPopulation } from '../../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../../space/route.js';
-import { drawMapCursor, pickSize, cursorPick, orreryCenter } from '../../flight/sysmap.js';
+import { drawMapCursor, pickSize, orreryCenter } from '../../flight/sysmap.js';
+import { lockedSight, glideToMiddle, SIGHT_MOVING_S } from '../../flight/mapsight.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../../space/mapfilter.js';
 import { FILL_ROW, stepFill, fillAt, fillFrac, fillText, applyTolerances } from '../../flight/tolerances.js';
 import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel, VIEW_RADIUS_ROWS } from '../../flight/mapmode.js';
@@ -27,7 +28,7 @@ import { chartOf } from '../../flight/explore.js';
 import { sysDir } from '../../space/system.js';
 import { saveProfile, factionName } from '../../flight/career.js';
 import { MAP_PICK_R, ROUTE_ROWS } from '../../flight/panels.js';
-import { hex, hypot2, hypot3 } from '../../render/gfx.js';
+import { hex, hypot3 } from '../../render/gfx.js';
 import { toggleBookmark, bookmarkedSystems } from '../../flight/bookmarks.js';
 import { inCrossRange, crossNeed, standardSeconds, legAt, CROSS } from '../../flight/gravity-cross.js';
 import { KM_PER_LY } from '../../flight/continuum.js';
@@ -550,63 +551,39 @@ export function galaxyMapOps(pl) {
     return it && it.at ? { x: it.at[0], y: it.at[1], s: pickSize(it, UI.UH) } : { x: -99, y: -99, s: 6 };
   }
   /**
-   * The cursor, with a controller (drawn over the map, each frame): moved with the left stick, it picks what it's
-   * over (the nearest, the smallest first where things crowd), drifting onto it when the stick's let go, and morphs
-   * from its ring into the pick's brackets; a pick stepped to by the D-pad or the bumpers brings it there. In a world's
-   * view it never picks the world itself by where it is, only what's round it; off everything the pick falls back to
-   * the world (its facts in the panel), the cursor staying a ring. There it's carried with its pick as the view follows
-   * that (the world turning, the pick gliding to the middle), so it holds on it until the stick moves it off.
+   * The system map's selector (drawn over the map, each frame), locked at the middle of the view as the galaxy map's sight
+   * is (src/flight/mapsight.js): the sticks, the keys and the mouse's drag move the view under it; it picks what comes
+   * under the middle and morphs from its ring into that's brackets; a pick stepped to by the D-pad, the bumpers or the
+   * keys, or clicked, is brought to the middle; and what it rests on, the view glides right under it. In a world's view
+   * it never picks the world itself by where it is, only what's round it; off everything the pick falls back to the
+   * world (its facts in the panel), the selector staying a ring.
    */
   function mapCursor(ctx, size) {
     const t = pl.now(), C = pl.panel.cur || (pl.panel.cur = { x: null, y: null, k: 0, s: 6, t, id: null }), dt = Math.min(0.1, t - C.t);
     C.t = t;
     const F = pl.panel.focus, round = !!F && F.kind !== 'port', view = F ? `focus:${F.id}` : `map:${pl.mapView()}`;
-    const W = size ? size.w : 320, H = size ? size.h : 180, MW = W - 108;
-    const LV = pl.lockedView(), ctr = orreryCenter(W, H); // (the 3D orrery and a world's view: the cursor is locked at the middle; the sticks, keys and mouse move the view's look-at point instead)
+    const W = size ? size.w : 320, H = size ? size.h : 180, MW = W - 108, ctr = orreryCenter(W, H);
     const list = F ? (pl.panel.things || []).filter((th) => !th.hidden && th.at) : (pl.panel.items || []).filter((it) => it.at);
     const pickId = F ? F.pick : (pl.panel.items || [])[pl.panel.sel || 0] && pl.panel.items[pl.panel.sel || 0].id;
-    // (into a world or out, or another view: the cursor starts on the pick; in a world's view, held on it only as a
-    // step would hold it, so on the world itself it's a ring in the middle)
-    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; C.ox = null; C.lock = null; C.pk = null; if (round) { C.id = pickId; if (pickId != null && pickId !== F.id) C.lock = pickId; } } // (a view opened on a port, round the far side or not: held on it as a step holds)
-    const pick = list.find((it) => it.id === pickId), worldId = round && pl.panel.things && pl.panel.things[0] ? pl.panel.things[0].id : null;
-    // (on its pick in a world's view, carried along with it as it moves on the screen)
-    if (round && pick && C.pk && C.tid === pickId) { C.x += pick.at[0] - C.pk[0]; C.y += pick.at[1] - C.pk[1]; }
-    // the pick moved some other way (stepped, or a click): the cursor goes with it
-    if (C.x == null || (pick && C.id !== pickId)) { if (pick) { C.x = pick.at[0]; C.y = pick.at[1]; } else if (C.x == null) { C.x = MW / 2; C.y = H / 2; } }
-    // (stepped to by the D-pad, the bumpers or a click: the cursor holds on that pick, even one hidden or turning into
-    // view, until the stick moves; picking by where it is waits till then)
-    if (C.id != null && C.id !== pickId) C.lock = pickId;
-    const mx = LV ? 0 : caxis('map.moveX'), my = LV ? 0 : caxis('map.moveY'), moving = LV ? t - (pl.panel.panAt ?? -9) < 0.25 : hypot2(mx, my) > 0.12; // (locked: moving is the view being moved or turned, a moment after)
-    if (moving) { if (!LV) { C.x += mx * 150 * dt; C.y += my * 150 * dt; } C.lock = null; C.mt = t; }
-    else if (C.lock === pickId && pick) { C.x = pick.at[0]; C.y = pick.at[1]; }
-    else if (LV) { C.x = ctr[0]; C.y = ctr[1]; }
-    if (LV && moving) { C.x = ctr[0]; C.y = ctr[1]; }
-    if (F) F.sweep = round && moving; // (a pick the stick only passes over isn't framed: the view waits till it rests)
-    // (a pick it's on gone round the far side as the world turns: held on, as a stepped pick is, till the stick moves)
-    if (!moving && round && !pick && C.tid === pickId && pickId !== worldId && (pl.panel.things || []).some((th) => th.id === pickId && th.hidden)) C.lock = pickId;
-    C.x = Math.max(4, Math.min(MW - 4, C.x)); C.y = Math.max(18, Math.min(H - 22, C.y));
-    // (in a world's view, picked by where it is only while the stick moves it, and a moment after: at rest, what drifts
-    // under it (the world turning, a moon going round) isn't picked; it stays on the pick it's carried with)
-    const locked = C.lock != null && C.lock === pickId;
-    // (the 3D orrery: the camera following a pick leaves the pick; once it's been moved by hand, what's nearest the middle)
-    const best = locked ? pick || null : LV && !F ? (pl.panel.follow === false ? cursorPick(list, C.x, C.y) : pick || null) : !round || t - (C.mt ?? -Infinity) < 0.25 ? cursorPick(list, C.x, C.y, round) : pick && C.tid === pickId ? pick : null;
-    // (picked where it is: the chart isn't scrolled to it, so nothing moves under the cursor; in a world's view, off
-    // everything, the pick falls back to the world, the view left as it is)
-    const next = best ? best.id : round && !locked ? worldId : pickId;
+    const worldId = round && pl.panel.things && pl.panel.things[0] ? pl.panel.things[0].id : null;
+    const moving = t - (pl.panel.panAt ?? -9) < SIGHT_MOVING_S; // (the view being moved or turned by hand, a moment after)
+    const { best, next, settle } = lockedSight(C, { t, view, list, pickId, round, worldId, worldSelf: round && pickId === F.id, ctr, moving, follow: !F && pl.mapView() === '3d' && pl.panel.follow !== false,
+      hiddenPick: round && (pl.panel.things || []).some((th) => th.id === pickId && th.hidden) });
+    if (F) F.sweep = round && moving; // (a pick the view only passes over isn't framed: the view waits till it rests)
     if (next != null && next !== pickId) {
       if (F) { F.pick = next; F.seek = false; if (!best) F.loose = true; } else { pl.panel.sel = pl.panel.items.indexOf(best); pl.panel.follow = false; }
       if (best) sound.play('ui', { k: 0.25 });
     }
-    C.id = next ?? pickId;
     if (pl.panel.mhold && (!best || best.id !== pl.panel.mhold.id)) pl.panel.mhold = null; // (moved off what was being held on)
-    if (best && !moving && best.kind !== 'world') { const e = 1 - Math.exp(-dt * 10); C.x += (best.at[0] - C.x) * e; C.y += (best.at[1] - C.y) * e; } // (drifting onto it)
+    // (what it rests on, brought right under it: the chart and the flat orrery slide, the 3D orrery's camera follows it; a world's view frames its pick itself)
+    if (settle && settle.at && !F) { if (pl.mapView() === '3d') { if (pl.panel.follow === false) pl.panel.follow = true; } else glideToMiddle(pl.panel, settle.at, ctr, dt); }
+    C.x = ctr[0]; C.y = ctr[1];
     C.k += ((best ? 1 : 0) - C.k) * Math.min(1, dt * 9);
-    // (where it's drawn: on what it's on, or on the stick's point off anything, exactly; a change of target (onto a
-    // pick, off it, or from one straight to the next) is taken up by an offset that dies away, so it never jumps and
-    // never trails the stick; its brackets' size glides too)
-    const T = best ? best.at : [C.x, C.y], tid = best ? best.id : null, sT = best ? pickSize(best, H) : C.s || 6, g = 1 - Math.exp(-dt * 16);
-    if (C.ox == null) { C.ox = 0; C.oy = 0; } else if (C.tid !== tid) { C.ox += C.tx - T[0]; C.oy += C.ty - T[1]; }
-    C.tid = tid; C.tx = T[0]; C.ty = T[1]; C.pk = best ? [best.at[0], best.at[1]] : null;
+    // (where it's drawn: round what it's on, else the middle exactly; a change of target is taken up by an offset that
+    // dies away, so it never jumps; its brackets' size glides too)
+    const T = best ? best.at : ctr, tid = best ? best.id : null, sT = best ? pickSize(best, H) : 6, g = 1 - Math.exp(-dt * 16);
+    if (C.ox == null || C.dview !== view) { C.ox = 0; C.oy = 0; C.dview = view; } else if (C.dtid !== tid) { C.ox += C.tx - T[0]; C.oy += C.ty - T[1]; }
+    C.dtid = tid; C.tx = T[0]; C.ty = T[1];
     C.ox *= 1 - g; C.oy *= 1 - g; C.s += (sT - C.s) * g;
     const x = T[0] + C.ox, y = T[1] + C.oy;
     C.dx = x; C.dy = y; // (where it's drawn: what the zoom goes about)

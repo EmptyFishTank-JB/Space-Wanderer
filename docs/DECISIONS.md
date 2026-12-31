@@ -12,6 +12,19 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-31: the system map's selector is locked at the middle of every view; target ahead goes by the reticle, not the camera's middle (owner, Claude)
+
+- **What:** the owner, playing with a controller: "lock the round morphing selector to the center of the screen like how it behaves on the galaxy map. Same thing for when in planet zoom view", and
+  "the targeting doesn't follow the dot and is more towards the nose of the ship". Every system map view but a port's own (which has nothing to pick) now holds the selector at the middle; the sticks,
+  `Shift` and the arrows and a drag move the view under it; it picks what comes under the middle (snapping from 10 px, `src/flight/mapsight.js`); a pick made by a step, a click or a bookmark is
+  brought to the middle, and what the selector rests on glides under it. Target ahead picks round the reticle's line of sight from the camera as drawn (`src/flight/aimpick.js`): the nose's line when
+  the reticle is on the picture, else the picture's middle; the nearer of things the dot is on. Write-up and shots: `docs/hud/map-select/`.
+- **Why:** the chase camera looks 7.7 degrees under the survey ship's nose line (about 30 px under the reticle), so picking round the camera's middle picked round the ship's nose. The reticle
+  itself stays on the boresight: it is where fixed guns converge.
+- **Rejected:** moving the reticle to the picture's middle instead (it would no longer show where the nose and the guns point); a free cursor kept on the chart for the mouse (the mouse
+  still picks under the pointer, and the view then recenters on what it picked). *Source: the owner (2026-12-31); Claude for how.*
+
+---
 ## 2026-12-31: the models stay on the card next to a black hole and when none is on the picture; the shipyard's preview stays a panel picture (Claude)
 
 - **What:** the smoothness push's models round (`docs/engine/models-card.md`, `tools/models-card.mjs`). With the GPU renderer on, a black hole's lens bending one model no longer sends every station and model of the frame to the processor: only the bent ones are drawn there, before the lens, as ever; and a card plan with nothing on the picture (`planScene` null) draws only its leftovers (`env.left`, `leftOnly`) instead of every model and station through `model()` and `station()`.
