@@ -315,12 +315,13 @@ void main() {
         else if (tag == TAG_GLOW) col = c * (0.35 + 0.65 * (0.5 + 0.5 * sin(uPhA.y - i_)));
         else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
         else if (tag == TAG_BEACON || tag == TAG_NAV) col = c * (0.3 + 0.7 * lsSoftOn(sin3, -0.25, 0.25));
-      } else if (kind == KIND_GLASS) { col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env + lsGlassGloss(nn, L, normalize(q - cullP * sc), sun, env); skG = true; rough = SKY_ROUGH_GLASS; } // (the gloss: GLASS_SPEC, lighting.js; from the face's own point, as render.js model() has it; and the surroundings' reflection, the sky light's, below)
+      } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env + lsGlassGloss(nn, L, normalize(q - cullP * sc), sun, env); // (the gloss: GLASS_SPEC, lighting.js; from the face's own point, as render.js model() has it)
       else {
         psLam = amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0); col = c * psLam; airLit = true; airNrm = nn; airK = dark ? L_DARK_HULL : 1.0; psN = nn; psK = (1.0 - amb) * sunP;
         skK = 1.0 - amb; skG = kind != KIND_INT;
         if (has(fl, F_GLB) && p10.z > 0.5) { rough = clamp(p10.z - 1.0, 0.02, 1.0); F0 = mix(vec3(0.04), pow(c / 255.0, vec3(2.2)), clamp(p10.w, 0.0, 1.0)); } // (a .glb's material: its own roughness and metalness, record.js writeGlbRecord)
       }
+      if (kind == KIND_GLASS) { skG = true; rough = SKY_ROUGH_GLASS; } // (glass: the surroundings' reflection, the sky light's, below)
       // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
       if (dark) col = kind == KIND_LAMP ? (tag == TAG_BEACON && sin11 > 0.85 ? C_DERELICT_BEACON : C_DERELICT_DEAD) : col * L_DARK_HULL;
     }

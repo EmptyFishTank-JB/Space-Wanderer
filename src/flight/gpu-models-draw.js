@@ -24,8 +24,9 @@ import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
 /** The shaders' samplers and the units they're bound to. */
-export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8, uSkySH: 9 }; // (uFeed: the feed's picture, feed-tiles.js; uSkySH: the sky light's nine, gpu-skylight.js)
-/** The sky light's blurred cube's unit (a cube map: a unit of its own, never a 2D texture's). */
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8 }; // (uFeed: the feed's picture, feed-tiles.js)
+/** The sky light's (gpu-skylight.js): its nine coefficients (a 2D texture) and its blurred cube (a cube map: a unit of its own, never a 2D texture's). */
+export const SKY_SAMPLERS = { uSkySH: 9 };
 export const SKY_CUBE_UNIT = 10;
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
@@ -55,7 +56,7 @@ export class GpuModels {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
-    for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+    for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS, ...SKY_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniform1i(gl.getUniformLocation(p, 'uSkyCube'), SKY_CUBE_UNIT);
     this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP', 'uPs', 'uPsOn', 'uSkyOn', 'uSkyR', 'uSkyU', 'uSkyF', 'uSkyLod'].map((n) => [n, gl.getUniformLocation(p, n)]));
     // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
@@ -376,7 +377,7 @@ export class GpuModels {
     gl.uniform1i(u.uSkyOn, skyOn);
     if (SK) {
       gl.uniform3fv(u.uSkyR, SK.r); gl.uniform3fv(u.uSkyU, SK.u); gl.uniform3fv(u.uSkyF, SK.f); gl.uniform1f(u.uSkyLod, SK.G.levels - 1);
-      bind(SAMPLERS.uSkySH, SK.G.sh);
+      bind(SKY_SAMPLERS.uSkySH, SK.G.sh);
       gl.activeTexture(gl.TEXTURE0 + SKY_CUBE_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, SK.G.shine);
       this.last.sky = skyOn;
     } else this.last.sky = 0;
