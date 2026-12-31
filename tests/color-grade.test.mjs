@@ -5,8 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GRADES, NEUTRAL, toVec, fromVec, gradeTarget, gradeUniform, gradeRgb, GradeMix, whiteBalance, walkGrade, GRADE_STRENGTH, EXPO_KNEE } from '../src/render/grade.js';
-import { gradeState, setGradeAlert, gradeAlert, sunsetK, nightK, giantKind } from '../src/flight/grade-context.js';
-import { EYE, eyeMeter } from '../src/render/hdr-look.js';
+import { gradeState, setGradeAlert, gradeAlert, sunsetK, nightK, giantKind, lightKey, INTERIOR_KEY } from '../src/flight/grade-context.js';
+import { EYE, eyeMeter, eyeAdapt } from '../src/render/hdr-look.js';
 import { FS } from '../src/render/gpu/compose-gl.js';
 import { GpuPost, SMALL_FS, eyeChain } from '../src/render/gpu/post-gl.js';
 import { GpuFrame } from '../src/render/gpu/frame.js';
@@ -189,4 +189,33 @@ test('the eye\'s meter counts every pixel: a small bright thing moving across a 
   const Ls = [0, 1, 2, 3, 5, 7].map((d) => at(d).L), lo = Math.min(...Ls), hi = Math.max(...Ls);
   assert.ok(hi / lo < 1.01, `L steady as the dot moves: ${Ls.map((x) => x.toFixed(5))}`);
   assert.equal(eyeMeter(new Float32Array(w * h * 3), w, h).cover, 0, 'black: nothing lit');
+});
+
+test('the eye adapts to the light itself: a settled view as drawn, a dim hangar to sunlight dazzles then settles quickly, sunlight to the hangar goes dark and opens slowly', () => {
+  // (the measured pictures: the station's lit hall L 0.139, p4's sunlit plain L 0.101, both in the dead band: only the light key tells them apart)
+  const hall = { L: 0.139, cover: 1, key: INTERIOR_KEY }, sun = { L: 0.101, cover: 0.72, key: 1 };
+  let st = eyeAdapt(null, hall.L, hall.cover, hall.key, 0.016);
+  assert.ok(close(st.e, 1, 1e-9), 'snapped and settled: the hall as drawn');
+  const run = (from, to, secs) => { let s = from; const out = []; for (let t = 0; t < secs; t += 0.125) { s = eyeAdapt(s, to.L, to.cover, to.key, 0.125); out.push(s.e); } return { s, out }; };
+  const o = run(st, sun, 8);
+  assert.ok(o.out[0] > 1.8, `out into the sun: dazzled (${o.out[0].toFixed(2)})`);
+  assert.ok(o.out[8] < o.out[0] && o.out[16] < 1.25 && Math.abs(o.out[o.out.length - 1] - 1) < 0.02, `and settled: ${[0, 8, 16, 63].map((i) => o.out[i].toFixed(2))}`);
+  const b = run(o.s, hall, 16);
+  assert.ok(b.out[0] < 0.6, `back in: dark (${b.out[0].toFixed(2)})`);
+  const up = b.out.findIndex((e) => e > 0.9), down = o.out.findIndex((e) => e < 1.1);
+  assert.ok(up > down, `the dark opens slower (${up} steps) than the dazzle settles (${down})`);
+  const space = eyeAdapt(eyeAdapt(null, 0.1, 1, INTERIOR_KEY, 0.016), 3, 0.01, 1, 0.125);
+  assert.ok(close(space.e, 1, 1e-9), 'deep space, little lit: no dazzle, the stars as they are');
+  for (const L of [1e-5, 0.01, 0.2, 5, 60]) for (const c of [0, 0.5, 1]) { const e = eyeAdapt({ eAbs: 1, La: Math.log(1e-4) }, L, c, 1, 0.1).e; assert.ok(e >= EYE.eMin && e <= EYE.eMax); }
+  const A = SMALL_FS.eyeAdapt;
+  for (const v of [EYE.adaptIn.toFixed(3), EYE.adaptOut.toFixed(3), EYE.trans.toFixed(3), EYE.eMin.toFixed(3), EYE.eMax.toFixed(3), Math.log(EYE.transMax).toFixed(4)]) assert.ok(A.includes(v), v);
+});
+
+test('the light key: sunlight and space 1, an interior or a hangar its lamps\' share, dimmer at night, under water and deep in a giant', () => {
+  assert.equal(lightKey({ night: 0 }), 1);
+  assert.equal(lightKey({ walk: 'ship', night: 1 }), INTERIOR_KEY);
+  assert.equal(lightKey({ night: 0 }, true), INTERIOR_KEY);
+  assert.ok(lightKey({ night: 1 }) < 0.5 && lightKey({ night: 0, under: { k: 1, deep: 1 } }) < 0.2 && lightKey({ night: 0, giant: { k: 1, deep: 1 } }) < 0.5);
+  const w = body();
+  assert.equal(gradeState({ scene: { bodies: [w] }, cam: camAt(w, [-1, 0, 0], 0.05) }).key, 1);
 });
