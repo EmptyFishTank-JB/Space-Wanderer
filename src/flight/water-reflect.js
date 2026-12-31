@@ -1,0 +1,97 @@
+// Water reflections of what stands over the water (card only; docs/water-reflect/README.md): the sea, a living world's lakes (sea-level basins the sea draws), Nyxar's
+// lakes and Kelvaris's leads mirror the ships, the stations, the shore and its rocks, not only the sky and the star's glitter. This works out a frame's numbers; pure, tested
+// in Node (tests/water-reflect.test.mjs). The view is drawn by water-reflect-view.js, the water's side of it is water-reflect-glsl.js.
+//
+// THE METHOD. Near water (the eye under PLANAR_H over it) a planar reflection: the scene drawn a second time, from the eye mirrored under the water's plane (the plane
+// tangent to the water's sphere under the eye), at a fraction of the picture's size, the ground and the models only (the sky, its clouds, the star's glint stay the water's
+// own terms, which know its roughness); whatever is under the plane is clipped away (src/render/gpu/clip-plane.js). Drawn with the mirrored axes (a left-handed set: no pass
+// culls faces), its picture lines up with the main view's pixel for pixel: the water at pixel (x, y) shows the reflected view's pixel (x, y), moved by the waves' tilt there.
+// Higher up, or with the planar view off, a screen-space reflection of what the frame holds when the water is drawn (the ground, the world's ball, the mountains on a far
+// coast): the ray off the mean water marched across the picture's depth. One RGBA texture carries the result (rgb: the reflected scene in the frame's own encoding; alpha:
+// the sky's share, 1 where nothing is reflected), sampled once by each water shader.
+//
+// The world's curve: the plane is tangent to the water under the eye. A point s m off on the water lies s^2 / 2R under it (0.7 m at 3 km on an Earth): the clip follows the
+// sphere (curve term), the mirror image is off by twice that, under a pixel at 1X to some tens of kilometers from a low eye.
+import { v3, rotate } from './world3d.js';
+import { isLakeWorld } from './lakes.js';
+
+/** The setting's levels: the reflected view's size as a share of the picture's (render scale included), and whether the screen-space part runs for far water. */
+export const LEVELS = { off: null, low: { scale: 0.25, ssr: false }, high: { scale: 0.5, ssr: true } };
+/** The planar view: drawn with the eye under PLANAR_H m over the water, full under PLANAR_FADE m, faded to the screen-space part between. Under MIN_H (or under the water) none. */
+export const PLANAR_H = 2500, PLANAR_FADE = 1500, MIN_H = 0.05;
+/** The screen-space part: with the eye under SSR_H m over the water. */
+export const SSR_H = 60000;
+/** What is under the plane by more than CLIP_EPS m is clipped (a flat at the water's level, the seabed's skirt, is not drawn as a ceiling over the reflected scene). */
+export const CLIP_EPS = 0.05;
+/** The reflection faded with the distance to the water it is seen in (m, where it starts and where it is gone): far off, the waves a pixel holds break the mirror up. */
+export const FADE_M = [9000, 45000];
+/** The waves' push on the lookup: pixels of the picture per unit of the normal's tilt, at the reference focal length (the picture's 320 x 180 at 1X); capped at MAX_PUSH of the picture's height. */
+export const PUSH = 0.9, MAX_PUSH = 0.06;
+
+/** The level asked: ?reflect=off|low|high on the address, else the setting's (gfx('waterReflect')), else 'high'. */
+export function levelOf(setting, search = (typeof location !== 'undefined' && location.search) || '') {
+  const m = /[?&]reflect=(off|low|high)\b/.exec(search || '');
+  const k = m ? m[1] : setting || 'high';
+  return LEVELS[k] === undefined ? LEVELS.high : LEVELS[k];
+}
+
+/** Whether a body has water the card reflects in: a sea (body.seas: its lakes are sea-level basins the sea draws), or Nyxar's lakes and Kelvaris's leads (gpu-lakes.js). The water's level over the radius (m). */
+export function waterOf(b) {
+  if (!b || b.kind === 'star') return null;
+  if (b.seas) return { level: 0, lake: false };
+  if (isLakeWorld(b)) return { level: 0, lake: true };
+  return null;
+}
+
+const refl = (a, n) => { const d = 2 * (a[0] * n[0] + a[1] * n[1] + a[2] * n[2]); return [a[0] - d * n[0], a[1] - d * n[1], a[2] - d * n[2]]; };
+
+/**
+ * The frame's reflection: the nearest world with water under the eye, the eye's height over the water, the mirrored camera and the clips; null where nothing is reflected
+ * (no level, no water near, the eye under the water or too high). scene: { bodies }, cam: { p (world km), f, r, u }, level: LEVELS'.
+ * Returns { body, lake, h (m over the water), Rw (the water's radius, m), upW (world), nb (body frame), mirror: { p, f, r, u }, planar (0..1: the planar view's share), ssr, scale,
+ *   clipGround (8: body frame, for gpu-ground-glsl.js), clipModels (4: the mirrored eye's axes, for gpu-models-glsl.js), local: the camera's axes in the water's frame (z up at the eye's nadir) }.
+ */
+export function reflectPlan(scene, cam, level) {
+  if (!level || !scene || !cam) return null;
+  let best = null;
+  for (const b of scene.bodies || []) {
+    const w = waterOf(b);
+    if (!w) continue;
+    const d = v3.sub(cam.p, b.c), dl = v3.len(d), h = (dl - b.R) * 1000 - w.level;
+    if (!(h > MIN_H) || h > (level.ssr ? SSR_H : PLANAR_H)) continue;
+    if (!best || h < best.h) best = { b, w, d, dl, h };
+  }
+  if (!best) return null;
+  const { b, w, d, dl, h } = best, upW = [d[0] / dl, d[1] / dl, d[2] / dl], Rw = b.R * 1000 + w.level;
+  const planar = h >= PLANAR_H ? 0 : h <= PLANAR_FADE ? 1 : 1 - (h - PLANAR_FADE) / (PLANAR_H - PLANAR_FADE);
+  const hk = (2 * h) / 1000;
+  const mirror = { ...cam, p: [cam.p[0] - upW[0] * hk, cam.p[1] - upW[1] * hk, cam.p[2] - upW[2] * hk], f: refl(cam.f, upW), r: refl(cam.r, upW), u: refl(cam.u, upW) };
+  const nb = rotate(upW, b.axis, -b.spin);
+  // (the ground's clip, body frame: a point rel m from the mirrored eye is dot(rel, nb) - h over the plane, plus s^2 / 2R over the sphere's water; clipped under CLIP_EPS)
+  const clipGround = new Float32Array([nb[0], nb[1], nb[2], -h - CLIP_EPS, 1 / (2 * Rw), 0, 0, 0]);
+  // (the models' clip, in the mirrored eye's axes (x right, y up, z ahead), as gpu-models-glsl.js has the point; a ship is too small for the curve)
+  const clipModels = new Float32Array([v3.dot(upW, mirror.r), v3.dot(upW, mirror.u), v3.dot(upW, mirror.f), -h]);
+  return { body: b, lake: w.lake, h, Rw, upW, nb, mirror, planar, ssr: !!level.ssr, scale: level.scale, clipGround, clipModels, local: localAxes(cam, upW) };
+}
+
+/**
+ * The camera's axes in the water's frame: z up at the eye's nadir, x and y across (any pair: the shaders only take dot products), as the sea's own block has them. { f, r, u }.
+ */
+export function localAxes(cam, up) {
+  const a = Math.abs(up[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const ex = v3.norm(v3.cross(a, up)), ey = v3.cross(up, ex);
+  const to = (v) => [v3.dot(v, ex), v3.dot(v, ey), v3.dot(v, up)];
+  return { f: to(cam.f), r: to(cam.r), u: to(cam.u) };
+}
+
+/** The reflected view's picture size for a main picture of w x h at this level (at least 32 x 18). */
+export function viewSize(w, h, level) {
+  const k = level ? level.scale : 0.5;
+  return { w: Math.max(32, Math.round(w * k)), h: Math.max(18, Math.round(h * k)) };
+}
+
+/** The point's height over the water's sphere by the ground's clip (what gpu-ground-glsl.js works out per vertex): rel m from the mirrored eye, body frame. Kept for the tests. */
+export function clipHeight(clip, rel) {
+  const cn = rel[0] * clip[0] + rel[1] * clip[1] + rel[2] * clip[2], rr = rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2];
+  return cn + clip[3] + (rr - cn * cn) * clip[4];
+}

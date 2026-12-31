@@ -87,6 +87,8 @@ out vec4 vBk;             // the Beetle's baked light, per corner (rgb: light ad
 out vec2 vSm;              // a smooth-shaded face (F_SMOOTH): its light at this corner (interpolated) and 1; 0, 0 otherwise
 out vec3 vGl;              // glass (the weather's drops on it, unified terrain stage 4): its point in meters across and down the way the water runs on it, and 1; 0 on every other face
 uniform vec4 uGlass;       // the rain on the glass (0..1), the glass's wet (0..1), the clock (s, 0..600), the air's push up the glass (0..1: the speed's share)
+uniform vec4 uClipM;       // the water reflection's clip (src/render/gpu/clip-plane.js): the water's up in the eye's axes and offset; all 0 (nothing clipped) but in the reflected view
+out float vClipD;          // the point's height over the water's plane (m; clipped under 0)
 
 vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
 vec4 I(int inst, int k) { int per = ROW / IT; return texelFetch(uInst, ivec2((inst % per) * IT + k, inst / per), 0); }
@@ -349,6 +351,7 @@ void main() {
   // the eye's view of the point: its frame's rows, the raster's own projection (x right, y up, z ahead)
   vec3 d = pos * sc - q;
   vec3 v = vec3(dot(rowR, d), dot(rowU, d), dot(rowF, d));
+  vClipD = dot(uClipM.xyz, v) + uClipM.w;
   // clip space: w is the depth, so 1/w across the triangle is the raster's 1/z; y flips (the raster's rows run down, the card's row j is the raster's row j); z so that the near plane is at NEAR
   gl_Position = vec4(v.x * 2.0 * uView.z / uView.x, -v.y * 2.0 * uView.z / uView.y, v.z - 2.0 * NEAR, v.z);
 }
@@ -439,7 +442,9 @@ vec4 texel(int e, ivec2 t) {
   return feedTexel(texelFetch(uAtlas, ivec2(r.xy) + t, 0), x, t, size);
 }
 
+in float vClipD;
 void main() {
+  if (vClipD < 0.0) discard; // (under the water, in the water's reflected view: clip-plane.js)
   float iz = gl_FragCoord.w;
   if (iz <= baseIz(ivec2(gl_FragCoord.xy))) discard;
   float glW = 0.0; vec3 glD = vec3(0.0);

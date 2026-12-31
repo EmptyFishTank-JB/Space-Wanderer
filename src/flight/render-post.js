@@ -121,6 +121,7 @@ const V3_SLOPE = { split: 0.3, cull: 0.3 }, V3_SLOPE_RIV = { ...V3_SLOPE, own: t
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
+import { reflectBefore, reflectBind } from './water-reflect-view.js';
 
 /** How many ships in gravitational cruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
 const STREAKS_MAX = 12;
@@ -182,6 +183,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     return C ? { F: frameOf(dev), C, dev, X: gpuPost() } : null; // (X: the post effects' passes, null where the card can't run them: the processor does them)
   }
   render(ctx, o, scale = null) {
+    reflectBefore(this, GraphicsRenderer, ctx, o, scale); // (water reflections: the reflected view drawn ahead of the frame, water-reflect-view.js)
     const G = this.frameFor(o);
     forgetCardPicture(); // (the frame is drawn on again)
     this.herdPend = null; this.herdArgs = null; this.herdSink = null; this.cockpitDone = false; this.cabinDrawn = false; this.PT = null; // (GPU stage 5g: what the last frame left; a frame the processor draws itself has none of it)
@@ -855,6 +857,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     pass.setup(R, { ...f, gpu: true }); // (this frame's numbers only: none of the processor's grids is worked out)
     const P = canDrawSea(pass.F, f, view);
     if (!P.ok) { this.stats.gpuSea = { ok: false, reason: P.reason }; return false; }
+    reflectBind(this, R, this.F); // (water reflections: the resolve, and its texture on the water's unit)
     const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view, seaD: f.seaD ?? 0, hand: this.handK ?? 1 }, o);
     this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), levels: P.plan.levels, quads: P.plan.quads, issued: P.plan.issued, patches: P.anchors.length, px: R.w * R.h };
     // (a ship's shadow on the water takes only the share the water's own sunlight makes: the processor's per-pixel share is not on the card; the open sea's usual one stands for it)
@@ -1043,6 +1046,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const P = planLakes(f, { W: R.w, H: R.h, focal: R.focal }, this.lakesBlock);
     if (!P) return false;
     const t0 = performance.now();
+    reflectBind(this, R, this.F);
     try { G.over(this.forCard(), this.lakesBlock, this.handK ?? 1); G.ok(); this.stats.gpuLakes = { ok: true, ms: +(performance.now() - t0).toFixed(2), regions: P.regions }; return true; } catch (e) { G.failed(e); this.gpuProblem(e); return false; }
   }
   /** The processor's sea pass reads the picture: the frame the card holds is brought back first (a ground the card drew). */

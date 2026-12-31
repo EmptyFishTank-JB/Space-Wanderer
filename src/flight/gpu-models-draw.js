@@ -16,6 +16,7 @@ import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
+import { applyClip } from '../render/gpu/clip-plane.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { queueOf, uploadFrameNo } from '../render/gpu/upload-queue.js';
@@ -357,7 +358,7 @@ export class GpuModels {
       }
     }
     F.begin(plan.box, null, R); // (the raster up first if the processor drew since; what the other passes left on the card is read where it is)
-    gl.useProgram(this.prog);
+    gl.useProgram(this.prog); applyClip(gl, this.prog, 'models'); // (the water reflection's clip: zeros but in the reflected view, clip-plane.js)
     gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);
     gl.uniform4f(u.uPhA, plan.phases.ph[0], plan.phases.ph[1], plan.phases.ph[2], plan.phases.ph[3]);
     gl.uniform4f(u.uPhB, plan.phases.ph[4], plan.phases.ph[5], plan.phases.ph[6], plan.phases.ph[7]);

@@ -96,8 +96,10 @@ vec4 vor(vec3 p) {
   d1 = sqrt(d1); d2 = sqrt(d2);
   return vec4(d1, d2 - d1, h31(id), h31(id + 17.0));
 }
+in float vClipD;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
+  if (vClipD < 0.0) discard; // (under the water, in the water's reflected view: clip-plane.js)
   float iz = gl_FragCoord.w;
   if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
   float fade = vK.x;
