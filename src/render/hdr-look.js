@@ -52,6 +52,11 @@ export const EYE = {
   lo: 0.025, hi: 0.22, up: 0.4, down: 0.7, min: 0.35, max: 1.2,
   coverLo: 0.04, coverHi: 0.4,
   tauDown: 0.55, tauUp: 2.2, gap: 1,
+  // the eye's adaptation to the light itself (eyeAdapt): the picture's L times the place's light key (grade-context.js lightKey: 1 in sunlight, an interior's lamps a small share
+  // of it), the log of what it is adapted to eased toward it (into brighter light in adaptIn s, into the dark in adaptOut s: slower, as eyes are), frozen where little is lit;
+  // the exposure taken is (the light / what the eye is adapted to) ^ trans, within [transMin, transMax]: 1 once adapted (every settled view as the game draws it), a dazzle
+  // stepping out of a dim hangar into sunlight that settles, a dark that opens slowly stepping back in. The whole exposure is held within [eMin, eMax].
+  adaptIn: 0.9, adaptOut: 3.5, trans: 0.6, transMin: 0.3, transMax: 2.5, eMin: 0.25, eMax: 2.8,
   luma: [0.2126, 0.7152, 0.0722],
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -67,6 +72,19 @@ export function eyeStep(e, t, dt, E = EYE) {
   if (!(e > 0) || !Number.isFinite(e) || dt > E.gap) return t;
   const tau = t < e ? E.tauDown : E.tauUp, a = 1 - Math.exp(-Math.max(0, dt) / tau);
   return Math.exp(Math.log(e) + (Math.log(t) - Math.log(e)) * a);
+}
+/**
+ * The whole eye's step (the shader's twin, eyeAdapt): state { eAbs (the eased exposure of the picture's own look), La (the log of the light the eye is adapted to) } or null,
+ * the picture's L and cover, the place's light key, dt (s). Returns { e (the exposure taken), eAbs, La, Ls (the log of the light now) }.
+ */
+export function eyeAdapt(st, L, cover, key, dt, E = EYE) {
+  const t = eyeTarget(L, cover, E), w = smooth(E.coverLo, E.coverHi, cover), Ls = Math.log(Math.max(L * key, 1e-6));
+  const snap = !st || !(st.eAbs > 0) || dt > E.gap;
+  const eAbs = snap ? t : eyeStep(st.eAbs, t, dt, E);
+  let La = snap ? Ls : st.La;
+  if (!snap) La += (Ls - La) * (1 - Math.exp(-Math.max(0, dt) / (Ls > La ? E.adaptIn : E.adaptOut))) * w;
+  const tr = Math.exp(Math.min(Math.log(E.transMax), Math.max(Math.log(E.transMin), (Ls - La) * E.trans)) * w);
+  return { e: Math.min(E.eMax, Math.max(E.eMin, eAbs * tr)), eAbs, La, Ls };
 }
 /** A cell's weight toward the middle of the picture (u, v: the cell's middle in 0..1). */
 export const eyeWeight = (u, v, E = EYE) => 1 - E.center * Math.min(1, ((u - 0.5) ** 2 + (v - 0.5) ** 2) / 0.5);

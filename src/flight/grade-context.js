@@ -5,9 +5,12 @@
 //   under   under a sea (gpu-under.js's depth, m): the water's grade, deeper by 80 m
 //   walk    the walk's place (view.js hands it over with the walk's cover: o.gradeWalk)
 //   jump    Continuum's jump (o.jump): its share of the picture (1 less the system's)
+//   key     the light's level against the star's full light, for the eye (hdr-look.js eyeAdapt): 1 in sunlight and in space, an interior's lamps (on foot, a station's hangar)
+//           INTERIOR_KEY, dimmer at night, under water and deep in a giant: what the art draws at one brightness the eye takes as the light it really is
 //   alert   the HUD's alert (hudstate.js S.alert, handed over by setGradeAlert: a frame late, eased anyway)
 // Pure: the bodies' numbers only (positions in km, the star at the origin), so the tests can run it in Node.
 import { CLOUD_KM, airDepth } from './render.js';
+import { stationFrame, toStation, STATION } from './world3d.js';
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -29,15 +32,37 @@ export const sunsetK = (sunUp) => smooth(-0.14, 0.0, sunUp) * (1 - smooth(0.1, 0
 /** The night side's weight for the star's cosine over the horizon. */
 export const nightK = (sunUp) => smooth(-0.04, -0.24, sunUp);
 
+/** The light key of an interior lit by lamps (on foot, a station's hangar), against sunlight. */
+export const INTERIOR_KEY = 0.12;
+/** Whether the camera is inside a station's hangar hall (the station's frame, m: world3d.js STATION.hangar). */
+export function inHangar(sc, cam) {
+  for (const st of sc.stations || (sc.station ? [sc.station] : [])) {
+    if (!st || !st.c || len(sub(cam.p, st.c)) > 2) continue;
+    const H = STATION.hangar, q = toStation(stationFrame(st, sc.t), cam.p);
+    if (q[0] >= H.x[0] && q[0] <= H.x[1] && Math.abs(q[1]) <= H.A && Math.abs(q[2]) <= H.A) return true;
+  }
+  return false;
+}
+/** The light key for a state (gradeState's) and whether the camera is in a hangar. */
+export function lightKey(s, hangar = false) {
+  if (s.walk || hangar) return INTERIOR_KEY;
+  let k = 1;
+  k *= 1 - 0.7 * s.night;
+  if (s.giant) k *= 1 - 0.65 * s.giant.k * s.giant.deep;
+  if (s.under) k *= 1 - s.under.k * (0.5 + 0.35 * s.under.deep);
+  return k;
+}
+
 /**
  * The contexts' weights for a frame: o (the frame's options: scene, cam, jump, gradeWalk), underM (m under a sea, gpu-under.js's depth; null where not under one).
- * Returns gradeTarget's argument: { night, sunset, giant, under, walk, jump, alert }.
+ * Returns gradeTarget's argument: { night, sunset, giant, under, walk, jump, alert }, and the eye's light key (key) and whether in a hangar (hangar).
  */
 export function gradeState(o, underM = null) {
   const s = { night: 0, sunset: 0, giant: null, under: null, walk: o.gradeWalk || null, jump: 0, alert: gradeAlert() };
   if (o.jump && o.jump.jv) s.jump = clamp01(1 - (o.jump.jv.sceneK ?? 1));
   if (underM != null && underM > 0) s.under = { k: smooth(0, 1.5, underM), deep: smooth(8, 80, underM) };
   const sc = o.scene, cam = o.cam;
+  s.key = lightKey(s);
   if (!sc || !cam || !sc.bodies) return s;
   let solidB = null, solidAlt = Infinity, giantB = null, giantAlt = Infinity;
   for (const b of sc.bodies) {
@@ -53,5 +78,7 @@ export function gradeState(o, underM = null) {
     s.night = near * nightK(sunUp);
     if (air) s.sunset = (1 - smooth(0.5 * D, 1.5 * D, solidAlt)) * sunsetK(sunUp) * (solidB.atmosphere === 'thin' ? 0.6 : 1);
   }
+  s.hangar = !s.walk && inHangar(sc, cam);
+  s.key = lightKey(s, s.hangar);
   return s;
 }

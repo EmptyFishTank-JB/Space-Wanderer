@@ -169,7 +169,7 @@ const float KN = ${EXPO_KNEE.toFixed(3)};
 void main() {${PRELUDE}
   vec3 l = pow(clamp(base.rgb, 0.0, 1.0), vec3(2.2)) * uG0.rgb;
   if (uG2.w > 0.5) {
-    float e = clamp(texelFetch(uEye, ivec2(0), 0).r, ${EYE.min.toFixed(3)}, ${EYE.max.toFixed(3)});
+    float e = clamp(texelFetch(uEye, ivec2(0), 0).r, ${EYE.eMin.toFixed(3)}, ${EYE.eMax.toFixed(3)});
     if (isnan(e)) e = 1.0;
     l *= e;
     if (e > 1.0) {

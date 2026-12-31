@@ -64,7 +64,7 @@ test('the pass\'s exposure: 1 changes nothing, over 1 brighter with the brights 
     assert.ok(gradeRgb(250, 250, 250, u, e)[0] < 1, 'nothing under white clipped');
   }
   assert.ok(gradeRgb(200, 200, 200, u, 0.6)[0] < 200 / 255);
-  assert.ok(FS.grade.includes(EXPO_KNEE.toFixed(3)) && FS.grade.includes(EYE.min.toFixed(3)) && FS.grade.includes(EYE.max.toFixed(3)), 'the shader carries the twin\'s numbers');
+  assert.ok(FS.grade.includes(EXPO_KNEE.toFixed(3)) && FS.grade.includes(EYE.eMin.toFixed(3)) && FS.grade.includes(EYE.eMax.toFixed(3)), 'the shader carries the twin\'s numbers');
 });
 
 test('the contexts mix in layers: space under all, an interior over the weather, the jump over all, the alert a subtle tint on whatever holds', () => {

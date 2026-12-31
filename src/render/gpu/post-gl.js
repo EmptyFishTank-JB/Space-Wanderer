@@ -302,7 +302,7 @@ void main() {
     s = min(s + clean(G) * uGs.x, max(s, vec3(1.0)));
   }
   if (uT.z > 0.5) {
-    float ex = uT.x * (uGs.w > 0.5 ? clamp(texelFetch(uEye, ivec2(0), 0).r, ${EYE.min.toFixed(3)}, ${EYE.max.toFixed(3)}) : 1.0);
+    float ex = uT.x * (uGs.w > 0.5 ? clamp(texelFetch(uEye, ivec2(0), 0).r, ${EYE.eMin.toFixed(3)}, ${EYE.eMax.toFixed(3)}) : 1.0);
     vec3 l = min(pow(s, vec3(2.2)), vec3(64.0)) * ex;
     vec3 y = vec3(shoulder(l.r), shoulder(l.g), shoulder(l.b));
     float h = smoothstep(${TONE.shoulder.map((x) => x.toFixed(2)).join(', ')}, max(max(y.r, y.g), y.b)) * uT.y;
@@ -655,7 +655,7 @@ uniform vec2 uCap; // the most a pixel's excess counts for, the light it is coun
 void main() {
   ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
   ivec2 lo = g * uB.x, hi = min(lo + uB.x, N);
-  float ex = uB.y > 0 ? clamp(texelFetch(uPrev, ivec2(0), 0).r, ${EYE.min.toFixed(3)}, ${EYE.max.toFixed(3)}) : 1.0;
+  float ex = uB.y > 0 ? clamp(texelFetch(uPrev, ivec2(0), 0).r, ${EYE.eMin.toFixed(3)}, ${EYE.eMax.toFixed(3)}) : 1.0;
   vec3 S = vec3(0.0);
   for (int y = lo.y; y < hi.y; y++) for (int x = lo.x; x < hi.x; x++) {
     vec3 s = texelFetch(uBase, ivec2(x, y), 0).rgb;
@@ -753,11 +753,12 @@ void main() {
   }
   o = vec4(s, 1.0);
 }`;
-// the eye itself (1 x 1), the chain's last step: the sums (at most EYE.cells) added up, its target (hdr-look.js eyeTarget) and the exposure eased toward it from the last
-// (eyeStep): r the exposure, g the lit log-average, b the lit share, a the target
+// the eye itself (1 x 1), the chain's last step: the sums (at most EYE.cells) added up; the picture's own target (hdr-look.js eyeTarget) eased (eyeStep), the light the eye is adapted
+// to eased toward the picture's light times the place's key, and the exposure taken (hdr-look.js eyeAdapt, the twin): r the exposure, g the eased target, b the log of the light
+// adapted to, a the log of the light now
 SMALL_FS.eyeAdapt = `${SHEAD}
 uniform sampler2D uPrev;
-uniform vec2 uDt; // seconds since the last, 1: snap to the target
+uniform vec3 uDt; // seconds since the last, 1: snap, the place's light key
 float smooth1(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 void main() {
   ivec2 N = textureSize(uA, 0);
@@ -773,11 +774,18 @@ void main() {
   float L = sc > 0.0 ? exp(sl / sc) : 0.0, cover = sw > 0.0 ? sc / sw : 0.0, t = 1.0;
   if (L > ${EYE.hi.toFixed(4)}) t = max(${EYE.min.toFixed(3)}, pow(${EYE.hi.toFixed(4)} / L, ${EYE.down.toFixed(3)}));
   else if (L < ${EYE.lo.toFixed(4)}) t = min(${EYE.max.toFixed(3)}, pow(${EYE.lo.toFixed(4)} / max(L, 1e-6), ${EYE.up.toFixed(3)}));
-  t = exp(log(t) * smooth1(${EYE.coverLo.toFixed(3)}, ${EYE.coverHi.toFixed(3)}, cover));
-  float e = texelFetch(uPrev, ivec2(0), 0).r;
-  if (uDt.y > 0.5 || !(e > 0.0) || isnan(e) || isinf(e) || uDt.x > ${EYE.gap.toFixed(2)}) e = t;
-  else e = exp(log(e) + (log(t) - log(e)) * (1.0 - exp(-max(uDt.x, 0.0) / (t < e ? ${EYE.tauDown.toFixed(3)} : ${EYE.tauUp.toFixed(3)}))));
-  o = vec4(e, L, cover, t);
+  float w = smooth1(${EYE.coverLo.toFixed(3)}, ${EYE.coverHi.toFixed(3)}, cover);
+  t = exp(log(t) * w);
+  vec4 P = texelFetch(uPrev, ivec2(0), 0);
+  float e = P.g, La = P.b, Ls = log(max(L * max(uDt.z, 1e-4), 1e-6));
+  bool snap = uDt.y > 0.5 || !(e > 0.0) || isnan(e) || isinf(e) || isnan(La) || isinf(La) || uDt.x > ${EYE.gap.toFixed(2)};
+  if (snap) { e = t; La = Ls; }
+  else {
+    e = exp(log(e) + (log(t) - log(e)) * (1.0 - exp(-max(uDt.x, 0.0) / (t < e ? ${EYE.tauDown.toFixed(3)} : ${EYE.tauUp.toFixed(3)}))));
+    La += (Ls - La) * (1.0 - exp(-max(uDt.x, 0.0) / (Ls > La ? ${EYE.adaptIn.toFixed(3)} : ${EYE.adaptOut.toFixed(3)}))) * w;
+  }
+  float tr = exp(clamp((Ls - La) * ${EYE.trans.toFixed(3)}, ${Math.log(EYE.transMin).toFixed(4)}, ${Math.log(EYE.transMax).toFixed(4)}) * w);
+  o = vec4(clamp(e * tr, ${EYE.eMin.toFixed(3)}, ${EYE.eMax.toFixed(3)}), e, La, Ls);
 }`;
 
 /** The place a render scale's block comes to: post.js takes b = max(2, round(k * scale)) for every copy (round half up). */
@@ -1089,17 +1097,17 @@ export class GpuPost {
    * exposure eased toward its target from the last one, dt seconds on (the next one snapped when eyeSnap is set). All on the card: { tex } for boundary() (or the grade pass,
    * compose-gl.js) to read, the newest of two 1 x 1 float textures. Null on a byte frame unless `bytes` (the grade pass takes the exposure there: a walk's cover, a byte frame).
    */
-  eye(F, dt, bytes = false) {
+  eye(F, dt, bytes = false, key = 1) {
     if (F.colorMode !== 'hdr' && !bytes) return null;
     const [mw, mh, k, dw, dh] = eyeChain(F.w, F.h), M = this.small('eyeM', mw, mh), D = this.small('eyeD', dw, dh);
     const A = [this.small('eyeA', 1, 1), this.small('eyeB', 1, 1)], from = A[this.eyeAt], to = A[1 - this.eyeAt], snap = this.eyeSnap;
     this.smallPass(F, 'eyeMeter', M, null, () => this.i2('uB', blockOf(EYE.block, F.w / 320), 0));
     this.smallPass(F, 'eyeDown', D, { [PU.a]: M.tex }, () => this.i2('uK', k, 0));
-    this.smallPass(F, 'eyeAdapt', to, { [PU.a]: D.tex, [PU.b]: from.tex }, () => this.gl.uniform2f(this.loc('uDt'), dt, snap ? 1 : 0));
+    this.smallPass(F, 'eyeAdapt', to, { [PU.a]: D.tex, [PU.b]: from.tex }, () => this.gl.uniform3f(this.loc('uDt'), dt, snap ? 1 : 0, key));
     this.eyeAt = 1 - this.eyeAt; this.eyeSnap = false;
     return to;
   }
-  /** The eye as it stands, read back: { exposure, L, cover, target }, or null. For the tools only (a readback): the game never calls it. */
+  /** The eye as it stands, read back: { exposure (taken), target (the picture's own, eased), adapted (the light the eye is adapted to), light (now) }, or null. For the tools only (a readback): the game never calls it. */
   eyeRead() {
     const s = this.pool.get(this.eyeAt ? 'eyeB' : 'eyeA'), gl = this.gl;
     if (!s) return null;
@@ -1107,7 +1115,7 @@ export class GpuPost {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return { exposure: +px[0].toFixed(4), L: +px[1].toFixed(5), cover: +px[2].toFixed(4), target: +px[3].toFixed(4) };
+    return { exposure: +px[0].toFixed(4), target: +px[1].toFixed(4), adapted: +Math.exp(px[2]).toFixed(5), light: +Math.exp(px[3]).toFixed(5) };
   }
   /** fxaaPass. */
   fxaa(F) { this.framePass(F, 'fxaa', null, null); return true; }

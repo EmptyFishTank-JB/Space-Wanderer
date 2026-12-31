@@ -407,6 +407,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.eyeDt = this.eyeT == null ? 0 : Math.max(0, (eNow - this.eyeT) / 1000);
     if (!P.feed) this.eyeT = eNow; // (the aft camera's frames, drawn between the main view's, neither meter the eye nor step its clock)
     this.eyeInBoundary = ae && !eyeLate;
+    this.gradeSt = gradeState(o, this.stats.gpuUnder && this.stats.gpuUnder.ok ? this.stats.gpuUnder.depth : null); // (where the camera is: the grade's contexts and the eye's light key)
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
     // The view outside ends first as it would alone (its tone curve; a float frame's boundary, glare and eye), the cover is laid over it, then the picture's own effects run on the two as one:
     // the order the app's effects on the processor had (they read the canvas the interior was drawn on), now on the card)
@@ -465,7 +466,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!HDR_LOOK.look) { this.stats.hdrLook = null; return null; }
     // (the BLOOM row: the app's effects' own (fx) where the card ends the picture's effects, else the flight's options (P.bloom: a view whose bloom the app does after, on bytes))
     // (the eye here only where the boundary takes its exposure (gpuTail's eyeInBoundary: AUTO EXPOSURE on, no cover laid after); its clock gpuTail's)
-    const lvl = fx ? fx.bloom : (P && P.bloom) | 0, go = lvl ? glareOptions(lvl, fx ? fx.scale : this.scale || 1) : null, eye = tu && this.eyeInBoundary ? X.eye(G, this.eyeDt || 0) : null;
+    const lvl = fx ? fx.bloom : (P && P.bloom) | 0, go = lvl ? glareOptions(lvl, fx ? fx.scale : this.scale || 1) : null, eye = tu && this.eyeInBoundary ? X.eye(G, this.eyeDt || 0, false, this.gradeSt ? this.gradeSt.key : 1) : null;
     const look = { glare: go ? X.glare(G, go, eye) : null, eye };
     this.stats.hdrLook = { glare: go ? go.levels : 0, cross: !!(go && go.cross), eye: !!look.eye };
     return look;
@@ -478,13 +479,12 @@ export class GraphicsRenderer extends SpaceRenderer {
   colorGradeOnCard(o, C, X, G, eyeLate, quant) {
     const P = o.post, k = GRADE_STRENGTH[P.grade] ?? 0;
     this.stats.colorGrade = null;
-    const eye = eyeLate ? X.eye(G, this.eyeDt || 0, true) : null;
+    const st = this.gradeSt || gradeState(o), eye = eyeLate ? X.eye(G, this.eyeDt || 0, true, st.key) : null;
     if (!(k > 0) && !eye) return;
-    const st = gradeState(o, this.stats.gpuUnder && this.stats.gpuUnder.ok ? this.stats.gpuUnder.depth : null);
     const mix = this.gradeMix || (this.gradeMix = new GradeMix());
     const v = mix.step(gradeTarget(st), performance.now()), u = gradeUniform(v, k, !!eye, this.gradeU || (this.gradeU = new Float32Array(16)));
     if (u) C.grade(G, u, eye ? eye.tex : null, !quant);
-    this.stats.colorGrade = { k, eye: !!eye, pass: !!u, ctx: { night: +st.night.toFixed(2), sunset: +st.sunset.toFixed(2), giant: st.giant ? `${st.giant.kind}:${st.giant.k.toFixed(2)}:${st.giant.deep.toFixed(2)}` : null, under: st.under ? +st.under.deep.toFixed(2) : null, walk: st.walk, jump: +st.jump.toFixed(2), alert: +st.alert.toFixed(2) } };
+    this.stats.colorGrade = { k, eye: !!eye, pass: !!u, ctx: { night: +st.night.toFixed(2), sunset: +st.sunset.toFixed(2), giant: st.giant ? `${st.giant.kind}:${st.giant.k.toFixed(2)}:${st.giant.deep.toFixed(2)}` : null, under: st.under ? +st.under.deep.toFixed(2) : null, walk: st.walk, jump: +st.jump.toFixed(2), alert: +st.alert.toFixed(2), hangar: !!st.hangar, key: +st.key.toFixed(3) } };
   }
   /**
    * The weather at the eye this frame (unified terrain stage 4, wx-here.js): the world under the eye with an air, its column's rain and snow and the ground's wet and snow from the column's history,
