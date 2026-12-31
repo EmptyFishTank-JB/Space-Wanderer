@@ -16,7 +16,7 @@
 export const MAX_WORKERS = 8;
 const FLAG_SLOTS = 1024;
 
-let on = true, factory = null, pool = null;
+let on = !(typeof location !== 'undefined' && /[?&]jobs=0\b/.test(location.search || '')), factory = null, pool = null; // (?jobs=0: everything on the main thread, to measure the difference)
 /** Turns the pool on or off (off: submit returns null, every caller takes its main-thread way). Shuts down any workers running. */
 export function setJobWorkers(v) { on = !!v; shutdownJobs(); }
 /** Where workers come from: (url) => a Worker-shaped object ({ postMessage, onmessage, onerror, terminate }); null for the browser's own Worker. */
@@ -33,8 +33,9 @@ export function sharedOk() {
 }
 
 /** What the pool has done (for the tools and the memory report). */
-export const jobStats = { submitted: 0, done: 0, cancelled: 0, failed: 0, workerMs: 0, byKind: {} };
-export const resetJobStats = () => { Object.assign(jobStats, { submitted: 0, done: 0, cancelled: 0, failed: 0, workerMs: 0, byKind: {} }); };
+export const jobStats = { submitted: 0, done: 0, cancelled: 0, failed: 0, workerMs: 0, recvMs: 0, recvWorst: 0, byKind: {} };
+export const resetJobStats = () => { Object.assign(jobStats, { submitted: 0, done: 0, cancelled: 0, failed: 0, workerMs: 0, recvMs: 0, recvWorst: 0, byKind: {} }); };
+const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** Every ArrayBuffer under a value (typed arrays' and plain ones'; shared ones left out: they are not transferred), each once. */
 export function buffersOf(v, out = new Set(), depth = 0) {
@@ -56,7 +57,7 @@ class Pool {
     let w;
     try { w = factory ? factory(new URL('./worker.js', import.meta.url)) : new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch { return null; }
     const slot = { w, i, busy: null, ready: false };
-    w.onmessage = (e) => this.reply(slot, e.data);
+    w.onmessage = (e) => { const t0 = clock(), d = e.data; this.reply(slot, d); const ms = clock() - t0; jobStats.recvMs += ms; jobStats.recvWorst = Math.max(jobStats.recvWorst, ms); }; // (the data's reading is the copy's cost on this thread: timed with the reply)
     w.onerror = (e) => this.fail(slot, e);
     if (this.flags) w.postMessage({ init: true, flags: this.flags });
     this.workers[i] = slot;
