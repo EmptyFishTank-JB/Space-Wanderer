@@ -8,7 +8,7 @@ Built on SwiftShader; **untested on a real card and in play**. All numbers below
 ## Found
 
 Rings round the point under the eye, slightly flattened ellipses, sliding in or out as the distance changed: plainest from about 3,000 km down to 300 km over the ice giant,
-fainter on Mavis 1102 (whose bands are busier). They were drawn by the giants' card shader (`src/flight/gpu-giant-glsl.js`), and the A/B runs (`tools/ripple-sweep.mjs --ab`)
+fainter on Mavis 1102 (whose bands are busier), strongest of all on a generated giant. They were drawn by the giants' card shader (`src/flight/gpu-giant-glsl.js`), and the A/B runs (`tools/ripple-sweep.mjs --ab`)
 pinned them to one line:
 
 ```glsl
@@ -51,6 +51,9 @@ Levels of 255, the mean over the ball's pixels (away from its limb).
 | 1,000-3,000 | 0.95 | 0.61 | | 1,000-3,000 | 1.08 | 0.88 |
 | 300-1,000 | 0.97 | 0.67 | | 300-1,000 | 1.47 | 1.41 |
 
+A generated giant (Brask 9622 j, p9 of mw1:0.0.0.14; the owner, 2026-12-31: the ripples are over the gas giants, check them all): 10,000-30,000 km 1.26 to 0.92,
+3,000-10,000 km 1.47 to 0.85, 1,000-3,000 km **1.73 to 0.85**, 300-1,000 km 1.56 to 1.00; the whole approach 1.517 to 1.163 (`before-gen.png`, `after-gen.png`).
+
 (`before-*.json`, `after-*.json` here; the whole approach: ice giant 0.995 to 0.867, Mavis 1102 1.236 to 1.139, the far disc's limb pixels and the air close in weighing on both.)
 Over 1,500 to 500 km in 40 frames (`before-close-ice.json`, `after-close-ice.json`): **1.058 to 0.586**. In the A/B runs (80 frames over the same span, the streak filter in
 place first) the filter alone gave 0.67, the level of detail alone 0.59, both 0.43.
@@ -67,7 +70,7 @@ sample at a nil footprint, has no step at its one-tap threshold and folds back l
 ## On the RTX (the coordinator)
 
 ```
-node tools/ripple-sweep.mjs --realgpu --worlds ice,mavis --n 240 --back --tag rtx-after --out docs/ripples
+node tools/ripple-sweep.mjs --realgpu --worlds ice,mavis,gen --n 240 --back --tag rtx-after --out docs/ripples
 node tools/ripple-sweep.mjs --realgpu --worlds ice --n 40 --every 13 --alt0 1500 --alt1 500 --frames --tag rtx-close --out docs/ripples
 node tools/giant-perf.mjs --realgpu --only orbit
 ```

@@ -25,7 +25,7 @@ const WORLDS = opt('--worlds', 'ice,mavis,p2,p1,pw').split(','), N = +opt('--n',
 const AB = args.includes('--ab') ? JSON.parse(fs.readFileSync(opt('--ab'), 'utf8')) : [];
 const LIMB = args.includes('--nadir') ? null : +opt('--limb', 0.18);
 /** Each world's lowest point of the approach (km over its 1-bar level or its ground) and the star's height there (mu). */
-const LOW = { ice: 40, mavis: 60, p2: 15, p0: 15, p1: 15, pw: 15 };
+const LOW = { ice: 40, mavis: 60, gen: 60, p2: 15, p0: 15, p1: 15, pw: 15 };
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css', '.bin': 'application/octet-stream' };
 let chromium;

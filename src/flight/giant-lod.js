@@ -59,7 +59,7 @@ vec2 streakOct(float x, float wl, int si, bool rg) {
   if (wl < STREAK_TAP0) return streakTap(x, si, rg);
   vec2 s = vec2(0.0);
   float ws = 0.0;
-  for (int t = 0; t < STREAK_TAPS; t++) {
+  for (int t = 0; t < ${STREAK_TAPS}; t++) { // (the bound a literal: tests/gpu-giant.test.mjs)
     float o = ((float(t) + 0.5) / float(STREAK_TAPS)) * 2.0 - 1.0, w = 1.0 - abs(o);
     s += w * streakTap(x + o * wl, si, rg);
     ws += w;
