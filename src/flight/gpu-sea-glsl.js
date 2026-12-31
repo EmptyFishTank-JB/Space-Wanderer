@@ -985,6 +985,10 @@ void main() {
     vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
     float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
     float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq;
+    // (an eye under the mean sea (cq < 0): the fallback point was sqrt of a negative for the rays that miss it, so the shade was NaN, which a card may read as anything (SwiftShader as 1); the rays
+    // that "meet" it meet it behind the eye. The sea's pixel reads it only on the water seen from below: unshaded, 1, whatever the ray (the ocean rework's under-water and waterline views identical
+    // to the pixel). The drawer clears the target to 1 instead of drawing this pass then (gpu-sea-draw.js drawShadePx): round 3, docs/engine/d3d-shaders.md)
+    if (cq < 0.0) { oColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
     float t = disc < 0.0 || bq >= 0.0 ? sqrt(cq / a2) : cq / (-bq + sqrt(disc));
     q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
     vec3 E = eyeP(), w0 = q - E;

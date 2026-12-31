@@ -120,7 +120,7 @@ export class GpuSea {
     this.mesh = this.makeProg(SEA_VS, SEA_FS_MESH, 'mesh', kicked);
     this.far = this.makeProg(TRI_VS, SEA_FS_FAR, 'far', kicked);
     this.nodes = this.makeProg(TRI_VS, SEA_FS_NODES, 'nodes', kicked);
-    this.shadeProg = this.makeProg(TRI_VS, SEA_FS_SHADEPX, 'shade px', kicked); this.shadePx = null; this.shNodeMode = gl.getUniformLocation(this.shadeProg, 'uNodeMode'); // (the shade pass: drawShadePx, drawNodeShade)
+    this.shadeProg = this.makeProg(TRI_VS, SEA_FS_SHADEPX, 'shade px', kicked); this.shadePx = null; this.shadeClear = new Float32Array([1, 0, 0, 1]); this.shNodeMode = gl.getUniformLocation(this.shadeProg, 'uNodeMode'); // (the shade pass: drawShadePx, drawNodeShade)
     this.sky = this.makeProg(TRI_VS, SEA_FS_SKY, 'sky', kicked);
     this.top = this.makeProg(TRI_VS, SEA_FS_TOP, 'top', kicked);
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
@@ -330,7 +330,7 @@ export class GpuSea {
    * clouds' stack) at each pixel whose nodes miss the sea. The mesh's and the far sea's pixel read it there instead of working it out: with the cloud stack in them, Direct3D's compiler took 90 to
    * 100 s for each of the two programs; the stack is now built in a program of its own. One draw, most pixels discarded at once; no readback.
    */
-  drawShadePx(W, H) {
+  drawShadePx(W, H, under = false) {
     const gl = this.gl;
     if (!this.shadePx || this.shadePx.w !== W || this.shadePx.h !== H) {
       if (this.shadePx) { gl.deleteTexture(this.shadePx.t); gl.deleteFramebuffer(this.shadePx.fb); }
@@ -348,6 +348,9 @@ export class GpuSea {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadePx.fb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, W, H);
+    // (the eye under the mean sea: every pixel the sea's pixel can read is unshaded, 1, as SEA_FS_SHADEPX writes it then (its point was NaN: round 3); a clear instead of the pass, which cost about a
+    // quarter of an under-water frame on SwiftShader. The same pictures: the ocean rework's under-water and waterline views identical to the pixel)
+    if (under) { this.shadeClear[0] = 1; gl.clearBufferfv(gl.COLOR, 0, this.shadeClear); return; }
     gl.useProgram(this.shadeProg);
     gl.uniform1i(this.shNodeMode, 0);
     gl.bindVertexArray(this.vao);
@@ -627,7 +630,8 @@ export class GpuSea {
     for (const [u, t] of [[SEA_SAMPLERS.uNodeS, this.nodeS], [SEA_SAMPLERS.uNodeF, this.nodeF]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
     gl.activeTexture(gl.TEXTURE0 + NODESH_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
     // the volume's shade on the water where the sea's pixel would work it out itself (its nodes miss the sea: a band under the horizon), for the mesh and the far sea to read
-    if (this.c3) this.drawShadePx(W, H);
+    // (?shadepx=0 leaves the pass out: a comparison of its cost on a card, the picture a little off where the sea's pixel reads it; the eye under the mean sea: a clear, drawShadePx)
+    if (this.c3 && !(typeof location !== 'undefined' && /[?&]shadepx=0\b/.test(location.search || ''))) this.drawShadePx(W, H, F.H < 0);
     gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShadePx); gl.bindTexture(gl.TEXTURE_2D, this.c3 && this.shadePx ? this.shadePx.t : null);
     // the frame's pass: the picture as it stands, the water drawn into it by depth
     this.hand(run.warm ? 1 : run.hand); // (the handoff's band: every pass leaves the ball's pixels to it, handoff-fade.js)
