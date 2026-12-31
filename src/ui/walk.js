@@ -49,7 +49,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   const places = { ship: { world, walker, view } };
   let place = 'ship';
   /** Walk somewhere else: a layout (the 3D layout's own form) built once and kept. */
-  function setPlace(name, layout = null) {
+  /** A place built (its world, walker and view) and kept, not walked into: setPlace finds it made (the concourse made ahead while docked, src/ui/pilot/onfoot.js prefetch). */
+  function buildPlace(name, layout) {
     if (!places[name]) {
       const w = buildWorld(layout, data);
       w.npcs = layout.npcs || []; w.noHull = true; w.label = layout.name;
@@ -57,6 +58,10 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       places[name].view.noTraveler = !wanderer;
       places[name].view.escLabel = places.ship.view.escLabel;
     }
+    return places[name];
+  }
+  function setPlace(name, layout = null) {
+    buildPlace(name, layout);
     places[place].walker = walker;
     ({ world, walker, view } = places[name]);
     place = name;
@@ -304,7 +309,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
 
   return {
     get on() { return on; },
-    world, walker, view, hooks, say, setPlace, get holding() { return holding; },
+    world, walker, view, hooks, say, setPlace, buildPlace, hasPlace: (name) => !!places[name], placeOf: (name) => places[name] || null, get holding() { return holding; },
     get place() { return place; }, get here() { return places[place]; },
     enter: (s) => enter(s || state), exit, toggle: (s) => (on ? exit(true) : enter(s || state)),
     /** A different ship to walk (the tester's staged scenes): start again beside the traveler. */

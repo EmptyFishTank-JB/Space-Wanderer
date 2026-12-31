@@ -1199,7 +1199,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
 
   let kioskAt = -1; // (when the kiosk was last opened: its E is not read again that frame; kiosk, src/ui/pilot/onfoot.js, and onKey)
   // on foot: the ship's insides, a built hull's controls, jobs inside a port, the concourse, promenade, keel and moon pool, out and back aboard, the helm taken, the walk's actions (src/ui/pilot/onfoot.js)
-  const { SEAT_EYE, inInterior, enterInterior, cabinSt, cabinPose, goSite, goConcourse, moonpoolSea, spireDocked, backAboard, goOutside, hatchPoint, comeAboard, stow, takeHelm, seatWalker, roverLift, nearHome } = onFootOps(pl);
+  const { SEAT_EYE, inInterior, enterInterior, cabinSt, cabinPose, goSite, goConcourse, concoursePrefetch, moonpoolSea, spireDocked, backAboard, goOutside, hatchPoint, comeAboard, stow, takeHelm, seatWalker, roverLift, nearHome } = onFootOps(pl);
 
   // ───────── each frame ─────────
   function input(kind, dt) {
@@ -1736,6 +1736,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (session && walk.view && walk.on && !held) { if (session.fcam) fcamStep(dt); else step(dt); } // (the free camera roams with the game held still)
     if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
     if (walk.on && inInterior()) cabinPose(dt);
+    if (session && !held) concoursePrefetch(); // (docked aboard: the concourse made ahead in idle moments, src/ui/pilot/onfoot.js)
     if (game && session && now() - flightAt > 5) save();
     sounds(dt);
     haptics.hold(held); haptics.step(dt); // (the rumble: held still under the pause and the menus, but for TEST RUMBLE)

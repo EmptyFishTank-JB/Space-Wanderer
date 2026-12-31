@@ -9,7 +9,7 @@
 // pixel font.
 import { walkerAt, roomAt } from './crowd.js';
 import { modelOf } from '../aliens/alien.js';
-import { spriteOf, spriteBudget, viewFor, PPM as APPM } from '../aliens/sprite.js';
+import { spriteOf, spriteBudget, viewFor, PPM as APPM, VIEWS } from '../aliens/sprite.js';
 import { spriteSetOf, drawSpriteChar } from '../render/spritechar.js';
 import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css, setGrain } from '../render/gfx.js';
 import { UW, UH } from '../render/ui.js';
@@ -885,6 +885,27 @@ export class WalkView {
     Object.assign(st, { card: !!tex, ...IC.last });
     if (!tex) return false;
     return WalkCard.interior(ctx, tex, R.w, R.h);
+  }
+
+  /**
+   * Work the first frame here would do, as small steps to run ahead (src/ui/pilot/onfoot.js concoursePrefetch, in idle moments): each room's plating, floor and ceiling (the
+   * texture store's own caches, as the frame asks for them), then each person's body and their standing figure from every side (alien.js modelOf, sprite.js spriteOf's cache).
+   * The live back walls are drawn by the frame (they follow the game's state). Nothing drawn on the screen; the same textures and figures the frame would make.
+   */
+  prewarmSteps() {
+    const steps = [];
+    for (const r of Object.values(this.world.rooms)) {
+      steps.push(() => {
+        this.tex.floor(r); this.tex.ceiling(r);
+        for (const w of r.walls) if (w.side !== r.back) this.tex.wall(r, w.side);
+      });
+    }
+    for (const q of this.world.npcs || []) {
+      const rec = q.person || q.alien;
+      if (!rec || q.sprites) continue;
+      for (let v = 0; v < VIEWS; v++) steps.push(() => { const m = modelOf(rec); spriteBudget(1); spriteOf(m, v, 0, 0); spriteBudget(0); });
+    }
+    return steps;
   }
 
   /** The canvas the hull and the interior are drawn on to lie over the view outside (the picture's size, clear where they leave it open): made again when the size changes. */

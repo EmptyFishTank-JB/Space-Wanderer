@@ -8,9 +8,10 @@
 //   - with --shots dir, a still of each place with the clock and Math.random pinned, and with --ab the same still with the walk's card work turned off
 //     (WALK_CARD.on = false: the processor's picture as before), both written and pixel-diffed.
 //
-//   node tools/walk-perf.mjs [--scene ship,shipwin,concourse,gallery,fight,promenade,keel,moonpool,hangar | all] [--realgpu] [--seconds 5] [--settle 2500]
+//   node tools/walk-perf.mjs [--scene ship,duct,arrive,shipwin,concourse,gallery,fight,promenade,keel,moonpool,hangar | all] [--realgpu] [--seconds 5] [--settle 2500]
 //                            [--warm 12000] [--profile] [--shots dir] [--ab] [--noise] [--gfx "aa=off,bloom=0"] [--eval "expr"] [--json out.json] [--query "a=1&b=2"] [--off]
-//     scenes: ship (aboard the survey ship, a cabin wall ahead: no glass in view), shipwin (aboard, at the bridge's glass), concourse (the station's concourse
+//     scenes: ship (aboard the survey ship, a cabin wall ahead: no glass in view), duct (aboard, crawling its longest duct run), arrive (docked, the step down the gangway onto the
+//             concourse measured from its first frame: the arrival's hitch; its first frames listed, --profile over them), shipwin (aboard, at the bridge's glass), concourse (the station's concourse
 //             hall, its crowd walking), gallery (the concourse's bay gallery glass, the hangar below), fight (an infiltration site, the alarm up, guards shooting),
 //             promenade (an aerostat's ring promenade), keel (the carrier's Keel Gallery), moonpool (the ocean station's moon pool concourse),
 //             hangar (the station's hangar hall, free camera: flight, for comparison)
@@ -31,7 +32,7 @@ const REAL = realGpu(args), SECONDS = Number(opt('--seconds', 5)), SETTLE = Numb
 const GFX = opt('--gfx', ''), EVAL = opt('--eval', ''), WARM = Number(opt('--warm', 12000)), PROFILE = flag('--profile'), NOISE = flag('--noise'), SHOTS = opt('--shots', ''), AB = flag('--ab'), OFF = flag('--off'), PRESET = opt('--preset', 'HIGH');
 const STATION = 'mw1:0.-1.-1.4', OCEAN = 'mw1:-1.-1.-1.0';
 const GROUPS = [
-  { system: STATION, scenes: ['ship', 'shipwin', 'concourse', 'gallery', 'fight', 'hangar'] },
+  { system: STATION, scenes: ['arrive', 'ship', 'duct', 'shipwin', 'concourse', 'gallery', 'fight', 'hangar'] }, // (the arrival first: cold)
   { system: 'mavis', scenes: ['promenade', 'keel'] },
   { system: OCEAN, scenes: ['moonpool'], query: 'ocean=pad&pad=1' },
 ];
@@ -122,8 +123,39 @@ const SETUPS = {
     if (!r) throw new Error('no room without glass');
     await put(p, r.id, r.x, r.y, Math.PI / 2, -0.05);
   },
+  duct: async (p) => {
+    // (aboard, crawling the ductwork: in the longest run, at one end looking down it)
+    await toShip(p);
+    const why = await p.evaluate(() => {
+      const h = window.__pilot.walkUI.here, W = h.world, w = h.walker;
+      let best = null;
+      for (const d of W.ducts || []) for (const sg of d.segs) { const L = Math.hypot(sg.q[0] - sg.p[0], sg.q[1] - sg.p[1]); if (!best || L > best.L) best = { d, sg, L }; }
+      if (!best) return 'no ductwork';
+      const { d, sg, L } = best, k = Math.min(0.6, L / 4) / L;
+      w.move = null; w.mode = 'duct'; w.duct = d; w.room = null; w.x = sg.p[0] + (sg.q[0] - sg.p[0]) * k; w.y = sg.p[1] + (sg.q[1] - sg.p[1]) * k; w.z = d.floor; w.eyeH = 0.3;
+      w.yaw = Math.atan2(sg.q[1] - sg.p[1], sg.q[0] - sg.p[0]); w.pitch = -0.02;
+      return null;
+    });
+    if (why) throw new Error(why);
+  },
   shipwin: async (p) => { await toShip(p); await p.evaluate(() => { const w = window.__pilot.walkUI.here.walker; w.yaw = 0; w.pitch = -0.05; }); },
   concourse: async (p) => { const why = await docked(p); if (why) throw new Error(why); await put(p, 'cc_hall', 20, 0, 0, -0.04); },
+  // (the concourse's arrival: docked, aboard; the frames measured from the step down the gangway, ACTS.arrive below, its first frames the hitch)
+  arrive: async (p) => {
+    // (docked on a pad and aboard, never on the concourse yet in this page: the arrival cold, as the player's first)
+    const why = await p.evaluate(async () => {
+      const C = await import('/src/flight/craft.js'), pl = window.__pilot, s = pl.session, sh = s.ship;
+      if (s.fcam) pl.leaveFreeCam();
+      if (!s.scene.station) return 'no station in the system';
+      if (pl.flying !== 'ship') pl.takeHelm();
+      if (sh.mode !== 'docked') C.placeOnPad(s.scene, sh, 1, { down: true });
+      pl.dev.flying = null;
+      if (pl.walkUI.place !== 'ship') pl.walkUI.setPlace('ship');
+      return sh.mode === 'docked' ? null : 'not docked';
+    });
+    if (why) throw new Error(why);
+    await p.waitForTimeout(8000); // (a while docked before the step, as a player has: what the game does ahead in it, it does)
+  },
   gallery: async (p) => {
     const why = await docked(p); if (why) throw new Error(why);
     // (the bay gallery: the room with glass, its window toward the hangar)
@@ -153,6 +185,8 @@ const SETUPS = {
         pl.siteRun.tick = () => {}; run.hurtAt = -9; run.flashAt = 0; // (the fight held still for the stills: its step goes by the frames' own time, not the pinned clock)
         // (the guards stood apart down the room ahead: closing on you they end up in one spot, two cards in one plane, which the processor's doubles split by rounding noise)
         { const room = w.room && w.room.id; f.guards.filter((g) => g.npc && !g.down).forEach((g, i) => { const at = P(4 + 2.5 * i, (i % 2 ? 1 : -1) * (0.6 + 0.4 * i), 0); Object.assign(g.npc, { at: [at[0], at[1], 0], room: room || g.npc.room, yaw: w.yaw + Math.PI, live: { moving: false, stride: 0, down: false, alert: true } }); }); }
+        // (and the doors by them settled where they go (render.js animate's rule): they slide by the frames' own time, which runs between the two stills)
+        { const W = pl.walkUI.here.world, ns = W.npcs || []; for (const d of W.doors) d.open = (d.wantOpen && !d.locked) || ns.some((q) => q.at && Math.hypot(q.at[0] - d.at[0], q.at[1] - d.at[1]) < 1.5) ? 1 : 0; }
         v.fx.length = 0;
         if (!window.__fxNone) v.fx.push(
           { kind: 'tracer', a: P(0.6, 0.2, -0.2), b: P(40, -1, 0.3), t0: t - 0.05, color: [255, 120, 60] }, { kind: 'tracer', a: P(25, 3, 0), b: P(1, -0.5, -0.1), t0: t - 0.08, color: [90, 220, 255] },
@@ -210,17 +244,28 @@ const SETUPS = {
   },
 };
 
-async function stats(p, seconds) {
+/** What a scene does once its frames are being measured (the arrival's step onto the concourse). */
+// (inside a frame's callback, as the game's E does it from its frame: the step's own work counted in that frame)
+const ACTS = { arrive: () => new Promise((ok, no) => requestAnimationFrame(() => { const pl = window.__pilot, t0 = performance.now(); pl.goConcourse(); const ms = performance.now() - t0; if (pl.walkUI.place.startsWith('concourse')) ok({ ms, t0 }); else no(new Error(`walk place ${pl.walkUI.place}`)); })) };
+
+async function stats(p, seconds, act = null, cdp = null) {
   // (the readback watch's counts over the same frames: src/render/gpu/readback-watch.js; the owner's rule is none, glErrors the gl-check budget's)
   await p.evaluate(async () => { const B = await import('/src/render/gpu/readback-watch.js'); window.__rb0 = { ...B.readbackWatch.total }; B.readbackWatch.sites.clear(); const c = window.__wf; c.cb.length = 0; c.js.length = 0; c.at.length = 0; c.on = true; });
+  if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start'); }
+  const actMs = act ? await p.evaluate(act) : null;
   await p.waitForTimeout(seconds * 1000);
+  const prof = cdp ? (await cdp.send('Profiler.stop')).profile : null;
   const fr = await p.evaluate(async () => {
     const c = window.__wf; c.on = false;
     const B = await import('/src/render/gpu/readback-watch.js'), t = B.readbackWatch.total, rb = Object.fromEntries(Object.keys(t).map((k) => [k, t[k] - (window.__rb0[k] || 0)]));
     return { cb: c.cb.slice(), js: c.js.slice(), at: c.at.slice(), rb, sites: [...B.readbackWatch.sites.entries()].slice(0, 6) };
   });
   const gaps = fr.at.slice(1).map((t, i) => t - fr.at[i]);
-  return { cb: frameStatsOf(fr.cb, fr.at), js: frameStatsOf(fr.js), gap: frameStatsOf(gaps), readbacks: fr.rb, readbackSites: fr.sites };
+  // (an act's: its first frames one by one, the hitch's shape)
+  // (the frames from the one the step was taken in: cb/js ms each, the step's own callback left out)
+  let first = null;
+  if (actMs) { const i0 = fr.at.findIndex((t) => t >= actMs.t0 - 0.01), idx = []; for (let i = Math.max(0, i0 - 1); i < fr.at.length && idx.length < 9; i++) if (Math.abs(fr.at[i] - actMs.t0) > 0.01) idx.push(i); first = `${idx.map((i) => `${fr.cb[i].toFixed(0)}/${fr.js[i].toFixed(0)}${fr.at[i] < actMs.t0 ? ' (before)' : ''}`).join('  ')}; the step itself ${actMs.ms.toFixed(1)} ms`; }
+  return { cb: frameStatsOf(fr.cb, fr.at), js: frameStatsOf(fr.js), gap: frameStatsOf(gaps), readbacks: fr.rb, readbackSites: fr.sites, first, prof };
 }
 const walkStats = (p) => p.evaluate(async () => {
   const pl = window.__pilot, v = pl.walkUI.here && pl.walkUI.here.view, K = await import('/src/walk/walk-card.js').catch(() => null);
@@ -261,7 +306,10 @@ try {
         await p.evaluate(() => { window.__fxShow = null; }); // (the fight's flashes for its stills: that scene's alone)
         await SETUPS[id](p);
         await p.waitForTimeout(SETTLE);
-        const r = await stats(p, SECONDS);
+        const act = ACTS[id] || null, r = await stats(p, SECONDS, act, act ? cdp : null);
+        if (r.first) console.log(`  first frames cb/js ms: ${r.first}`);
+        if (r.prof) { r.top = selfTop(r.prof, 20); console.log(`  top by self time over the arrival (${r.top.totalMs.toFixed(0)} ms in frames, gc ${r.top.gcMs.toFixed(0)}):`); for (const t of r.top.top) console.log(`    ${t.pct.toFixed(1).padStart(5)}%  ${t.key}`); }
+        delete r.prof;
         r.walk = await walkStats(p);
         if (EVAL) { r.eval = await p.evaluate(`(async () => (${EVAL}))()`).catch((e) => `error: ${e.message}`); console.log(`  eval: ${JSON.stringify(r.eval)}`); }
         console.log(`\n${id}  (${r.walk.place}${r.walk.on ? '' : ', not walking'}; ${r.cb.fps.toFixed(1)} fps)`);
@@ -270,7 +318,7 @@ try {
         console.log(`  gap  ${fmt(r.gap)}`);
         { const b = r.readbacks, n = b.readPixels + b.bufferReads + b.cardToCpu + b.cardReads; console.log(`  readbacks ${n} (readPixels ${b.readPixels}, cardToCpu ${b.cardToCpu}, cardReads ${b.cardReads}), waits ${b.waits}, getError ${b.glErrors} over ${r.cb.n} frames${n ? `  at ${JSON.stringify(r.readbackSites)}` : ''}`); }
         console.log(`  walk card ${JSON.stringify(r.walk.card)}  tail ${JSON.stringify(r.walk.tail)}  film ${JSON.stringify(r.walk.filmFrom)}`);
-        if (cdp) {
+        if (cdp && !act) {
           await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
           await p.waitForTimeout(4000);
           const { profile } = await cdp.send('Profiler.stop');
