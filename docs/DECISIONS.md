@@ -815,3 +815,17 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A texture refilled in place bumps its `rev`** (the live back walls): the card's atlas sends it into its own slot and hashes a small one again; a new object each redraw is not
   made for a picture redrawn every frame or two.
 
+## 2026-12-31: frame time on foot, round 2 (docs/engine/walk-perf.md "Round 2")
+
+- **A fight is drawn by the card on foot** (`render.js fxPrims`, `raster.js plotFx`, `interior-gl.js` fx): its flashes are primitives the processor plots exactly as before and the
+  card draws after the interior's triangles against their depth (plotFx's 1e-4), writing neither depth nor 1/z; the gun in your hand is a hook of its own (`walk.hooks.picture`), its
+  rectangles drawn by the card over the interior's end, before the picture's effects. Anything the card cannot tell exactly: the processor's way, as before.
+- **The ductwork records its triangles** like any room's: on the card alone, black behind it.
+- **The card's interior depth drops its lowest 7 mantissa bits** (2^-16 of 1/z): faces in exactly one plane tie and the first drawn keeps the pixel, tri()'s rule; the processor's
+  own choice there is rounding noise. The game's smallest offset (4 mm) still tells out to 270 m.
+- **The feeds' figures are kept by what they draw** (`textures.js spriteKey`: their drawing calls written down by a stand-in canvas): the same texture object while the picture is the
+  same. Walkers' strides are drawn as before (a new picture nearly every frame).
+- **Docked at a station, the concourse is made ahead in idle moments** (`onfoot.js concoursePrefetch`): its layout, world and view, then its rooms' plating and its people's
+  figures; the step down the gangway finds it made. The live back walls stay the frame's.
+- **Views with glass need nothing new:** round 1's cover path already has the card draw the interior inside the flight's frame over the view outside (`card: true` in every glass view).
+- `?walkcard=0` / `--off` turns all of this off with round 1's card end: the processor's picture and the old arrival, the "before".

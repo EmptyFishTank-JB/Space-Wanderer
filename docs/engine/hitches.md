@@ -91,6 +91,10 @@ Each fix keeps its result exactly (the same pixels, faces, lanes or bytes, check
   - on `pagehide` (and when the page is hidden) what is waiting is written at once, and the pilot's own pagehide save is then written at once too;
   - without idle callbacks (Node, the tests) a save is written at once, as before.
 
+- **The step down the gangway onto a station's concourse** (2026-12-31, `docs/engine/walk-perf.md` round 2): the layout, world and view were built in the frame E was pressed
+  (20 to 39 ms cold on SwiftShader) and the first frame drew the rooms' plating and the people's figures. Docked and aboard, the concourse is now made ahead in idle moments
+  (`onfoot.js concoursePrefetch`, `requestIdleCallback` with a timeout): the step 12.5 ms, its first frame's JS 25 → 21 ms. `node tools/walk-perf.mjs --scene arrive` measures it.
+
 ## What is left
 
 - **A score's first play** (`audio/*-score.js`): each composed score builds its reverb (a 3 to 11 s room) when the music director first wants it. That costs
