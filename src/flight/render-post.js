@@ -108,6 +108,8 @@ import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
 import { textureReady, airK, TEX_W, TEX_H, ringGeom, ringProfile } from '../render/celestial.js';
 import { planetshineFrame, psUniforms, colorGrid, flatGrid, PS, albedoOf } from './planetshine.js';
+import { SKY, skyScene, skyChanged } from './skylight.js';
+import { gpuSkylight } from './gpu-skylight.js';
 import { setSeaLook, seaLookFrame, moonOf } from './sea-look.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
@@ -1512,10 +1514,12 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
+    const sky = this.skylightOf(o, ps); // (the surroundings' own light on them, and their reflection: skylight.js)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left });
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, sky: !!sky, left });
     if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;
     if (AL) plan.airLight = AL;
+    if (sky) plan.sky = sky;
     const sent = plan.track || plan.last || plan.glb || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
     this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0, draws: plan.draws.length, track: plan.track ? { ...plan.track.stats, parts: plan.track.parts, bytes: plan.track.bytes, bakes: plan.track.bakes } : null };
     if (!sent) return false;
@@ -1664,6 +1668,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the PLANETSHINE row, o.post.planetshine: the game's view and the menus pass it, true by default; a frame that does not say (the parity pages, the tools' own frames) has none, and the star's light as
     // before, so the card still matches the processor there; the card's alone, the processor draws its models as ever)
     if (!o.scene || !o.scene.bodies || !o.cam || !(o.post && o.post.planetshine === true)) { this.stats.planetshine = null; return null; }
+    const { gridOf, tintOf, airTop, ringOf } = this.worldLooks(o);
+    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, ringOf, skip: this.airFrame ? this.airFrame.b : null });
+    this.stats.planetshine = { lights: F.lights.map((L) => ({ id: L.id, rgb: L.rgb.map((v) => +v.toFixed(4)), s2: +L.s2.toFixed(3) })), ecl: +F.ecl.toFixed(3) };
+    return { ecl: F.ecl, U: psUniforms(F, o.cam), F };
+  }
+  /** The worlds' looks as planetshine and the sky light take them: their color grids, their air's tint, how high their air goes, their rings (each kept a world). */
+  worldLooks(o) {
     const seed = o.scene.texSeed, grids = this.psGrids || (this.psGrids = new WeakMap());
     const gridOf = (b) => {
       // (its map in coarse cells once it is built, kept by the texture; until then its palette's main color)
@@ -1694,9 +1705,32 @@ export class GraphicsRenderer extends SpaceRenderer {
       }
       return RG;
     };
-    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, ringOf, skip: this.airFrame ? this.airFrame.b : null });
-    this.stats.planetshine = { lights: F.lights.map((L) => ({ id: L.id, rgb: L.rgb.map((v) => +v.toFixed(4)), s2: +L.s2.toFixed(3) })), ecl: +F.ecl.toFixed(3) };
-    return { ecl: F.ecl, U: psUniforms(F, o.cam), F };
+    return { gridOf, tintOf, airTop, ringOf };
+  }
+  /**
+   * The sky light (skylight.js, gpu-skylight.js): the surroundings at the eye (the worlds' disks with their air and rings, the air's sky, the stars) drawn into the card's cube a few times a
+   * second (SKY.hz by the SKY LIGHT row's level, o.post.skyLight: 0 off, 1 the diffuse light, 2 and the reflections) or at once when they change (skyChanged), its nine numbers and blurred
+   * levels made there; nothing read back. ps: planetshineOf's (the worlds it lights are left out of the diffuse light, by its share). Returns what the models' pass binds ({ G, level, r, u, f }:
+   * gpu-models-draw.js) or null. this.stats.skylight: { level, updated, n, bodies, ring, air, draws, ms }.
+   */
+  skylightOf(o, ps) {
+    const lv = o.post && o.post.skyLight;
+    if (!lv || !o.scene || !o.scene.bodies || !o.cam || !this.F) { this.stats.skylight = null; return null; }
+    const G = gpuSkylight();
+    if (!G) { this.stats.skylight = null; return null; }
+    const { gridOf, tintOf, airTop, ringOf } = this.worldLooks(o), P = o.cam.p;
+    const psFade = (b) => { const top = airTop(b), alt = v3.len(v3.sub(P, b.c)) - b.R, f = top > 0 ? Math.max(0, Math.min(1, (alt - top) / top)) : 1; return f * f * (3 - 2 * f); }; // (planetshine.js planetshineFrame's fade into the air)
+    const rimC = (b) => (atmoOf(b) > 0 ? rimOf(b.b) : null);
+    const S = skyScene(o.scene, P, { gridOf, tintOf, rimOf: rimC, airDepthOf: (b) => (atmoOf(b) > 0 ? airDepth(b) : 0), ringOf, ps: ps && ps.F, psFade, air: this.airNow || null });
+    const st = this.skyState || (this.skyState = { at: -1e9, S: null, lv: 0 }), now = performance.now();
+    const due = !G.ready || st.lv !== lv || now - st.at > 1000 / (SKY.hz[lv] || 2) || skyChanged(st.S, S);
+    if (due) {
+      const sk = o.sky ? skyPoints(o.sky, o.scene.sys.id) : null, R = this.R, f1 = (R.focal * 320) / Math.max(1, R.w); // (a 1X pixel: the stars' points are drawn a pixel each at 1X)
+      this.flushLayers();
+      if (G.update(S, { n: SKY.face[lv] || 32, shine: lv > 1, starKey: sk, starPoints: () => staticSky(sk), pix: 1 / (f1 * f1) })) { st.at = now; st.S = S; st.lv = lv; }
+    }
+    this.stats.skylight = G.ready ? { level: lv, updated: due, ...(G.last || {}) } : null;
+    return G.ready ? { G, level: lv, r: o.cam.r, u: o.cam.u, f: o.cam.f } : null;
   }
   airLightOf(o) {
     const C = this.airCard;

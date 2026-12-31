@@ -24,7 +24,9 @@ import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
 /** The shaders' samplers and the units they're bound to. */
-export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8 }; // (uFeed: the feed's picture, feed-tiles.js)
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8, uSkySH: 9 }; // (uFeed: the feed's picture, feed-tiles.js; uSkySH: the sky light's nine, gpu-skylight.js)
+/** The sky light's blurred cube's unit (a cube map: a unit of its own, never a 2D texture's). */
+export const SKY_CUBE_UNIT = 10;
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
@@ -54,7 +56,8 @@ export class GpuModels {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP', 'uPs', 'uPsOn'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    gl.uniform1i(gl.getUniformLocation(p, 'uSkyCube'), SKY_CUBE_UNIT);
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP', 'uPs', 'uPsOn', 'uSkyOn', 'uSkyR', 'uSkyU', 'uSkyF', 'uSkyLod'].map((n) => [n, gl.getUniformLocation(p, n)]));
     // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     let size = atlasSizeFor(gl.getParameter(gl.MAX_TEXTURE_SIZE), nav.deviceMemory || 0, typeof location !== 'undefined' ? location.search : '');
@@ -366,8 +369,17 @@ export class GpuModels {
     gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
     { const g = glassWxNow(); gl.uniform4f(u.uGlass, g[0], g[1], g[2], g[3]); } // (the weather's drops on glass: gpu-wx-ground-glsl.js; zeros in clear dry weather)
     { const hdr = F.colorMode === 'hdr' && !this.warming; gl.uniform4f(u.uEm, emissiveFor('lamp', hdr), emissiveFor('beacon', hdr), emissiveFor('screen', hdr), emissiveFor('station', hdr)); }
-    { const P = plan.ps || PS_NONE; gl.uniform4fv(u.uPs, P); gl.uniform1f(u.uPsOn, P[7] > 0.5 || P[15] > 0.5 ? 1 : 0); } // (planetshine: render-post.js planetshineOf, planetshine.js psUniforms; none: all 0)
+    const SK = plan.sky && plan.sky.G && plan.sky.G.ready ? plan.sky : null; // (the sky light: render-post.js skylightOf; its cube and nine on the card, gpu-skylight.js)
+    { const P = plan.ps || PS_NONE; gl.uniform4fv(u.uPs, P); gl.uniform1f(u.uPsOn, P[7] > 0.5 || P[15] > 0.5 || SK ? 1 : 0); } // (planetshine: render-post.js planetshineOf, planetshine.js psUniforms; none: all 0; the factor is the sky light's too)
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
+    const skyOn = SK ? (SK.level > 1 && SK.G.shineMade ? 2 : 1) : 0;
+    gl.uniform1i(u.uSkyOn, skyOn);
+    if (SK) {
+      gl.uniform3fv(u.uSkyR, SK.r); gl.uniform3fv(u.uSkyU, SK.u); gl.uniform3fv(u.uSkyF, SK.f); gl.uniform1f(u.uSkyLod, SK.G.levels - 1);
+      bind(SAMPLERS.uSkySH, SK.G.sh);
+      gl.activeTexture(gl.TEXTURE0 + SKY_CUBE_UNIT); gl.bindTexture(gl.TEXTURE_CUBE_MAP, SK.G.shine);
+      this.last.sky = skyOn;
+    } else this.last.sky = 0;
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
     { const fp = this.feedNow && this.feedNow.pic; bind(SAMPLERS.uFeed, fp ? fp.tex : this.atlas); gl.uniform2i(u.uFeedP, fp ? fp.w : 0, fp ? fp.h : 0); if (fp) this.last.feeds = 1; } // (no feed: a texture bound all the same, never read; before uXf's: the poses' rows below go up to the texture on the unit left active)
