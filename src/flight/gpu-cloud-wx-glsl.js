@@ -11,6 +11,8 @@ import { WX, tropopauseOf, KNOB_ORDER } from './weather.js';
 import { WXG } from './wx-ground.js';
 import { TAB } from './gpu-ocean.js';
 import { WXN_SIDE } from './wx-noise.js';
+/** ?wxhash=1: the noise's lattice hashed in the shader instead of fetched (the same lattice: for comparing the two's draw time on a card). */
+const WXN_HASHED = typeof location !== 'undefined' && /[?&]wxhash=1\b/.test(location.search || '');
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /** A genus's share from the world's knobs (weather.js weatherKnobsOf): 1 + its slot. */
@@ -294,10 +296,16 @@ float wxH(ivec3 c) { uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + 
 // the value noise: the lattice (wxH's values, 128 cells a side, repeating: wx-noise.js) read in one filtered fetch, the smoothstep carried in the coordinate (wrapped to the table first, so the
 // coordinate stays small and exact however far out p is). textureLod: no derivatives (inside branches and loops). docs/engine/d3d-shaders.md: FXC built 39 inlined hashed copies of this for minutes.
 uniform highp sampler3D uWxN;
-float wxN(vec3 p) {
+${WXN_HASHED ? `float wxN(vec3 p) { // (?wxhash=1: the same lattice hashed at its 8 corners, not fetched: a comparison of the two's cost, not a picture)
+  vec3 i = floor(p), t = p - i; t = t * t * (3.0 - 2.0 * t);
+  ivec3 c = ivec3(mod(i, ${f(WXN_SIDE)})), c1 = (c + 1) & ${WXN_SIDE - 1};
+  float a = mix(mix(wxH(c), wxH(ivec3(c1.x, c.y, c.z)), t.x), mix(wxH(ivec3(c.x, c1.y, c.z)), wxH(ivec3(c1.x, c1.y, c.z)), t.x), t.y);
+  float b = mix(mix(wxH(ivec3(c.x, c.y, c1.z)), wxH(ivec3(c1.x, c.y, c1.z)), t.x), mix(wxH(ivec3(c.x, c1.y, c1.z)), wxH(c1), t.x), t.y);
+  return mix(a, b, t.z);
+}` : `float wxN(vec3 p) {
   vec3 i = floor(p), t = p - i;
   return textureLod(uWxN, (mod(i, ${f(WXN_SIDE)}) + t * t * (3.0 - 2.0 * t) + 0.5) * ${f(1 / WXN_SIDE)}, 0.0).r;
-}
+}`}
 // a billow: rounded lobes (1 at a lattice point) with creases between them (0)
 float wxBil(vec3 p) { return abs(2.0 * wxN(p) - 1.0); }
 // the nearest and second nearest feature points of a jittered lattice (each in the middle 0.7 of its cell, so the nearest is one of the 2 x 2 x 2 cells round p): (F1, F2, the nearest's id, its other hash)
