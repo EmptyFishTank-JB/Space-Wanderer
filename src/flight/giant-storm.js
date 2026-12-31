@@ -131,7 +131,7 @@ void stormTurb(Vort v, vec4 sp, float E, float N, float sr, float X, float Y, fl
     if (P.y < 1e-3) continue;
     vec3 o = vec3(P.z, P.w, 0.0) * 0.37;
     if (iw * wa > 0.0) {
-      float th = th0 - v.om0 * exp(-sr * sr) * P.x;
+      float th = th0 - v.om0 * 0.7 * P.x; // (turned as one: a turn falling off with the radius would wind the arcs into a spiral over the phase's life)
       float rc = 1.6 * smth(0.0, 0.4, sr); // (the circle shrunk to a point at its middle: no pinch there)
       it += P.y * (vn3(vec3(cos(th) * rc, sin(th) * rc, sr / 0.09) + o, gSeed + 68) - 0.5);
     }
@@ -156,15 +156,16 @@ vec3 stormColor(vec3 rgb, int q, float sr, float pf, float it, float gk, bool ba
   vec4 sp = stormP(q);
   vec3 E = uG[H_EDGE].xyz, Tr = uG[H_TROUGH].xyz;
   float inside = smth(1.3, 0.97, sr);
-  if (inside > 0.0 && !bake && sp.x < 2.5) {
+  // (a painted storm keeps its paint as its core, Jupiter's red spot; but a dark spot is a hole in the deck, drawn over whatever the paint holds there)
+  if (inside > 0.0 && !(bake && (sp.x < 1.5 || sp.x > 2.5)) && sp.x < 2.5) {
     vec4 p0, p1, p2;
     palAt(chiAt(v.lat), p0, p1, p2);
     vec3 m = p0.xyz, L = vec3(p0.w, p1.x, p1.y), D = vec3(p1.z, p1.w, p2.x), core, collar, rim;
     if (sp.x < 0.5) { core = mix(L, E, 0.5); collar = mix(m, D, 0.25); rim = mix(m, D, 0.55); }
     else if (sp.x < 1.5) { core = mix(m, D, 0.82) * vec3(1.1, 0.8, 0.72); collar = mix(L, E, 0.35); rim = D * vec3(0.92, 0.66, 0.6); }
-    else { core = mix(D, Tr, 0.5) * 0.6; collar = mix(m, L, 0.4); rim = mix(D, Tr, 0.3) * 0.8; }
-    float cw = smth(0.95, 0.45, sr), rw = exp(-((sr - 0.84) / 0.11) * ((sr - 0.84) / 0.11));
-    vec3 s = mix(mix(collar, core, cw), rim, rw * 0.65) * (1.0 + 0.35 * it);
+    else { core = mix(D, Tr, 0.6) * 0.48; collar = mix(m, L, 0.4); rim = mix(D, Tr, 0.3) * 0.8; }
+    float cw = smth(1.0, 0.25, sr), rw = exp(-((sr - 0.86) / 0.1) * ((sr - 0.86) / 0.1));
+    vec3 s = mix(mix(collar, core, cw), rim, rw * 0.4) * (1.0 + 0.28 * it);
     rgb = mix(rgb, s * gk, inside);
   }
   if (sp.x > 2.5) rgb *= 1.0 - 0.1 * smth(1.1, 0.5, sr); // (a cyclone's middle a little darker: its folds deeper)
@@ -184,6 +185,11 @@ export function stormVecs(GF) {
   return s;
 }
 
+/** stormDefl's twin: the latitude offset (rad) the flow past vortex v (of kind) gives a point (E, N) of its widths away (E along the ground). */
+export function stormDeflJs(v, kind, E, N) {
+  const [ax, ay] = stormAxes(kind, !!v.great), X = E / ax, Y = N / ay, p2 = X * X + Y * Y;
+  return p2 > 36 ? 0 : ((-Y * ay * v.w) / Math.max(p2, 1)) * smooth(6, 2.5, Math.sqrt(p2));
+}
 /** stormShape's twin: { sr, X, Y, dome, ring }. */
 export function stormShapeJs(GF, v, sp, E, N) {
   const [ax, ay] = stormAxes(sp[0], !!v.great), X = E / ax, Y = N / ay, r = Math.hypot(X, Y), k = FUZZ[sp[0] | 0];
@@ -208,7 +214,7 @@ export function stormTurbJs(GF, FR, v, sp, E, N, S, kmPx) {
     const P = FR.ph[q];
     if (P.w < 1e-3) continue;
     const ox = Math.fround(P.ox) * 0.37, oy = Math.fround(P.oy) * 0.37;
-    if (iw * wa > 0) { const th = th0 - v.om0 * Math.exp(-S.sr * S.sr) * P.a; const rc = 1.6 * smooth(0, 0.4, S.sr); it += P.w * (vn3Js(Math.cos(th) * rc + ox, Math.sin(th) * rc + oy, S.sr / 0.09, GF.seed + 68) - 0.5); }
+    if (iw * wa > 0) { const th = th0 - v.om0 * 0.7 * P.a; const rc = 1.6 * smooth(0, 0.4, S.sr); it += P.w * (vn3Js(Math.cos(th) * rc + ox, Math.sin(th) * rc + oy, S.sr / 0.09, GF.seed + 68) - 0.5); }
     if (tw + pw < 0.003) { ws += P.w; continue; }
     const sx = (Px - sp[1] * P.a) / 2.2, sy = Py;
     const w1 = vn3Js(sx / Le + ox, sy / Le + oy, 0, GF.seed + 62) - 0.5, w2 = vn3Js(sx / Le + ox + 5.2, sy / Le + oy + 1.3, 7.7, GF.seed + 63) - 0.5;
@@ -236,8 +242,7 @@ export const stormCard = {
       const F = vs[k], v = F.v, dE = wrap(lon - F.lonC) * cl, dx = dE / ((v.great ? GREAT_ASPECT : 1.5) * v.w), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
       if (r2 < nr2) { nr2 = r2; q = k; }
       if (r2 <= 9) old += v.chiK * Math.exp(-r2);
-      const [ax, ay] = stormAxes(SPs[k][0], !!v.great), X = dE / v.w / ax, Y = dy / ay, p2 = X * X + Y * Y;
-      if (p2 <= 36) dLat += ((-Y * ay * v.w) / Math.max(p2, 1)) * smooth(6, 2.5, Math.sqrt(p2));
+      dLat += stormDeflJs(v, SPs[k][0], dE / v.w, dy);
     }
     A[0] += chiAtJs(GF, lat + dLat) - chiAtJs(GF, lat) - old;
     this.q = q; this.sr = 9; this.pf = 0; this.it = 0;
@@ -259,15 +264,15 @@ export const stormCard = {
     const v = FR.vs[q].v, sp = stormVecs(GF)[q], E = GF.edge, Tr = GF.trough, sr = this.sr, bake = A[15] > 0;
     const near = 1 - smooth(5, 80, kmPx), gk = 1 + 0.45 * ((0.18 + 0.3 * near) * A[3]); // (the billows' light, as compose has it without the streaks: none show at the map's size)
     const inside = smooth(1.3, 0.97, sr);
-    if (inside > 0 && !bake && sp[0] < 2.5) {
+    if (inside > 0 && !(bake && sp[0] !== KIND.DARK) && sp[0] < 2.5) {
       const chi = chiAtJs(GF, v.lat), P = (k) => palJs(GF, chi, k);
       const m = [P(0), P(1), P(2)], L = [P(3), P(4), P(5)], D = [P(6), P(7), P(8)], mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), mul = (a, k) => a.map((x, i) => x * (Array.isArray(k) ? k[i] : k));
       let core, collar, rim;
       if (sp[0] === KIND.WHITE) { core = mix(L, E, 0.5); collar = mix(m, D, 0.25); rim = mix(m, D, 0.55); }
       else if (sp[0] === KIND.RED) { core = mul(mix(m, D, 0.82), [1.1, 0.8, 0.72]); collar = mix(L, E, 0.35); rim = mul(D, [0.92, 0.66, 0.6]); }
-      else { core = mul(mix(D, Tr, 0.5), 0.6); collar = mix(m, L, 0.4); rim = mul(mix(D, Tr, 0.3), 0.8); }
-      const cw = smooth(0.95, 0.45, sr), rw = Math.exp(-(((sr - 0.84) / 0.11) ** 2));
-      const s = mul(mix(mix(collar, core, cw), rim, rw * 0.65), 1 + 0.35 * this.it);
+      else { core = mul(mix(D, Tr, 0.6), 0.48); collar = mix(m, L, 0.4); rim = mul(mix(D, Tr, 0.3), 0.8); }
+      const cw = smooth(1.0, 0.25, sr), rw = Math.exp(-(((sr - 0.86) / 0.1) ** 2));
+      const s = mul(mix(mix(collar, core, cw), rim, rw * 0.4), 1 + 0.28 * this.it);
       for (let c = 0; c < 3; c++) out[c] += (s[c] * gk - out[c]) * inside;
     }
     if (sp[0] === KIND.CYCLONE) { const k = 1 - 0.1 * smooth(1.1, 0.5, sr); for (let c = 0; c < 3; c++) out[c] *= k; }

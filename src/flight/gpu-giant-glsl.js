@@ -241,7 +241,8 @@ Cn corner(vec3 b, float kmPx, bool full) {
     }
     if (g1 > 0.001) {
       Vort v = vortex(vb);
-      float th = -v.om0 * exp(-vr * vr) * pa, cth = cos(th), sth = sin(th);
+      // (turned as one inside its oval and less out through its collar: the processor's exp(-r^2) turn winds the billows into a spiral over the phase's life; giant-storm.js)
+      float th = -v.om0 * 0.7 * smth(1.6, 0.7, vr) * pa, cth = cos(th), sth = sin(th);
       float qx = (vdx * cth - vdy * sth) * v.w * R * 1.5, qy = (vdx * sth + vdy * cth) * v.w * R, rr = length(vec2(qx, qy));
       float b1 = 0.0, h1 = 0.0, l = lb0;
       for (int o2 = 0; o2 < 6; o2++) {

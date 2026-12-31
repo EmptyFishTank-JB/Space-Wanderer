@@ -854,3 +854,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+## 2026-12-31: the giants' storms as real storms (docs/giant-storms/README.md)
+
+- **A giant's storm is an oval the bands flow round, not a swirl on top** (the owner: the great storm "looks like a swirl that was just overlaid"). The card reads the bands'
+  label at the far-field streamline through each point (the flow past an obstacle), colors the storm by its kind from its own band's colors (a red oval, a white oval, a dark spot,
+  a cyclone's folded region), gives it a turbulent wake on its strongest-sheared flank and convective puffs, and lights it as the bands. Spiral arms are for rocky worlds' hurricanes
+  (and a giant's polar cyclone clusters, not drawn yet). `src/flight/giant-storm.js`.
+- **Card only**: the processor's giant keeps its wall, eye and arms. The system map's giants are painted with the card's storms (the float64 twin) whichever renderer flies.
+- **The weather is unchanged**: the storms' places, sizes and winds, the great storm's eye and bands in the air's settings and its lightning stay `greatstorm.js`'s, so the map's
+  ring, the lightning and the targets sit on the drawn storm. Turning the great storm's weather into an anticyclone too is left to the owner.
+- **A painted storm keeps its paint** (Jupiter's red spot), **except a dark spot**, which is a hole in the deck and is drawn over the paint.
+
