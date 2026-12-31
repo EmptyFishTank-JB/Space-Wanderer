@@ -37,6 +37,13 @@ export function haloSeen(izAt, cx, cy, z, size, focal, scale) {
   }
   return sum > 0 ? seen / sum : 1;
 }
+/**
+ * The particles' discs (a plume's stream, a lamp's halo, a puff) on the float frame (frame.js colorMode 'hdr'; docs/lamp-occlusion/README.md): screen: true lays them as light that saturates,
+ * dst + src (1 - dst) (a stack of them nears white and stops there, as on the byte frame, where the sum is clamped at white), not added past it: thirty overlapping discs of a thruster's stream
+ * summed to several times white in the frame's gamma values and the glare (hdr-look.js) made a blob the size of the ship and a long cross of them, and a lamp's halo over its own polygon made
+ * every nav light and canister beacon a starburst. The light above white is then only what is: the star, a near beacon's own face. false: as before (a switch for before and after pictures).
+ */
+export const GLOW_HDR = { screen: true };
 /** The halos' own numbers (render.js halos: the card reads them from here): the floor and ceiling of a halo's radius in render-scale pixels, and its radius from the lamp's size. */
 export const HALO = { floor: 2.8, ceil: 8, reach: 0.9, near: 1.5, iz: 1.03, back: 0.5, min: 0.004 };
 const NZ_MIX = 0.1; // (m: orbitSeg's near plane, 1e-4 km)

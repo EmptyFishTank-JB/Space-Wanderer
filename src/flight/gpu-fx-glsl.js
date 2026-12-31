@@ -63,7 +63,7 @@ void main() {
   if (zDecode(texelFetch(uBaseZ, P, 0)) > vA.w) discard;
   float w = vH > 0.5 ? vB.x * (1.0 - q) * (1.0 - q) / (1.0 + 3.0 * q) : vB.x * (1.0 - q);
   if (vH > 0.5 && (q >= 1.0 || w < ${f(HALO.min)})) discard; // (a halo's rim reaches 0 and its faint end is dropped, as the processor's loop does)
-  oColor = vec4(floor(vB.yzw * w) / 255.0, 0.0);
+  oColor = vec4(min(floor(vB.yzw * w) / 255.0, vec3(1.0)), 0.0); // (at most white: the byte frame clamps there anyway, and the float frame's screen blend (GLOW_HDR) wants a disc's light in 0..1)
 }`;
 /** A line: two vertices, cut at the near plane, projected, drawn one pixel wide with its depth and weight running along it (w = 1: linear on the screen, as the processor's steps are). */
 export const LINE_VS = `${FX_HEAD}

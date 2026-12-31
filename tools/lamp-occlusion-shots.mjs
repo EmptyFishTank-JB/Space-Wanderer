@@ -2,7 +2,7 @@
 // behind at a few distances, the real game at 1X on the HIGH preset (the card's one frame, the float frame and its glare's cross), the clock stopped. Each view drawn twice from the very
 // same state: the occlusion test off ("before": HALO_OCC.on = false, as the game was) and on ("after"). Also the frame's own numbers (readbacks, passes) and, with --time, its time.
 //
-//   node tools/lamp-occlusion-shots.mjs [--out docs/lamp-occlusion] [--scale 3] [--realgpu] [--time] [--only under,behind,station,cockpit]
+//   node tools/lamp-occlusion-shots.mjs [--out docs/lamp-occlusion] [--scale 3] [--realgpu] [--time] [--preset HIGH|ULTRA] [--only under,behind,cockpit,chase]
 //   -> <out>/<scene>-before.png, <scene>-after.png (a strip of the distances), numbers.json
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
 import http from 'node:http';
@@ -13,7 +13,7 @@ import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'lamp-occlusion'))), K = Number(opt('--scale', 3)), TIME = args.includes('--time'), REAL = realGpu(args), ONLY = opt('--only', '').split(',').filter(Boolean);
+const PRESET = opt('--preset', 'HIGH').toUpperCase(), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'lamp-occlusion'))), K = Number(opt('--scale', 3)), TIME = args.includes('--time'), REAL = realGpu(args), ONLY = opt('--only', '').split(',').filter(Boolean);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
@@ -46,12 +46,12 @@ async function open() {
   p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); else if (m.type() === 'warning' && /shader|framebuffer/i.test(m.text())) console.log('console warning:', m.text().slice(0, 300)); });
   await p.goto(`${base}/?${Q}&system=mw1:0.-1.-1.4`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
-  await p.evaluate(async () => {
+  await p.evaluate(async (PRESET) => {
     const G = await import('/src/render/graphics.js');
-    for (const [id, v] of Object.entries(G.PRESETS.HIGH)) G.setGfx(id, v);
+    for (const [id, v] of Object.entries(G.PRESETS[PRESET])) G.setGfx(id, v);
     G.setGfx('renderScale', 1); G.setGfx('renderer', 'gpu');
     for (const id of ['grain', 'fringes', 'corners']) G.setGfx(id, 0);
-  });
+  }, PRESET);
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
   return p;
 }
@@ -78,7 +78,14 @@ const cockpit = (p, yaw, pitch) => p.evaluate(([yaw, pitch]) => {
   if (s.fcam) pl.leaveFreeCam('bridge');
   s.views.ship = 'bridge'; s.look = { yaw, pitch };
 }, [yaw, pitch]);
-const setOcc = (p, on) => p.evaluate(async (on) => { const X = await import('/src/flight/gpu-fx.js'); X.HALO_OCC.on = on; }, on);
+/** The drive burning (the plume: render.js plumes) and four cargo canisters floating 20 to 60 m off the ship (the session's loot: each a canister with its beacon), or both taken away. */
+const burnAndSalvage = (p, on) => p.evaluate((on) => {
+  const s = window.__pilot.session, sh = s.ship;
+  sh.throttle = on ? 1 : 0; sh.burn = on ? 1 : 0;
+  s.loot = (s.loot || []).filter((l) => !l.lampShot);
+  if (on) for (const [k, d] of [[-0.03, 0.025, 0.004], [-0.05, -0.03, -0.006], [0.02, 0.04, 0.01], [-0.012, -0.02, 0.016]].entries()) s.loot.push({ kind: 'cargo', fr: sh.fr, p: [sh.p[0] + d[0], sh.p[1] + d[1], sh.p[2] + d[2]], t: k * 1.7, lampShot: true });
+}, on);
+const setOcc = (p, on) => p.evaluate(async (on) => { const X = await import('/src/flight/gpu-fx.js'); X.HALO_OCC.on = on; X.GLOW_HDR.screen = on; }, on);
 
 const grab = (p, frames = 3) => p.evaluate(async (frames) => {
   for (let i = 0; i < frames; i++) await new Promise((ok) => requestAnimationFrame(ok));
@@ -132,6 +139,8 @@ const SCENES = {
   under: { views: [[[-0.25, 0.1, -1], 25], [[-0.25, 0.1, -1], 60], [[-0.25, 0.1, -1], 140]] },
   behind: { views: [[[-1, 0.15, -0.35], 30], [[-1, 0.15, -0.35], 80], [[-1, 0.15, -0.35], 180]] },
   cockpit: { cockpit: [[2.6, 0.5], [-2.6, 0.5], [3.1, 0.9]] },
+  // (the owner's view of the starbursts: behind and over the ship, its drive burning, salvage canisters floating beside it)
+  chase: { burn: true, views: [[[-1, 0, 0.3], 260], [[-1, 0.25, 0.35], 150], [[-0.6, -0.7, 0.4], 90]] },
 };
 
 const NF = path.join(OUT, 'numbers.json'), NUMBERS = fs.existsSync(NF) ? JSON.parse(fs.readFileSync(NF, 'utf8')) : {};
@@ -142,9 +151,16 @@ try {
   await p.waitForTimeout(2000);
   await grab(p, 10);
   await p.evaluate(() => window.__still(true));
+  // (the scene's clock set on to where the nav lights and beacons are at their brightest, sin(3 t) = 1 (render.js modelLamp), so the pictures show them lit: they blink; the free camera holds the
+  // scene's clock, so it stays there)
+  await camAt(p, [-1, 0, 0], 50);
+  await p.evaluate(() => { const sc = window.__pilot.session.scene, t = sc.t; sc.t = t + (((((Math.PI / 2 - 3 * t) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / 3); });
+  await grab(p, 3);
+  NUMBERS.navPhase = +Math.sin(3 * (await p.evaluate(() => window.__pilot.session.scene.t))).toFixed(3);
   for (const [name, S] of Object.entries(SCENES)) {
     if (ONLY.length && !ONLY.includes(name)) continue;
     const shots = { before: [], after: [] }, R = { diff: [], frame: null };
+    if (S.burn) await burnAndSalvage(p, true);
     const views = S.views || S.cockpit;
     for (const v of views) {
       if (S.views) await camAt(p, v[0], v[1]); else await cockpit(p, v[0], v[1]);
@@ -158,6 +174,7 @@ try {
     if (TIME) { await p.evaluate(() => window.__still(false)); R.ms = {}; for (const on of [false, true]) { await setOcc(p, on); await grab(p, 6); R.ms[on ? 'after' : 'before'] = await timed(p); } await p.evaluate(() => window.__still(true)); }
     await save(p, shots.before, path.join(OUT, `${name}-before.png`));
     await save(p, shots.after, path.join(OUT, `${name}-after.png`));
+    if (S.burn) await burnAndSalvage(p, false);
     NUMBERS[name] = R;
     console.log(name, JSON.stringify(R));
     fs.writeFileSync(NF, JSON.stringify(NUMBERS, null, 1) + '\n');

@@ -5,7 +5,7 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../r
 import { frameOf, UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS, SMOKE_VS, SMOKE_FS, HAZE_VS, HAZE_FS } from './gpu-fx-glsl.js';
-import { FX } from './gpu-fx.js';
+import { FX, GLOW_HDR } from './gpu-fx.js';
 import { SMOKE, sortBack, obscure } from './race-smoke.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { sizedPair } from '../render/gpu/size-pair.js';
@@ -75,7 +75,10 @@ export class GpuFx {
     if (list.nd) {
       const data = new Float32Array(list.D.subarray(0, list.nd * FX.floats));
       set(this.prog.disc); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
+      const screen = Fr.colorMode === 'hdr' && GLOW_HDR.screen; // (the float frame: the discs as light that saturates at white, dst + src (1 - dst): gpu-fx.js GLOW_HDR)
+      if (screen) gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.nd); draws++;
+      if (screen) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     }
     if (list.nl) {
       const data = new Float32Array(list.L.subarray(0, list.nl * FX.floats));
