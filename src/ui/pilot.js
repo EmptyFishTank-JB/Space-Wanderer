@@ -72,6 +72,7 @@ import { HELM_SEAT_D } from '../walk/furniture.js';
 import { siteRunner } from './infiltrate.js';
 import { makeFighter, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
+import { aimLine, pickAhead } from '../flight/aimpick.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
 import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility, glassHudOn } from '../flight/rover-cab.js';
@@ -1070,19 +1071,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.target = id;
     if (ti) say(`Target: ${ti.name}`, 1.5);
   }
-  /** Whatever is nearest the middle of the view (a world counts by its size), as the target. */
+  /** Whatever is nearest the reticle's line of sight (a world counts by its size), as the target: src/flight/aimpick.js. */
   function targetAhead() {
-    const cam = session.camTrue || session.cam; // (the middle of the view as the ship points, not as the lagging camera shows it)
+    const cam = session.cam || session.camTrue, c = session[flying] || session.ship; // (the camera as drawn: the reticle is drawn through it)
     if (!cam) return;
-    let best = null, bs = 0.3;
-    for (const e of navEntries(cam.p)) {
-      const ti = targetInfo(e.id);
-      if (!ti || !ti.p || !lockable(e.id)) continue;
-      const d = v3.sub(ti.p, cam.p), dist = v3.len(d);
-      if (dist < 1e-6) continue;
-      const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, cam.f) / dist))) - Math.atan((ti.R || 0) / dist);
-      if (ang < bs) { bs = ang; best = e.id; }
-    }
+    const aim = aimLine(SpaceRenderer.projectPicture, cam, c && c.kind !== 'suit' ? W(c) : null), hit = pickAhead(cam.p, aim.dir, navEntries(cam.p).filter((e) => lockable(e.id)).map((e) => ({ ...targetInfo(e.id), id: e.id })));
+    const best = hit && hit.id;
     if (best) setTarget(best);
     else if (session.target) { session.target = null; say('Target cleared', 1.2); } // (pressed on nothing: let the target go)
     else say('Nothing there to target', 1.2);
