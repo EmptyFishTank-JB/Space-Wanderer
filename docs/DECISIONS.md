@@ -12,7 +12,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
-<<<<<<< HEAD
 ## 2026-12-30: the surface frame's processor cuts keep the picture; the far trees wait for 6.4 km; Blackwater's block is left to the sea's rework (Claude)
 
 - **What:** the smoothness push's surface round (`docs/engine/surface-perf.md`, `tools/surface-perf.mjs`): the texture's key kept with the body record, the close detail's empty cells never keyed and its cells worked out ahead of a descent, the near plants' records pooled, the flora's and the city's instance attributes pointed per draw (not set up), `pow2` from a table, a ring's table in locals.
@@ -21,7 +20,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Rejected:** a WebGL state cache over the context (about 100 redundant binds a frame of 1,500 to 4,000 calls: not worth a shared wrapper's risk); dropping the post passes' unbinds (a guard against feedback loops, in a shared file); moving the ground's grids to a worker (they read the world's live state: rivers fading, the flats; the earlier round's reasons stand).
 - **Blackwater's towers draw the "blocky clouds" over Damian 1020's coast:** found and left in `gpu-sea-glsl.js` (the D3D rework's file) with what was ruled out.
 
-=======
 
 ## 2026-12-30: the giants' frame pacing: lightning grown off the main thread, its programs on the loading screen (Claude)
 
@@ -36,8 +34,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Rejected: the HUD's per-pixel fill styles cached by the alpha's 255 levels** (the fight's shield hologram, `css()` 27% of the fight's JS), and `globalAlpha` in their place: neither is the same picture (Chromium keeps the alpha as a float; 3 bytes in a million, 1 in 500,000 differ). The shield goes to the card in a later round. *Source: Claude.*
 - **Deferred: the pilot's `pl` object as a class** (it is a literal with hundreds of getters, so dictionary-mode too): a change to `pilot.js` beyond a line or two, for the pilot's next split pass. *Source: Claude.*
 
----
->>>>>>> origin/main
 ## 2026-12-30: the oceans rework: the sea's look on the card, the storm's towers and rain, under the water (Claude)
 
 - **The look is the card's alone, over the shared physical light** (`src/flight/sea-look.js`, `gpu-sea-glsl.js` LOOK): the processor's sea draws as it did (the card leads; new visual work is card-only). The parity tool's sea pictures now differ by design.

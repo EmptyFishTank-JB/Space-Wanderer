@@ -578,16 +578,14 @@ export function groundUnder(scene, p) {
 /** The world (or star) standing between two points (km, world), if any: the first whose sphere the line from `from`
  * to `to` passes through short of `to`. For hiding what's behind a world: ships, their markers, far stations. */
 export function occluder(scene, from, to) {
-  // (the same sums as v3's, in the same order, so the same answers, without four new arrays a world: it runs for every far ship's and station's point of light,
-  // every frame, over every world of the system: docs/engine/models-card.md)
-  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2], L = Math.hypot(dx, dy, dz);
+  const d = v3.sub(to, from), L = v3.len(d);
   if (L < 1e-9) return null;
-  const k = 1 / L, ux = dx * k, uy = dy * k, uz = dz * k;
+  const u = v3.mul(d, 1 / L);
   for (const b of scene.bodies) {
-    const c = b.c, ox = c[0] - from[0], oy = c[1] - from[1], oz = c[2] - from[2], t = ox * ux + oy * uy + oz * uz;
+    const oc = v3.sub(b.c, from), t = v3.dot(oc, u);
     if (t <= 0 || t - b.R >= L) continue; // (behind the eye, or past the point)
-    const miss = Math.hypot(ox - ux * t, oy - uy * t, oz - uz * t);
-    if (miss < b.R && Math.hypot(to[0] - c[0], to[1] - c[1], to[2] - c[2]) > b.R * 1.0005 && Math.hypot(ox, oy, oz) > b.R) return b;
+    const miss = v3.len(v3.sub(oc, v3.mul(u, t)));
+    if (miss < b.R && v3.len(v3.sub(to, b.c)) > b.R * 1.0005 && v3.len(oc) > b.R) return b;
   }
   return null;
 }
