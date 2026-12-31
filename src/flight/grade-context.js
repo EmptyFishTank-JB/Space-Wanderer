@@ -19,8 +19,8 @@ let alertNow = 0, alertAt = -Infinity;
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** The HUD's alert this frame (0 calm .. 1 act now), for the next frame's grade. */
 export function setGradeAlert(a, now = clock()) { alertNow = Number.isFinite(a) ? clamp01(a) : 0; alertAt = now; }
-/** The alert as last handed over, or 0 once the HUD has not said for half a second (on foot, in a menu: no HUD drawn). */
-export const gradeAlert = (now = clock()) => (now - alertAt < 500 ? alertNow : 0);
+/** The alert as last handed over, or 0 once the HUD has not said for half a second (on foot, in a menu: no HUD drawn). window.__gradeAlert (a number) holds it, for the pictures. */
+export const gradeAlert = (now = clock()) => (typeof globalThis.__gradeAlert === 'number' ? clamp01(globalThis.__gradeAlert) : now - alertAt < 500 ? alertNow : 0);
 
 /** A giant's kind of grade: the ice giant's, Mavis 1102's, or the warm one. */
 export const giantKind = (b) => (b.type === 'ice_giant' ? 'ice' : b.b && b.b.authored === 'mavis' ? 'mavis' : 'warm');

@@ -36,7 +36,7 @@ export const GFX = [
   { id: 'corners', label: 'DARK CORNERS', values: FILM_LOOKS, names: FILM_NAMES, note: 'THE CORNERS OF THE PICTURE A SHADE DARKER' },
   { id: 'tone', label: 'TONE MAPPING', values: ['off', 'filmic'], names: ['OFF', 'FILMIC'], note: 'GPU: BRIGHT LIGHTS ROLL OFF TOWARD WHITE INSTEAD OF CLIPPING' },
   { id: 'grade', label: 'COLOR GRADING', values: [0, 1, 2], names: ['OFF', 'SUBTLE', 'FULL'], note: 'GPU: COLORS BY PLACE AND MOOD: COLD IN THE ICE GIANT, AMBER IN MAVIS, WARM AT SUNSET' },
-  { id: 'autoExposure', label: 'AUTO EXPOSURE', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: THE EYE ADAPTS: A DARK HANGAR OPENS IT, SUNLIGHT DAZZLES THEN SETTLES. NEEDS FILMIC' },
+  { id: 'autoExposure', label: 'AUTO EXPOSURE', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: THE EYE ADAPTS: OPENS IN THE DARK, DAZZLED BY SUNLIGHT, THEN SETTLES' },
   { id: 'bakedLight', label: 'BAKED LIGHTING', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: THE ROVER\'S OCCLUSION AND BOUNCE LIGHT, BAKED IN BLENDER' },
   { id: 'planetshine', label: 'PLANETSHINE', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: A WORLD LIGHTS SHIPS NEAR IT IN ITS OWN COLOR, AND ITS SHADOW HIDES THE STAR' },
   { id: 'palette', label: 'PALETTE', values: ['off', 'c256', 'c64', 'c16', 'gray', 'amber', 'green'], names: ['OFF', '256 COLORS', '64 COLORS', '16 COLORS', '4 GRAYS', 'AMBER', 'GREEN'], note: 'THE 3D IN FEWER COLORS: A 256 OR 64 CUBE, 16 OF ITS OWN, 4 GRAYS, AMBER, GREEN' },

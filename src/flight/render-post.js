@@ -436,7 +436,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (a second view for a texture, card-feed.js (P.feed: the Beetle's aft camera): its picture stays in its own frame for the main view to sample; nothing put on a page canvas, and the main
     // frame's notes (the effects done, the palette, the card's picture on the canvas) left alone)
     if (P.feed) { merge(); this.shown = null; this.tailOnCard = true; return; }
-    this.gradeOnCard(o, C, X, G2, eyeLate, quant);
+    this.colorGradeOnCard(o, C, X, G2, eyeLate, quant);
     if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
     frameState.fxDone = fx ? done : null;
     const cv = C.present(G2);
@@ -473,18 +473,18 @@ export class GraphicsRenderer extends SpaceRenderer {
   /**
    * The color grade (src/render/grade.js, graphics setting COLOR GRADING; P.grade, none where a view does not say) for where the camera is (grade-context.js), eased over time, and the
    * eye's exposure where the float frame's boundary did not take it (eyeLate: the eye metered here, on the picture with the walk's cover in it, or a byte frame's): one pass of the
-   * frame, after the tone curve and before the palette. None at all where the grade is neutral and the eye not taken here. stats.grade: what it did.
+   * frame, after the tone curve and before the palette. None at all where the grade is neutral and the eye not taken here. stats.colorGrade: what it did. (Not gradeOnCard: that is the alien air's light grade, render.js.)
    */
-  gradeOnCard(o, C, X, G, eyeLate, quant) {
+  colorGradeOnCard(o, C, X, G, eyeLate, quant) {
     const P = o.post, k = GRADE_STRENGTH[P.grade] ?? 0;
-    this.stats.grade = null;
+    this.stats.colorGrade = null;
     const eye = eyeLate ? X.eye(G, this.eyeDt || 0, true) : null;
     if (!(k > 0) && !eye) return;
     const st = gradeState(o, this.stats.gpuUnder && this.stats.gpuUnder.ok ? this.stats.gpuUnder.depth : null);
     const mix = this.gradeMix || (this.gradeMix = new GradeMix());
     const v = mix.step(gradeTarget(st), performance.now()), u = gradeUniform(v, k, !!eye, this.gradeU || (this.gradeU = new Float32Array(16)));
     if (u) C.grade(G, u, eye ? eye.tex : null, !quant);
-    this.stats.grade = { k, eye: !!eye, pass: !!u, ctx: { night: +st.night.toFixed(2), sunset: +st.sunset.toFixed(2), giant: st.giant ? `${st.giant.kind}:${st.giant.k.toFixed(2)}:${st.giant.deep.toFixed(2)}` : null, under: st.under ? +st.under.deep.toFixed(2) : null, walk: st.walk, jump: +st.jump.toFixed(2), alert: +st.alert.toFixed(2) } };
+    this.stats.colorGrade = { k, eye: !!eye, pass: !!u, ctx: { night: +st.night.toFixed(2), sunset: +st.sunset.toFixed(2), giant: st.giant ? `${st.giant.kind}:${st.giant.k.toFixed(2)}:${st.giant.deep.toFixed(2)}` : null, under: st.under ? +st.under.deep.toFixed(2) : null, walk: st.walk, jump: +st.jump.toFixed(2), alert: +st.alert.toFixed(2) } };
   }
   /**
    * The weather at the eye this frame (unified terrain stage 4, wx-here.js): the world under the eye with an air, its column's rain and snow and the ground's wet and snow from the column's history,
