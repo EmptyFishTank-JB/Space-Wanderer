@@ -844,3 +844,13 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   figures; the step down the gangway finds it made. The live back walls stay the frame's.
 - **Views with glass need nothing new:** round 1's cover path already has the card draw the interior inside the flight's frame over the view outside (`card: true` in every glass view).
 - `?walkcard=0` / `--off` turns all of this off with round 1's card end: the processor's picture and the old arrival, the "before".
+## 2026-12-31: the hull's voice, the GC label, finding the storms (docs/storm-finder/README.md)
+
+- **The hull's sounds are set against the engines by measurement**: `tools/hull-voice-levels.mjs` renders the flight bed and each sound and reports their loudness against it;
+  `HULL_GAIN` in `flightsound.js` comes from it (a creak about 4 LU under the engines at the cloud tops, level with them past the rating). A sound added to the flight is measured the same way.
+- **On screen the drive is GC, gravity cruise**. The code's names and the saves' keys keep `sc` (`ship.drive`, `sconly`, mode `'gravity'`).
+- **The system map draws a giant from the flight's own field at the game's clock**, not its texture (`giant-mapface.js`). What the map shows of the weather is what the flight
+  has. A world whose look paints storms the weather doesn't have keeps them in its texture (the flight's face and the processor's still read it for the band colors).
+- **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
+  is, not its calm eye.
+

@@ -28,6 +28,8 @@ const MAX_VOICES = 96; // (one-shot sources sounding at once: past this a new on
 const SAME_GAP_MS = 25; // (the same one-shot started again sooner than this is dropped: a sound asked for every frame plays once)
 const MAX_ROLLS = 4; // (thunder rolls sounding at once)
 const lerp = (a, b, k) => a + (b - a) * k;
+/** The hull's voice against the engines (linear, on each recipe's own levels): tools/hull-voice-levels.mjs measures them (src/audio/hull-voice.js has the schedule). */
+export const HULL_GAIN = { creak: 1.55, groan: 0.9, pop: 4.5, tick: 11 };
 
 export class FlightAudio {
   /** opts (the measuring tool's): { musicTable, musicLimiter: false } to play the score without levels.js's gains or limiter. */
@@ -309,8 +311,10 @@ export class FlightAudio {
     const c = this.ctx, t = c.currentTime + 0.01;
     let out = this.sfx;
     if (pan && c.createStereoPanner) { out = c.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); out.connect(this.sfx); } // (to one side: a pylon going by)
-    const tone = (type, f0, f1, peak, a, d, when = t) => { const o = c.createOscillator(), g = gain(c, 0); o.type = type; o.frequency.value = f0; o.connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) o.frequency.exponentialRampToValueAtTime(f1, when + a + d); o.start(when); o.stop(when + a + d + 0.05); this.voice(o); };
-    const burst = (kind, type, f0, f1, peak, a, d, Q = 0.8, when = t) => { const s = c.createBufferSource(); s.buffer = this.N[kind]; s.loop = true; const fl = filter(c, type, f0, Q), g = gain(c, 0); s.connect(fl).connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, when + a + d); s.start(when, Math.random() * 2); s.stop(when + a + d + 0.05); this.voice(s); };
+    const tone = (type, f0, f1, peak, a, d, when = t, hold = 0) => { const o = c.createOscillator(), g = gain(c, 0); o.type = type; o.frequency.value = f0; o.connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); if (hold) g.gain.setValueAtTime(peak * k, when + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, when + a + hold + d); if (f1) o.frequency.exponentialRampToValueAtTime(f1, when + a + hold + d); o.start(when); o.stop(when + a + hold + d + 0.05); this.voice(o); }; // (hold: s held at the peak before the fall, the hull's long sounds)
+    const burst = (kind, type, f0, f1, peak, a, d, Q = 0.8, when = t, hold = 0) => { const s = c.createBufferSource(); s.buffer = this.N[kind]; s.loop = true; const fl = filter(c, type, f0, Q), g = gain(c, 0); s.connect(fl).connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); if (hold) g.gain.setValueAtTime(peak * k, when + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, when + a + hold + d); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, when + a + hold + d); s.start(when, Math.random() * 2); s.stop(when + a + hold + d + 0.05); this.voice(s); };
+    // stick-slip (a creak, a groan's grain): a sawtooth's run of clicks at r0 slowing to r1 a second, rung through resonances bands [[hz, Q, weight]]
+    const slip = (r0, r1, bands, peak, a, d, when = t, hold = 0) => { const o = c.createOscillator(), g = gain(c, 0); o.type = 'sawtooth'; o.frequency.value = r0; for (const [f, Q, w] of bands) { const fl = filter(c, 'bandpass', f, Q), gw = gain(c, w); o.connect(fl).connect(gw).connect(g); } g.connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); if (hold) g.gain.setValueAtTime(peak * k, when + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, when + a + hold + d); o.frequency.exponentialRampToValueAtTime(r1, when + a + hold + d); o.start(when); o.stop(when + a + hold + d + 0.05); this.voice(o); };
     switch (name) {
       case 'zap': tone('square', 1800, 380, 0.07, 0.002, 0.09); burst('white', 'highpass', 4000, null, 0.03, 0.001, 0.03); break;
       case 'burst': tone('sawtooth', 1300, 240, 0.09, 0.002, 0.13); tone('square', 2600, 600, 0.03, 0.002, 0.08); break;
@@ -363,11 +367,14 @@ export class FlightAudio {
       case 'redlineAlarm': for (const w of [0, 0.3, 0.6]) tone('square', 660, 440, 0.06, 0.005, 0.22, t + w); break;
       case 'redlineFail': tone('square', 300, 90, 0.08, 0.002, 0.3); burst('white', 'bandpass', 2600, 700, 0.14, 0.002, 0.25, 2); break;
       // (pitch: a share of their own, deeper the nearer the hull's rating: src/audio/hull-voice.js; 1 for the burn's)
-      case 'hullGroan': tone('sawtooth', 70 * pitch, 38 * pitch, 0.14, 0.12, 1.8); tone('triangle', 141 * pitch, 96 * pitch, 0.06, 0.15, 1.6); burst('brown', 'bandpass', 220 * pitch, 120 * pitch, 0.2, 0.2, 1.6, 2.5); break;
-      case 'hullCreak': tone('triangle', 420 * pitch, 300 * pitch, 0.035, 0.05, 0.5); burst('brown', 'bandpass', 900 * pitch, 500 * pitch, 0.05, 0.05, 0.45, 4); break;
+      // (the hull's voice, src/audio/hull-voice.js: HULL_GAIN sets each against the engines, measured with tools/hull-voice-levels.mjs, 2026-12-31: they were 18-40 LU under them)
+      // the frame groaning: a slow low moan sliding down, its octave, and the rumble of the load through the structure
+      case 'hullGroan': { const G = HULL_GAIN.groan; tone('sawtooth', 70 * pitch, 38 * pitch, 0.14 * G, 0.35, 1.2, t, 0.6); tone('triangle', 141 * pitch, 96 * pitch, 0.06 * G, 0.4, 1.1, t, 0.5); burst('brown', 'bandpass', 220 * pitch, 120 * pitch, 0.2 * G, 0.4, 1.2, 2.5, t, 0.5); slip(19, 12, [[330 * pitch, 7, 1], [780 * pitch, 9, 0.4]], 0.5 * G, 0.4, 1.0, t, 0.5); break; }
+      // a creak: stick-slip, the plates catching and letting go in a fast run of small clicks (slowing as it goes) rung through the hull's resonances, with grit in it
+      case 'hullCreak': { const G = HULL_GAIN.creak; slip(36 * Math.sqrt(pitch), 22 * Math.sqrt(pitch), [[640 * pitch, 9, 1], [1530 * pitch, 12, 0.55], [300 * pitch, 6, 0.5]], G, 0.06, 0.35, t, 0.22); burst('brown', 'bandpass', 900 * pitch, 500 * pitch, 0.05 * G, 0.05, 0.35, 4, t, 0.2); break; }
       // the hull under a fast climb of pressure: a sharp metallic pop, a plate's ring after it; and the ticks of it settling once you level off
-      case 'hullPop': burst('white', 'bandpass', 2200 * pitch, 900 * pitch, 0.09, 0.001, 0.06, 2.5); tone('triangle', 760 * pitch, 610 * pitch, 0.05, 0.001, 0.35); burst('brown', 'lowpass', 400 * pitch, 120, 0.12, 0.002, 0.18); break;
-      case 'hullTick': tone('square', 2600 * pitch, 2300 * pitch, 0.012, 0.001, 0.02); burst('white', 'bandpass', 3400 * pitch, null, 0.025, 0.001, 0.025, 3); break;
+      case 'hullPop': { const G = HULL_GAIN.pop; burst('white', 'bandpass', 2200 * pitch, 900 * pitch, 0.09 * G, 0.001, 0.06, 2.5); tone('triangle', 760 * pitch, 610 * pitch, 0.05 * G, 0.001, 0.35); burst('brown', 'lowpass', 400 * pitch, 120, 0.12 * G, 0.002, 0.18); break; }
+      case 'hullTick': { const G = HULL_GAIN.tick; tone('square', 2600 * pitch, 2300 * pitch, 0.012 * G, 0.001, 0.02); burst('white', 'bandpass', 3400 * pitch, null, 0.025 * G, 0.001, 0.025, 3); tone('triangle', 1180 * pitch, 1120 * pitch, 0.02 * G, 0.001, 0.09); break; }
       // a derelict's beacon (the DSCF Charon's): one low, faint ping, ringing a long while, a thin octave over it
       case 'ping': tone('sine', 440, 432, 0.09, 0.01, 2.4); tone('sine', 880, null, 0.022, 0.01, 1.6); break;
       case 'scoop': burst('white', 'bandpass', 2400, null, 0.08, 0.005, 0.12, 3); tone('sine', 520, 780, 0.05, 0.005, 0.15); break;
