@@ -12,6 +12,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+
+## 2027-01-02: water reflections: a planar reflected view clipped under the water, a march for far water, one texture the water reads (Claude)
+
+- The reflected view is the flight renderer itself (a subclass, as the aft camera), drawn from the mirrored eye into its own frame before the main view: every pass the ground and the models have is reused, the mirrored axes line the picture up with the main view, and no pass culls by winding. It draws the ground and the models only; the sky, its clouds and the star's glint stay the water's own terms (they know its roughness and Fresnel).
+- What is under the water is clipped by one zero-default uniform in the ground's projection and the models' vertex shader (not a depth trick: the passes test against the frame's depth the other way round). The ground's clip follows the water's sphere.
+- The water reads one premultiplied, mipmapped texture: the drawn waves move the lookup, the waves under a pixel pick the mip (a wind sea smears the mirror, a calm lake keeps it sharp). Its alpha is the sky's share, so a unit with nothing bound changes nothing.
+- The sea shaders carry four lines of it (the D3D rounds own the rest); the sampler is unit 26, the sea's programs hold 15 samplers.
+- WATER REFLECTIONS: OFF, LOW (a quarter size, no march), HIGH (half size, the march); presets LOW off, MEDIUM low, HIGH and ULTRA high; HIGH to start (the card leads).
+
 ## 2026-12-31: the rings' rocks are one field, drawn and solid; what is solid is versioned, the look is not (Claude)
 
 - **What:** the rings round (`docs/ring-rocks/README.md`, owner 2026-12-31: "same treatment that planets got with flora"). A pool of 64 space-rock shapes in five kinds (potato, elongated, contact binary, shard, rubble pile), made in code on the cube-face lattice as the ground's rock pool is, four LODs with the dithered crossfade; five materials (water ice, dirty ice, silicate, carbonaceous, iron-nickel) mixed by each ring's temperature and tint; a field streamed round the eye in twelve octave shells (0.5 m to 2 km) by a broken power law; a generated ring's structure as a band and gap table in Sol's form (Saturn-like or Uranus-like); sparkle, the layer's haze and a near carpet on the card's sheet. Card only; the processor keeps its rocks and sheet.

@@ -2,6 +2,7 @@
 // inside a lake or an ice field, and nothing drawn there stands in front of it, the liquid or the ice is laid over the frame. The shapes and the waves are lakes.js's, line for line.
 import { HANDOFF_GLSL } from './handoff-fade.js';
 import { LH, LAKES_N, LAKE_STRIDE, FIELD_STRIDE, WARPS, LEADS, HOLES, TRAINS } from './gpu-lakes.js';
+import { REFLECT_LAKES_GLSL } from './water-reflect-glsl.js'; // (water reflections: docs/water-reflect/README.md)
 
 const DEFS = Object.entries(LH).map(([k, v]) => `#define LH_${k} ${v}`).join('\n');
 
@@ -15,6 +16,7 @@ ${DEFS}
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
 uniform vec4 uL[${LAKES_N}];
+${REFLECT_LAKES_GLSL}
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 
@@ -104,6 +106,7 @@ void main() {
     vec3 r = reflect(rd, N);
     float el = max(0.0, dot(r, pu));
     vec3 mirror = mix(haze, sky * 0.55, smoothstep(0.0, 0.45, el)) * (0.2 + 0.8 * lum);
+    mirror = reflLake(mirror, N, pu, sl.z); // (water reflections: the shore and what stands over the lake, water-reflect-glsl.js)
     float sig = 0.0002 + 2.0 * sl.z;
     float glint = pow(max(0.0, dot(r, Ls)), 1.0 / sig) * 0.6 * day;
     vec3 T = exp(-uL[LH_KD].xyz * depth * 6.0);
@@ -170,6 +173,7 @@ void main() {
       vec3 r = reflect(rd, N);
       float el = max(0.0, dot(r, pu));
       vec3 mirror = mix(haze, sky, smoothstep(0.0, 0.4, el)) * (0.2 + 0.8 * lum);
+      mirror = reflLake(mirror, N, pu, sl.z); // (water reflections, in the leads)
       float F = fresnel(max(0.02, dot(vdir, N)), 0.02, 0.8);
       float glint = pow(max(0.0, dot(r, Ls)), 1.0 / (0.002 + 2.0 * sl.z)) * day;
       vec3 water = mix(vec3(4.0, 17.0, 26.0) * lum, mirror, F) + vec3(255.0, 232.0, 200.0) * glint * 0.7;

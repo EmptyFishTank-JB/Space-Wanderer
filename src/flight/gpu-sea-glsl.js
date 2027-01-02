@@ -18,6 +18,7 @@ import { SHORE_BLEND_M, WHITECAP_U } from './sea.js';
 import { SHORE } from './shore.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { SEA_LOOK } from './sea-look.js';
+import { REFLECT_SEA_GLSL } from './water-reflect-glsl.js'; // (water reflections: the reflected scene over the sky's share, docs/water-reflect/README.md)
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /** The depth (m) below which the water's color is deep water's alone (blue 0.03 a meter, a path of two to three depths: nothing of a floor shows from 100 m): the shelf's pixels are worked out above it, not blended from the nodes. */
@@ -349,6 +350,7 @@ void main() {
 export const COMMON = `${OCEAN_LIB}
 ${WAVES}
 ${HANDOFF_GLSL}
+${REFLECT_SEA_GLSL}
 uniform sampler2D uNodeS;   // the near sea's slow terms at the nodes: lit, mir, wind, mottle (w: 1 where the node's ray meets the sea)
 uniform sampler2D uNodeF;   // the far sea's color at the nodes (w: 1 where it was worked out)
 uniform sampler2D uShadePx; // the volume's shade on the water at each pixel whose nodes miss the sea (SEA_FS_SHADEPX, the shade pass), read by the sea's pixel instead of working it out
@@ -479,6 +481,7 @@ vec3 seaLightN(vec3 W, float bed, vec3 n, vec3 u, vec3 v, vec3 L, float sig2, ve
   float rel = dot(rv, u) + RR.z;
   rel = rel < 0.0 ? 0.0 : rel > 1.0 ? 1.0 : rel;
   vec3 SKY = skyLight(skyC, skyK, rel, dot(rv, L), FSD);
+  SKY = reflSky(SKY, n, u, sig2); // (water reflections: what stands over the water in place of the sky's share, water-reflect-glsl.js)
   float Fs = RR.x, Fd = RR.y;
   vec3 Wl = W;
   if (lookOn()) {
@@ -830,6 +833,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     float hd = shelfDepth(tm, dist / (uS[SH_VIEW].z * Rm));
     // (and over the map's own shallows: the floor's patches show there at the pixel's size, which the nodes' four-cell blend smeared: docs/coast-blur)
     if (!fok || fsh || (hd >= 0.0 && hd < SHELF_M) || depthAt(fuv2.x, fuv2.y) < SHELF_M) fc = seaFar(tm, fuv2.x, fuv2.y, wm, Lt, foot0, 0.0);
+    fc = reflSeaFar(fc, mu); // (water reflections, the far water's: water-reflect-glsl.js)
     float a = 0.0;
     if (above && clouds) {
       a = cloudSheet(tm, fuv2.x, fuv2.y, wm, foot0 * (blockN > 1.0 ? blockN * 1.6 : 1.0)) * sheetK;

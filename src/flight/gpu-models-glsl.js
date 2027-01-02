@@ -98,6 +98,8 @@ uniform samplerCube uSkyCube; // the reflections' cube, its levels blurred (SKY.
 uniform float uSkyLod;     // its last level
 flat out vec3 vSky;        // the reflection a face adds (linear light, relative to the star's): a flat face's
 out vec3 vSkyS;            // and a smooth face's, per corner
+uniform vec4 uClipM;       // the water reflection's clip (src/render/gpu/clip-plane.js): the water's up in the eye's axes and offset; all 0 (nothing clipped) but in the reflected view
+out float vClipD;          // the point's height over the water's plane (m; clipped under 0)
 
 vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
 vec4 I(int inst, int k) { int per = ROW / IT; return texelFetch(uInst, ivec2((inst % per) * IT + k, inst / per), 0); }
@@ -398,6 +400,7 @@ void main() {
   // the eye's view of the point: its frame's rows, the raster's own projection (x right, y up, z ahead)
   vec3 d = pos * sc - q;
   vec3 v = vec3(dot(rowR, d), dot(rowU, d), dot(rowF, d));
+  vClipD = dot(uClipM.xyz, v) + uClipM.w;
   // clip space: w is the depth, so 1/w across the triangle is the raster's 1/z; y flips (the raster's rows run down, the card's row j is the raster's row j); z so that the near plane is at NEAR
   gl_Position = vec4(v.x * 2.0 * uView.z / uView.x, -v.y * 2.0 * uView.z / uView.y, v.z - 2.0 * NEAR, v.z);
 }
@@ -493,7 +496,9 @@ vec4 texel(int e, ivec2 t) {
   return feedTexel(texelFetch(uAtlas, ivec2(r.xy) + t, 0), x, t, size);
 }
 
+in float vClipD;
 void main() {
+  if (vClipD < 0.0) discard; // (under the water, in the water's reflected view: clip-plane.js)
   float iz = gl_FragCoord.w;
   if (iz <= baseIz(ivec2(gl_FragCoord.xy))) discard;
   float glW = 0.0; vec3 glD = vec3(0.0);

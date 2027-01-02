@@ -76,6 +76,7 @@ const KNOWN = {
   // ('src/render/gpu/bubbles-gl.js' was listed here: removed 2026-12-29 with the bubble view)
   'src/render/gpu/compose-gl.js': { getError: 1 }, // warm()
   'src/render/gpu/frame-hdr.js': { readPixels: 1, getError: 1 }, // probeHdr: once, when the card is made
+  'src/flight/water-reflect-view.js': { readPixels: 2 }, // (added with the water reflections: reflectCapture, the shot tool's --debug pictures only, never in a frame)
   'src/render/gpu/frame.js': { readPixels: 6 }, // toCpu (a frame the processor must finish: counted in stats.gpuFrame.readbacks) and capture (a screenshot)
   'src/render/gpu/gl-check.js': { getError: 2 }, // glError (a pass's first draws, bounded: GL_CHECK_BUDGET) and drainGl before a one-time check
   'src/render/gpu/haze-gl.js': { finish: 1 }, // opts.finish: timing tools only

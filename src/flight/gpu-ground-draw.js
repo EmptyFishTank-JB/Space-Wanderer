@@ -20,6 +20,7 @@ import { glError } from '../render/gpu/gl-check.js';
 import { floraFor } from './gpu-flora.js';
 import { setHand } from './handoff-fade.js';
 import { POOL_VS, POOL_FS } from './gpu-rock-pool-glsl.js';
+import { applyClip } from '../render/gpu/clip-plane.js';
 import { POOL_W, POOL_INST, MAX_POOL, POOL_ROWS, packPoolTable, planPool, packPoolRock, runVerts, runOff } from './gpu-rock-pool.js';
 import { PoolRock } from './scatter.js';
 import { poolOf, LOD_N } from './rock-pool.js';
@@ -270,15 +271,15 @@ export class GpuGround {
     gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, cloudTex);
     for (const w of this.wxL) { gl.useProgram(w.p); wxSet(gl, w.L); } // (this frame's weather on the ground: zeros in clear dry weather)
     setHand(gl, [this.mesh, this.meshFx], run.hand ?? 1); // (the handoff's band: the rings leave the ball's pixels to it, handoff-fade.js; 1 for every pixel theirs)
-    gl.useProgram(fx ? this.meshFx : this.mesh);
+    gl.useProgram(fx ? this.meshFx : this.mesh); applyClip(gl, fx ? this.meshFx : this.mesh); // (the water reflection's clip: zeros but in the reflected view, clip-plane.js)
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
-    if (nr) { gl.useProgram(this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }
+    if (nr) { gl.useProgram(this.rocks); applyClip(gl, this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }
     if (pp && pp.runs.length) {
-      gl.useProgram(this.pool);
+      gl.useProgram(this.pool); applyClip(gl, this.pool);
       bind(GROUND_SAMPLERS.uPoolShapes, gl.TEXTURE_2D, this.poolTab); bind(GROUND_SAMPLERS.uPoolInst, gl.TEXTURE_2D, this.poolInst);
       for (const run of pp.runs) { gl.uniform3i(this.poolRun, LOD_N[run.lod], runOff(run.lod), run.first); gl.drawArraysInstanced(gl.TRIANGLES, 0, runVerts(run.lod), run.count); draws++; }
     }
-    if (np && !flora) { gl.useProgram(this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
+    if (np && !flora) { gl.useProgram(this.plants); applyClip(gl, this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
     if (flora) draws += flora.draw(shade);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
