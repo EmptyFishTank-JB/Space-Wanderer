@@ -88,6 +88,7 @@ out vec2 vUV;
 flat out float vDith;     // a LOD crossfade's screen-door share (instance record: i9.w): 0 none; +t keeps the pixels whose Bayer threshold is under t, -t the others (the other LOD's)
 out vec4 vBk;             // the Beetle's baked light, per corner (rgb: light added, 0..255; a: what is left of the base light by occlusion); 0, 0, 0, 1 where there is none
 out vec2 vSm;              // a smooth-shaded face (F_SMOOTH): its light at this corner (interpolated) and 1; 0, 0 otherwise
+out vec3 vGc;              // the gravity drive's light on the hull (gc-fx.js, the instance's texel 12): its field shell, the collapse's ripple, the nozzles' leftover heat, added (0..255)
 out vec3 vGl;              // glass (the weather's drops on it, unified terrain stage 4): its point in meters across and down the way the water runs on it, and 1; 0 on every other face
 uniform vec4 uGlass;       // the rain on the glass (0..1), the glass's wet (0..1), the clock (s, 0..600), the air's push up the glass (0..1: the speed's share)
 // the sky light (skylight.js, gpu-skylight.js): the surroundings' diffuse light by a face's normal (nine SH numbers a color) and their reflection by its roughness (a blurred cube)
@@ -138,6 +139,13 @@ vec3 skyIrr(vec3 n) {
   return max(e * 0.3183099, vec3(0.0));
 }
 
+// the gravity drive (gc-fx.js heatColor, the same ramp): a nozzle's light at leftover heat h, white-blue hot through orange to a dull red
+vec3 gcHeat(float h) {
+  vec3 c = h < 0.25 ? mix(vec3(110.0, 18.0, 6.0), vec3(190.0, 45.0, 12.0), h / 0.25) : h < 0.5 ? mix(vec3(190.0, 45.0, 12.0), vec3(255.0, 120.0, 35.0), (h - 0.25) / 0.25)
+    : h < 0.72 ? mix(vec3(255.0, 120.0, 35.0), vec3(255.0, 205.0, 130.0), (h - 0.5) / 0.22) : h < 0.88 ? mix(vec3(255.0, 205.0, 130.0), vec3(250.0, 240.0, 235.0), (h - 0.72) / 0.16)
+    : mix(vec3(250.0, 240.0, 235.0), vec3(200.0, 220.0, 255.0), (h - 0.88) / 0.12);
+  return c * pow(clamp(h, 0.0, 1.0), 1.6);
+}
 void main() {
   int poly = int(aPoly + 0.5);
   int inst = uDyn == 1 ? int(aInst + 0.5) : uBase + gl_InstanceID;
@@ -351,6 +359,22 @@ void main() {
     vec3 t2 = cross(gn, t1), pm = pos * sc;
     vGl = vec3(dot(pm, t2), dot(pm, t1), 1.0);
   }
+  // the gravity drive's light (gc-fx.js: i12 = the field shell's strength, the collapse's band down the hull (0 none, else 0..1 nose to tail), the nozzles' heat, the hull's length in m):
+  // the field a faint blue-white on the hull, brightest on the edges seen side on (a rim: 1 - |n . eye|, cubed), shimmering slowly; the collapse a bright band running nose to tail
+  vec4 i12 = I(inst, 12);
+  vec3 gcA = vec3(0.0);
+  if (i12.x > 0.002 || i12.y > 0.0 || i12.z > 0.02) {
+    vec3 pm = pos * sc, ve = normalize(q - pm);
+    bool gn = hasN || smoothF;
+    float fres = gn ? 1.0 - abs(dot(normalize(smoothF ? lnS : n), ve)) : 0.5, rim = fres * fres * fres;
+    if (i12.x > 0.002) gcA += vec3(110.0, 165.0, 255.0) * i12.x * (0.06 + 0.94 * rim) * (0.7 + 0.3 * sin(uT * 5.0 + pm.x * 0.3 + 2.0 * sin(pm.y * 0.45 + pm.z * 0.3 + uT * 2.1)));
+    if (i12.y > 0.0) {
+      float hl = max(i12.w, 6.0), xc = (0.55 - 1.1 * i12.y) * hl, w = 0.07 * hl + 1.5, band = exp(-((pm.x - xc) * (pm.x - xc)) / (w * w));
+      gcA += vec3(150.0, 200.0, 255.0) * band * (0.3 + 0.7 * rim) * (1.0 - 0.6 * i12.y);
+    }
+    if (i12.z > 0.02 && (kind == KIND_NOZZLE || (kind == KIND_LAMP && tag == TAG_THRUST))) gcA += gcHeat(i12.z);
+  }
+  vGc = gcA;
   vCol = vec4(airLit && airB != 0 ? c : col, 0.0);
   vTex = vec4(tex, shade, lvl, mipN);
   vSm = smoothF && has(fl, F_EXTTEX) ? vec2(smK, 1.0) : vec2(0.0);
@@ -429,6 +453,7 @@ in vec3 vSkyS;
 uniform float uPsOn;        // 1: planetshine this frame (the VS's uPs has a light)
 in vec2 vUV;
 in vec3 vGl;
+in vec3 vGc;               // (the VS's: the gravity drive's light on the hull, added)
 uniform vec4 uGlass;        // (the VS's: the rain on the glass, its wet, the clock, the air's push)
 layout(location = 0) out vec4 oC;
 layout(location = 1) out vec4 oZ;
@@ -555,6 +580,7 @@ void main() {
     float k = vCol.w < 1.5 ? uEm.x : vCol.w < 2.5 ? uEm.y : vCol.w < 3.5 ? uEm.z : uEm.w;
     c *= mix(1.0, k, abs(vCol.w - 3.0) < 0.5 ? 1.0 : smoothstep(215.0, 250.0, max(c.r, max(c.g, c.b))));
   }
+  if (vGc.r + vGc.g + vGc.b > 0.5) c += vGc * uEm.x; // (the gravity drive's light: a light source, brightened on the float frame as a lamp is)
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
   if (vDith > 1.5) iz *= 0.97; // (the water on the cab's pane stands just beyond it: the readouts on the glass stay in front of it)
   oZ = encode(vNear > 0.5 ? iz + 1000.0 : iz); // (the cockpit's depth is nearer than anything: the haze, the air and the depth of field leave it alone)

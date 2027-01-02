@@ -947,6 +947,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+
 ## 2026-12-31: the card frame's architecture (docs/engine/gpu-frame-map.md)
 
 - **One state cache on each WebGL context** (`src/render/gpu/state-cache.js`, put on in `context.js` and `mapgl.js`): passes keep setting the state they need without knowing what came
@@ -1017,3 +1018,13 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A streak of a ship in gravitational cruise is seen through the air** by the same ray the star's glare and the flashes take (`A.through`).
 - The processor's frame is unchanged (card only, per the owner's direction). `SpaceRenderer.oldAirFx` is the old order, for before and after pictures.
 
+## 2027-01-02: the gravity drive seen engaging (docs/gc-fx/README.md)
+
+- **GC is a field drive: it engages by handing over from thrust to the field.** The charge spools the engines up and builds a faint field shell on the hull. At the engage the
+  nozzles flash and the engines cut: the plumes go out in under half a second, the nozzles cool from white-blue to a dull red over a few seconds, and the trail is left behind. The
+  field flares, then shows as a faint steady shimmer for the whole cruise. Dropping out, the field collapses in a ripple nose to tail and the engines relight in a few stutters. In
+  GC a ship's nozzles are dark (they were drawn at full thrust before). NPC traffic does the same.
+- **One state machine for the picture and the sound** (`src/flight/gc-fx.js`): the card's plumes, nozzles, hull and the flight's audio read the same clocks. The processor keeps
+  what it drew before.
+- **The effect's tier is the preset's BLOOM**, with no setting of its own: LOW keeps the engines' part and drops the field shell and the ripple.
+- **The model instance record is 13 texels** (texel 12: the field, the ripple, the nozzles' heat, the hull's length).
