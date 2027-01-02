@@ -158,6 +158,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.F = null; this.G = null; this.syncs = []; // the GPU frame in use this frame (frame.js), and with it the composing passes (compose-gl.js)
     this.lay = null; this.BL = null; this.inLayer = false;
     this.leftovers = {}; // (the flight frame's leftovers on the card this frame, by name: stage 5c)
+    this.fxHold = false; this.airFog = null; // (in a giant's air: the particles held until its pass, then its fog map: airLay)
   }
 
   // ───────── the one GPU frame ─────────

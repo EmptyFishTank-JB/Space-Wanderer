@@ -143,7 +143,7 @@ try {
       await frame();
     }
     const R = pl.renderer, G = R.stats.gpuFrame;
-    return { t: +s.t.toFixed(2), alt: +(V.len(sh.p) - s.scene.byId[sh.fr.id].R).toFixed(1), air: !!R.airFrame, airCard: !!R.airCard, fog: R.airFog ? { w: R.airFog.nbx * R.airFog.n, h: R.airFog.nby } : null, fx: R.fxLast || null, readbacks: G ? G.readbacks : null, syncs: G ? G.syncs : null };
+    return { t: +s.t.toFixed(2), alt: +(V.len(sh.p) - s.scene.byId[sh.fr.id].R).toFixed(1), air: !!R.airFrame, airCard: !!R.airCard, fog: R.stats.airFog || null, fx: R.fxLast || null, readbacks: G ? G.readbacks : null, syncs: G ? G.syncs : null };
   }, [secs, step, boost]);
   /** The free camera off the ship's side (dist km, up km), looking at it, turned down `down` degrees. */
   const side = (dist, up, down) => p.evaluate(async ([dist, up, down]) => {
