@@ -170,7 +170,9 @@ peaks before / after: heap 378.7 / 381.4, ArrayBuffers 568.5 / 465.9, GL 569.3 /
 - The residency report at the end (SwiftShader, estimated 1 GB card: budgets meshes 246, textures 276, targets 92 MB): meshes 139 MB in 106 card copies,
   textures 168 MB, targets 86 MB; no evictions (under budget: the picture unchanged).
 - **The pixels:** the drum close up (`tools/drum3-shots.mjs --still`, front 300 m, a side 100 m, the whole hull: the index atlas read where the 4096 atlas is
-  sampled) DRUMDIFF
+  sampled), against `origin/claude/wip-main-pending` (the tree this branch merged): **front 300 m and the whole hull identical, 0 of 518,400 pixels**;
+  100 m off the side the drum's half of the picture is identical and only the gas giant behind it differs, as it differs between any two runs (main against
+  wip-main-pending, neither with these changes, differs there the same way: its bands move with the clock).
 - **Upload:** the index atlas sends a quarter of the bytes for the drum's atlases (the upload queue's totals: 118.5 MB sent over the whole session against main's 179.9 MB by `2.mars`).
 
 ## For the coordinator (the RTX)
