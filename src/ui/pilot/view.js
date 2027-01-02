@@ -49,6 +49,8 @@ import { emptyField, tintOf } from '../../flight/gpu-jump.js';
 import { GcFx, gcsOfMode, gcsOfTraffic } from '../../flight/gc-fx.js';
 
 const gcFx = new GcFx(); // (one for the pilot's view: its records are kept by the models' ids)
+/** The view's gravity drive records (the tools' pictures reset them between scenes: tools/gc-shots.mjs). */
+export const gcFxOf = () => gcFx;
 
 export function viewOps(pl) {
   const { data, walk, renderer, profile } = pl; // (the pilot's own objects, fixed for its life)

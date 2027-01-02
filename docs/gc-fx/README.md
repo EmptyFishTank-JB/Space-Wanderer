@@ -19,8 +19,9 @@ Gravitational cruise (GC) is a field drive, not thrust. So what shows is the han
 | File | What |
 |---|---|
 | `src/flight/gc-fx.js` (new) | the state machine, the looks, the heat color ramp, the relight's catches |
-| `src/ui/pilot/view.js` | the pilot's ship and the traffic tagged with their drive state (`gcs`, `gcLen`); `gcFx.dress(models, t, tier)` before the list is returned |
+| `src/ui/pilot/view.js` | the pilot's ship and the traffic tagged with their drive state (`gcs`, `gcLen`); `gcFx.dress(models, t, tier)` before the list is returned; `gcFxOf()` for the shot tool |
 | `src/flight/render.js` | `plumes()`: the burn from the look (`gcBurn`) when the card draws; `gcNozzles` (the flash and the cooling glow) |
+| `src/flight/render.js` overlays | the card's full-screen engage and drop whiteout (the seat's `c.flash` tint) damped to a quarter while the pilot's own ship is seen from outside mid-engage or mid-drop, so the nozzles' flash shows (the seat keeps it whole) |
 | `src/flight/engine-trail.js` | `boostOf`: one line, the look's `boost` |
 | `src/flight/gpu-models.js` | `IT` 12 to 13: texel 12 is the field, the ripple, the heat and the hull's length; `thrust` from the look (`gcThrust`) |
 | `src/flight/gpu-models-glsl.js` | the VS reads texel 12 into `vGc` (field rim and shimmer, ripple band, nozzle heat); the FS adds it after the lamps' emissive step |
@@ -36,11 +37,13 @@ The tier is the preset's BLOOM (LOW 0, MEDIUM 1, HIGH and ULTRA 2), as `renderOp
 
 ## Pictures
 
-`node tools/gc-shots.mjs [--realgpu] [--out docs/gc-fx/shots] [--only space,planet,station,npc]`: the start system, the game held still and stepped at 30 steps a second with a frame drawn after each.
+`node tools/gc-shots.mjs [--realgpu] [--out docs/gc-fx/shots] [--only space,planet,station,npc] [--system mw1:0.-1.-1.4]`: Pell 2621 (the drum shots' system, which has a station), the game held still and stepped at 30 steps a second with a frame drawn after each.
 
 - `space`: the survey ship in open space. Normal flight, the charge at 1, 2.5 and 3.9 s, the engage at +0.03 s (flash), +0.23 s, +0.6 s, +1.6 s and +3.6 s. Chase and side strips.
 - `planet`: the same, 2,500 km over the system's largest world.
-- `station`: in cruise by the station, then the drop at +0.07 s, +0.2 s, +0.3 s, +0.43 s, +0.8 s and +1.8 s.
-- `npc`: a station ship charging at its drop point and engaging, from beside it.
+- `station`: in cruise by the station, then the drop, stepped a thirtieth of a second at a time: pictures at the ripple's start, at each of the relight's three catches and between two, and at +1.6 s.
+- `npc`: a station ship charging at its drop point and engaging, from beside it (`npc-side-strip.png`), and one dropping in from GC on its approach (`npcdrop-side-strip.png`). The board's clock is moved on (`session.mt0`) until one is there.
+
+On SwiftShader (2027-01-02): every scenario ran with no readbacks and no shader errors. The engage reads in the side strip as the spool, the nozzle flash with the hot trail, the plumes going out and the trail left behind, then white-hot, orange and dim nozzles. The field rim shows as a blue-white sheen on the hull's edges late in the charge and in the drop's ripple. Frame times there are software numbers (53 ms median in cruise, open space), not the game's.
 
 `run.json` has the looks at each picture, the frame times (in cruise, and in normal flight by the station) and the readbacks.

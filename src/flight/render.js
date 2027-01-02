@@ -2825,7 +2825,7 @@ export class SpaceRenderer {
     for (const e of exhaustsOf(m)) {
       const D = v3.add(v3.add(v3.mul(m.f, e.d[0]), v3.mul(m.r, e.d[1])), v3.mul(m.u, e.d[2])), P = v3.add(toW(e.p), v3.mul(D, e.r * 0.0002));
       if (G.flash > 0.01) { disc(P, e.r * (2.5 + 5 * G.flash), [240, 246, 255], 0.9 * G.flash); disc(P, e.r * (6 + 10 * G.flash), [120, 165, 255], 0.35 * G.flash); }
-      if (hg > 0.01) { disc(P, e.r * 1.35, hc, 0.85 * hg); disc(P, e.r * 2.4, hc, 0.18 * hg); }
+      if (hg > 0.01) { disc(P, e.r * 1.4, hc, Math.min(1, 1.4 * hg)); disc(P, e.r * 2.6, hc, 0.3 * hg); }
     }
   }
   /** How strongly the air at p (world km) takes a contrail (engine-trail.js contrailK): the world whose air it is in, the most of any. */
@@ -3354,6 +3354,7 @@ export class SpaceRenderer {
     if (OV) {
       // (the card's: the tints are numbers, blended in one pass over the frame; the charging glow is a glow at the middle of the view)
       OV.tint = tintOf(c, !!(c && c.air && c.air.skim >= c.scoop - 1e-6));
+      if (OV.tint && OV.tint.flash > 0 && !o.cockpit && (o.models || []).some((m) => m.id === 'ship' && m.gc && (m.gc.flash > 0.01 || m.gc.ripple > 0))) OV.tint.flash *= 0.25; // (the gravity drive engaging or dropping seen from outside: the seat's whiteout would hide the nozzles' flash, gc-fx.js)
       if (OV.tint && OV.tint.charge != null) { const q = OV.tint.charge; OV.glow(OV.dirAt(W / 2, H / 2), TINT.charge.r0 + q * TINT.charge.r1, TINT.charge.c, TINT.charge.a0 + q * TINT.charge.a1); OV.tint.charge = null; if (!(OV.tint.skim || OV.tint.sup || OV.tint.flash > 0)) OV.tint = null; }
       return;
     }

@@ -2,9 +2,9 @@
 // --realgpu). The game is held still for each picture and stepped by the script at 30 steps a second with a frame drawn after each (window.__pilot.step), so the trail and the clocks run as in play.
 //   space    the survey ship in open space: the charge (the engines spooling, the field building), the engage (flash, cut, cooling nozzles, the field's flare), cruise
 //   planet   the same 2,500 km over a world, the world behind
-//   station  in gravitational cruise by the station, then the drop: the field's ripple and the engines' stuttering relight
+//   station  in gravitational cruise by the station (the system's: --system, the drum shots' by default), then the drop: the field's ripple and the engines' stuttering relight
 //   npc      a station ship charging at its drop point and engaging, from beside it; and one dropping in
-//   node tools/gc-shots.mjs [--realgpu] [--out <dir>] [--only space,planet,station,npc]
+//   node tools/gc-shots.mjs [--realgpu] [--out <dir>] [--only space,planet,station,npc] [--system mw1:0.-1.-1.4]
 //   -> <out>/<scenario>-<i>-<chase|side>.png (960 x 540), <out>/<scenario>-<chase|side>-strip.png (320 x 180 cells), <out>/run.json (the frame times, in cruise and in normal flight, SwiftShader's
 //      unless --realgpu; the looks at each picture; readbacks)
 import http from 'node:http';
@@ -17,7 +17,7 @@ import { decodePng, encodePng } from './png.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'gc-fx', 'shots')));
-const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null;
+const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null, SYSTEM = opt('--system', 'mw1:0.-1.-1.4'); // (a system with a station: the drum's shots')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.wasm': 'application/wasm', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
@@ -62,7 +62,7 @@ const strip = (cells) => { const W = cells.length * 322 - 2, H = 180, out = new 
 
 const report = { card: REAL ? 'real GPU' : 'SwiftShader (software: frame times are not the game\'s)', scenarios: {} };
 try {
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&renderer=gpu&gpuframe=1`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${encodeURIComponent(SYSTEM)}&renderer=gpu&gpuframe=1`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 1200000 });
   await p.evaluate(async () => { try { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); } catch { /* fine */ } });
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 1200000 }).catch(() => console.log('no card frame: the processor draws'));
@@ -79,6 +79,7 @@ try {
     window.__still = true;
     if (pl.freeCam) pl.leaveFreeCam();
     const R = pl.renderer; if (R.trails) R.trails.reset();
+    (await import('/src/ui/pilot/view.js')).gcFxOf().recs.clear(); // (a new scene: no drop read into the jump from the last one)
     sh.type = 'survey';
     Object.assign(sh, { dock: null, atSpire: null, dockSpire: null, lift: null, gear: false, mode: 'normal', throttle: o.thr ?? 0.3, hull: 1, fuel: 1, heat: 0.1, shield: 1, redline: null, rlAsk: null, rot: [0, 0, 0], faOff: false, boostT: 0, boostCD: 0, charge: 0, sc: 0, warpCool: 0, flash: 0, shake: 0 });
     s.inside = false; s.at = null; s.target = null; s.comms.length = 0; pl.dev.flying = 'ship'; s.views.ship = 'chase';
@@ -140,7 +141,7 @@ try {
     return R;
   };
   const CHARGE = "if (sh.mode === 'normal' && !sh.__gcGo) { sh.mode = 'charging'; sh.charge = 0; sh.__gcGo = true; }";
-  const engage = [[0.5, 'normal flight'], [1, 'charge 1 s', CHARGE], [1.5, 'charge 2.5 s'], [1.4, 'charge 3.9 s'], [0.1, 'engaged +0.03 s (flash)'], [0.2, 'engaged +0.23 s (plumes going out)'], [0.35, 'engaged +0.6 s (cut, nozzles white-hot)'], [1, 'engaged +1.6 s (cooling: orange)'], [2, 'engaged +3.6 s (red, the field steady)']];
+  const engage = [[0.5, 'normal flight'], [1, 'charge 1 s', CHARGE], [1.5, 'charge 2.5 s'], [1.4, 'charge 3.9 s'], [0.17, 'engaged +0.03 s (flash)'], [0.2, 'engaged +0.23 s (plumes going out)'], [0.37, 'engaged +0.6 s (cut, nozzles white-hot)'], [1, 'engaged +1.6 s (cooling: orange)'], [2, 'engaged +3.6 s (red, the field steady)']];
   const SIDE = { r: 190, f: -120, u: 45, at: -95 };
 
   if (!ONLY || ONLY.includes('space')) {
@@ -152,7 +153,7 @@ try {
   if (!ONLY || ONLY.includes('planet')) {
     const pl0 = await place({ where: 'planet', thr: 0.3 });
     await p.evaluate(() => { delete window.__pilot.session.ship.__gcGo; });
-    await series('planet', [[0.5, 'normal flight'], [3.9, 'charge 3.9 s', CHARGE], [0.1, 'engaged +0.03 s (flash)'], [0.55, 'engaged +0.6 s (cut)'], [1, 'engaged +1.6 s (cooling)']], { r: 160, f: -60, u: 140, at: -90 });
+    await series('planet', [[0.5, 'normal flight'], [3.9, 'charge 3.9 s', CHARGE], [0.17, 'engaged +0.03 s (flash)'], [0.57, 'engaged +0.6 s (cut)'], [1, 'engaged +1.6 s (cooling)']], { r: 160, f: -60, u: 140, at: -90 });
     report.scenarios.planet.place = pl0;
   }
   if (!ONLY || ONLY.includes('station')) {
@@ -162,13 +163,28 @@ try {
     const GC = "if (!sh.__gcIn) { sh.mode = 'gravity'; sh.sc = 0.02; sh.v = [0, 0, 0]; sh.__gcIn = true; } sh.sc = 0.02;";
     const DROP = "if (sh.mode === 'gravity') { sh.mode = 'normal'; sh.v = sh.f.map((x) => x * 0.1); sh.throttle = 0.35; sh.shake = 0.8; sh.flash = 0.5; }";
     await p.evaluate(() => { const sh = window.__pilot.session.ship; delete sh.__gcIn; });
-    Object.assign(report.scenarios.station, await series('station', [[1, 'in cruise (the field steady)', GC], [0.1, 'dropped +0.07 s (ripple at the nose, engines out)', DROP], [0.12, 'dropped +0.2 s (ripple midships, a catch)'], [0.12, 'dropped +0.3 s (out again)'], [0.12, 'dropped +0.43 s (a catch)'], [0.35, 'dropped +0.8 s (lit, steady)'], [1, 'dropped +1.8 s']], SIDE));
+    // the drop, stepped a thirtieth of a second at a time: a picture at the ripple's start and middle, at each catch of the relight, and once lit
+    const R = report.scenarios.station; R.frames = []; const cc = [], scs = [];
+    const snap = async (label, st) => { await settle(); cc.push(await shot(`station-${cc.length}-chase`)); if (await side(SIDE)) { await settle(); scs.push(await shot(`station-${scs.length}-side`)); await chase(); } R.frames.push({ label, ...st }); console.log(`station ${label}: ${JSON.stringify(st)}`); };
+    await snap('in cruise (the field steady)', await fly(1, GC));
+    let st = await fly(1 / 30, DROP), t0 = st.t - 1 / 30, was = false, catches = 0, lit = false;
+    await snap(`dropped +${(st.t - t0).toFixed(2)} s (the ripple at the nose, the engines out)`, st);
+    for (let i = 0; i < 45; i++) {
+      st = await fly(1 / 30);
+      const d = st.t - t0, g = st.gc, on = !!(g && g.plume > 0.03);
+      if (on && !was && catches < 3) { catches++; await snap(`dropped +${d.toFixed(2)} s (catch ${catches}, the ripple ${g.ripple.toFixed(2)} down the hull)`, st); }
+      else if (!on && was && catches === 1) await snap(`dropped +${d.toFixed(2)} s (out again)`, st);
+      else if (!lit && g && g.mul === 1 && catches >= 3 && d > 0.6) { lit = true; await snap(`dropped +${d.toFixed(2)} s (lit, steady)`, st); }
+      was = on;
+    }
+    await snap('dropped +1.6 s', await fly(0.1));
+    fs.writeFileSync(path.join(OUT, 'station-chase-strip.png'), strip(cc)); if (scs.length) fs.writeFileSync(path.join(OUT, 'station-side-strip.png'), strip(scs));
   }
   if (!ONLY || ONLY.includes('npc')) {
     // a station ship about to charge at its drop point: the board's clock moved on till one is (the mission clock ahead by that much)
     const found = await p.evaluate(async () => {
       const T = await import('/src/flight/traffic.js'), pl = window.__pilot, sc = pl.session.scene;
-      for (let dt = 0; dt < 20000; dt += 1) { const n = T.trafficAt(sc, sc.t + dt).find((x) => x.phase === 'charging' && x.charge < 0.25); if (n) { sc.mt += dt; return { dt, id: n.id, cls: n.cls.name, len: n.cls.len }; } }
+      for (let dt = 0; dt < 20000; dt += 1) { const n = T.trafficAt(sc, sc.t + dt).find((x) => x.phase === 'charging' && x.charge < 0.25); if (n) { pl.session.mt0 += dt; return { dt, id: n.id, cls: n.cls.name, len: n.cls.len }; } }
       return null;
     });
     report.scenarios.npc = { found };
@@ -187,6 +203,21 @@ try {
       await snap('engaged +0 s');
       for (const [secs, label] of [[0.2, 'engaged +0.2 s'], [0.5, 'engaged +0.7 s'], [1.3, 'engaged +2 s']]) { await fly(secs, hold); await snap(label); }
       fs.writeFileSync(path.join(OUT, 'npc-side-strip.png'), strip(cc));
+      // and one dropping in: the board's clock moved on till a ship's inbound cruise is a second from its drop point
+      const inb = await p.evaluate(async () => {
+        const T = await import('/src/flight/traffic.js'), pl = window.__pilot, sc = pl.session.scene;
+        for (let dt = 0; dt < 20000; dt += 0.5) { const a = T.trafficAt(sc, sc.t + dt), b = T.trafficAt(sc, sc.t + dt + 1); const n = a.find((x) => x.phase === 'in' && (b.find((y) => y.id === x.id) || {}).phase === 'approach'); if (n) { pl.session.mt0 += dt; return { dt, id: n.id, cls: n.cls.name }; } }
+        return null;
+      });
+      R.dropIn = inb; console.log('npc drop-in', JSON.stringify(inb));
+      if (inb) {
+        found.id = inb.id; const c2 = []; L[0] = { r: 80, f: 40, u: 20, at: 0 };
+        await until('approach', 3);
+        const snap2 = async (label) => { await settle(); if (await side({ id: inb.id, ...L[0] })) c2.push(await shot(`npcdrop-${c2.length}-side`)); await chase(); R.frames.push({ label, ...(await look()) }); console.log(`npc ${label}: ${JSON.stringify(R.frames[R.frames.length - 1])}`); };
+        await snap2('dropped +0 s');
+        for (const [secs, label] of [[0.13, 'dropped +0.13 s'], [0.27, 'dropped +0.4 s'], [0.4, 'dropped +0.8 s']]) { await fly(secs, hold); await snap2(label); }
+        fs.writeFileSync(path.join(OUT, 'npcdrop-side-strip.png'), strip(c2));
+      }
     }
   }
 } finally {
