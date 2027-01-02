@@ -23,7 +23,7 @@ Built and checked on SwiftShader only (the cloud container has no card). Unteste
 
 ## Pictures
 
-`node tools/water-reflect-shots.mjs [--realgpu] [--debug] [--times] [names]` (`dev/water-reflect.html`, all in Mavis 1102's system). Each `*-pair.png` is before (left) and after (right) at 1X; `*-before.png` and `*-after.png` 3X; with `--debug`, `*-view.png` (the reflected view) and `*-resolve.png` (the texture the water reads).
+`node tools/water-reflect-shots.mjs [--realgpu] [--debug] [--times [--parts] [--frames 30] [--warm 12] [--levels off,low,high]] [names]` (`dev/water-reflect.html`, all in Mavis 1102's system). Each `*-pair.png` is before (left) and after (right) at 1X; `*-before.png` and `*-after.png` 3X; with `--debug`, `*-view.png` (the reflected view) and `*-resolve.png` (the texture the water reads).
 
 | Name | What |
 |---|---|
@@ -52,9 +52,11 @@ Frame times (`--times`, median of 7 frames, the card finished each, SwiftShader 
 
 The runs swing by hundreds of milliseconds with no steady sign (LOW below off twice, HIGH below off once): this machine cannot resolve a pass that should cost under a millisecond on the card. The real number must come from `node tools/water-reflect-shots.mjs --realgpu --times` on the RTX.
 
+**The cost brought down (2027-01-02, `docs/engine/water-reflect-perf.md`).** The owner's RTX run found 5 to 6 ms in `coast` and `lake` (budget about 1 ms), most of it the page's work. The reflected view and the main view were making each other's ground records again every frame; now the view has its own (and no seabed), draws no ground over open sea, is drawn at half rate where nothing in it moves (the camera's turn taken out by the resolve), is not drawn with no water on the picture or nothing to show, takes the sky light, the planetshine and the far trees' list from the main view, and keeps its own memory of its models' levels of detail. The pictures are the same (the view and the resolve pixel for pixel). `--times` now warms each level first (the old seven cold frames put the view's first-draw checks into whichever level ran first: LOW's +4.9 ms), and `--parts` splits the time by part, the card's too on a browser with timer queries.
+
 ## Rough, or for the owner
 
-- **Measure on the RTX** (`--realgpu --times`): the budget is about 1 ms. The reflected view redraws the ground's rings and the models at a quarter of the pixels, so its card cost is mostly the vertices (the ground's rings are the same count as the main view's); its processor cost is a second plan of the ground and the scene (the ground's grids and memo are shared and hit).
+- **Measure on the RTX** (`--realgpu --times --parts`, and `node tools/ocean-pack-shots.mjs rework --realgpu --reps 30`): the budget is about 1 ms. The reflected view redraws the ground's rings (where any stands out of the sea) and the models at a quarter of the pixels, at most every other frame while nothing in it moves.
 - **Not reflected:** the clouds' volume (the sea's own sheet mirror stays), the city (Port Merrow's buildings), a race course's trackside pieces (their pass takes the race's own camera), the sky's other worlds, the star's disc (the water's glint stays), the cockpit's own craft from the seat, the unified terrain (`?terrain=unified`, opt-in: it has its own projection without the clip).
 - **Rock pools:** in this code "rock pool" is the pool of rock shapes (`gpu-rock-pool.js`), not water. The rocks reflect in the water like the shore; there are no small pools of water to reflect in.
 - **A mountain lake:** the game's lakes are Nyxar's and Kelvaris's (at the world's radius) and the living worlds' sea-level basins; there is no lake high in mountains. The plane is the sea's level (or the lake world's), so a lake at another level would need its own plane.

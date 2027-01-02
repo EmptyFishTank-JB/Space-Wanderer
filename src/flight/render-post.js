@@ -1082,6 +1082,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the seabed only where there is a sea: without one, ground under the datum (a low plain, a basin) is dry ground, and was drawn as a floor in the dark under water)
     const run = { hand: this.handK ?? 1, plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     if (!c.body.seas) run.seabed = false;
+    if (o.post.reflectView) run.reflect = true; // (the water's reflected view: its own records, no seabed, water-reflect-view.js)
     const ok = G.drawGround(R, run, o);
     if (ok) this.groundAhead(c);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
@@ -1669,7 +1670,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const sky = this.skylightOf(o, ps); // (the surroundings' own light on them, and their reflection: skylight.js)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
     const radii = (this.taaRad = new Map()); // (each model's radius as the card draws it: TAA follows the move of what is inside it, taaThings)
-    const plan = planScene(store, this.ringField ? { ...o, rocks: null } : o /* (a ring's field on the card draws its rocks: ringRocksOnCard) */, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, sky: !!sky, left, radii });
+    const plan = planScene(store, this.ringField ? { ...o, rocks: null } : o /* (a ring's field on the card draws its rocks: ringRocksOnCard) */, { view: { W: R.w, H: R.h, FOCAL: R.focal }, lodTag: this.lodTag, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, sky: !!sky, left, radii });
     if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;
     if (AL) plan.airLight = AL;
     if (sky) plan.sky = sky;

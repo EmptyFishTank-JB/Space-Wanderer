@@ -170,17 +170,20 @@ export async function install() {
   function lookTime(name, { reps = 5, post = {} } = {}) {
     const V = viewOf(name); if (!V) return null;
     return withView(V, () => {
-      const c = canvas(1), ms = [];
+      let reusedN = 0; // (frames the last frame's reflected view stood for)
+      const c = canvas(1), ms = [], cpu = [], rfl = []; // (cpu: the processor's time before the card is waited for; rfl: the water reflection's own, stats.reflect.ms: docs/water-reflect/README.md)
       for (let i = -2; i < reps; i++) {
         const o = V.opts();
         const t0 = performance.now();
         gp.render(c.getContext('2d'), { ...o, t: (o.t ?? 0) + 0.05 * i, post: { ...POST, ...post } }, 1);
+        const t1 = performance.now();
         gpuDevice().gl.finish();
-        if (i >= 0) ms.push(performance.now() - t0);
+        if (i >= 0) { ms.push(performance.now() - t0); cpu.push(t1 - t0); rfl.push(gp.stats.reflect ? gp.stats.reflect.ms || 0 : 0); if (gp.stats.reflect && gp.stats.reflect.reused) reusedN++; }
       }
+      cpu.sort((a, b) => a - b);
       ms.sort((a, b) => a - b);
       const at = (q) => +ms[Math.min(ms.length - 1, Math.floor(q * ms.length))].toFixed(2); // (the pacing: p90, p99, the worst, frames over 16.7 ms)
-      return { ms: +ms[ms.length >> 1].toFixed(2), p90: at(0.9), p99: at(0.99), worst: +ms[ms.length - 1].toFixed(2), over16: ms.filter((x) => x > 16.7).length, n: ms.length, sea: gp.stats.gpuSea && gp.stats.gpuSea.ms, syncs: (gp.stats.gpuFrame || {}).syncs, readbacks: (gp.stats.gpuFrame || {}).readbacks };
+      return { ms: +ms[ms.length >> 1].toFixed(2), p90: at(0.9), p99: at(0.99), worst: +ms[ms.length - 1].toFixed(2), over16: ms.filter((x) => x > 16.7).length, n: ms.length, cpu: +cpu[cpu.length >> 1].toFixed(2), reflectMs: +(rfl.reduce((a, b) => a + b, 0) / rfl.length).toFixed(2), reflectReused: reusedN, reflect: gp.stats.reflect, sea: gp.stats.gpuSea && gp.stats.gpuSea.ms, syncs: (gp.stats.gpuFrame || {}).syncs, readbacks: (gp.stats.gpuFrame || {}).readbacks };
     });
   }
   window.oceanPack = { look, lookTime, views: views.map((v) => ({ name: v.name, why: v.why, strip: v.strip || null })), floating, splash, shoreShot, beetle, render, time, waves, names: list.map((s) => s.name), seaTakesFrame };

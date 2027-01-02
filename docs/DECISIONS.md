@@ -33,6 +33,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Gravity drive altitude:** the owner keeps the climb rule as it is (`dropAltitude` in craft.js: a giant's floor is 0.06% of its radius, at least 60 km, plus
   15%; Mavis about 99 km, the ice giant 69 km). Rejected: the top of each world's atmosphere as the limit.
 
+## 2027-01-02: water reflections at about a millisecond: a second view keeps its own caches, draws at half rate where nothing moves, and borrows what the main view has (Claude)
+
+- **What:** `docs/engine/water-reflect-perf.md`. The reflected view's ground records are its own (`frameRecords` `view.rec`, its own table and texture) and leave the seabed out; over open sea it draws no ground; the view drawn on one frame stands for the next where the camera moved under 25 cm and no model moved by half a texel (`REUSE`), the camera's turn taken out in the resolve; no view with no water on the picture or nothing in it; the sky light's cube, the planetshine, the ring rocks' pool and the far trees' list are the main view's; the memory of each model's level of detail is each view's own (`env.lodTag`). The records' texture goes up only when they change (main view too).
+- **Why:** a second view of the same renderer that shares per-ring and per-model caches undoes them every frame (another eye, another focal length): the main view paid for the reflection too. The view's pixels cost little on the card; its plan cost the time.
+- **Why half rate and not a cheaper view:** the look must stay (ships, stations, shores in the water). Reuse is exact when still and reprojected for turns; capped at one frame, so a moving ship or a flying eye is drawn every frame.
+- **Rejected:** lowering the view's size or the ground's rings (the look); reusing the main view's plan of this frame (the reflection is drawn before the main view plans, and its instances are eye-relative); a depth-only reflection of the ground (loses the shore's colors).
+- **Left for the owner:** the RTX numbers (`node tools/water-reflect-shots.mjs --realgpu --times --parts`, `node tools/ocean-pack-shots.mjs rework --realgpu --reps 30`). *Source: Claude, the coordinator's task of 2027-01-02 from the owner's RTX run.*
+
 ## 2027-01-02: water reflections: a planar reflected view clipped under the water, a march for far water, one texture the water reads (Claude)
 
 - The reflected view is the flight renderer itself (a subclass, as the aft camera), drawn from the mirrored eye into its own frame before the main view: every pass the ground and the models have is reused, the mirrored axes line the picture up with the main view, and no pass culls by winding. It draws the ground and the models only; the sky, its clouds and the star's glint stay the water's own terms (they know its roughness and Fresnel).

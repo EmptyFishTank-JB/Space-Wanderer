@@ -6,7 +6,8 @@
 //     lakes, no clouds, no cockpit, no effects. The clip under the water (src/render/gpu/clip-plane.js) is set while it draws and cleared after.
 //   - THE RESOLVE: once a frame, just before the first water pass, one full-screen triangle at the reflected view's size: the planar view where it was drawn, the march over
 //     the main frame's depth for the rest (RESOLVE_FS). Nothing is read back; the view's picture never leaves the card.
-// main.stats.reflect: { ok, ms (the view's processor time), resolveMs, w, h, h (m over the water), planar, ssr, ground, models, uploads, readbacks } or null with none this frame.
+// main.stats.reflect: { ok, ms (the view's processor time), resolveMs, w, h, height (m over the water), planar, ssr, ground, openSea (no ground out of the sea: none drawn), models, uploads, readbacks,
+// reused (the last frame's view stood for this one: water-reflect.js REUSE), empty (nothing for the view to draw: none drawn) }, { ok: false, none } with no water in the picture, or null with none this frame.
 // Importable in Node: nothing runs on load.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, onWarm } from '../render/gpu/context.js';
 import { GpuFrame, withFrame, frameOf } from '../render/gpu/frame.js';
@@ -16,8 +17,14 @@ import { setClip, clearClip } from '../render/gpu/clip-plane.js';
 import { readbackWatch, takeStrays, quiet } from '../render/gpu/readback-watch.js';
 import { makeCanvas } from '../render/celestial.js';
 import { gfx } from '../render/graphics.js';
-import { v3, solid } from './world3d.js';
-import { reflectPlan, levelOf, viewSize } from './water-reflect.js';
+import { v3, solid, rotate, relief } from './world3d.js';
+import { groundGrids } from './ground.js';
+import { reflectPlan, levelOf, viewSize, waterShare, reuseOk, snapOf, localAxes, REUSE } from './water-reflect.js';
+import { fovRad } from '../render/fov.js';
+import { staticsOf, dryTris } from './gpu-ground.js';
+import { gpuSkylight } from './gpu-skylight.js';
+import { psUniforms } from './planetshine.js';
+import { ringRockPoolReady } from './ring-rock-shapes.js';
 import { RESOLVE_FS, REFLECT_UNIT } from './water-reflect-glsl.js';
 
 /** The resolve's input units (no other pass keeps a texture on them; 31 is the frame's upload unit). */
@@ -33,7 +40,7 @@ export class GpuReflect {
     const p = (this.prog = build(gl, VS, RESOLVE_FS, dev.zMode, 'water reflection'));
     gl.useProgram(p);
     for (const [n, u] of Object.entries(IN)) gl.uniform1i(gl.getUniformLocation(p, n), u);
-    this.u = Object.fromEntries(['uV', 'uE', 'uF', 'uR', 'uU', 'uO'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uV', 'uE', 'uF', 'uR', 'uU', 'uO', 'uQF', 'uQR', 'uQU'].map((n) => [n, gl.getUniformLocation(p, n)]));
     this.vao = gl.createVertexArray();
     this.float = dev.zMode === 'float'; // (a card that renders to float textures: the reflected light above white kept)
     this.tex = null; this.fb = null; this.w = 0; this.h = 0;
@@ -66,9 +73,9 @@ export class GpuReflect {
   }
   /**
    * The resolve: into the target (w x h), from the planar view's frame V (null: none drawn) and the main frame M as the water finds it. a: the plan (water-reflect.js reflectPlan),
-   * view: the main picture's { W, H, focal }.
+   * view: the main picture's { W, H, focal }; Q: the camera's axes in the water's frame as V was drawn (a.local where it was drawn this frame; the last frame's where it stands for this one).
    */
-  resolve(V, M, a, view, w, h) {
+  resolve(V, M, a, view, w, h, Q = a.local) {
     const gl = this.gl, u = this.u, L = a.local;
     this.target(w, h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
@@ -81,6 +88,7 @@ export class GpuReflect {
     gl.uniform4f(u.uE, a.h, a.Rw, a.ssr && M ? 1 : 0, MARCH_D0);
     gl.uniform4f(u.uF, L.f[0], L.f[1], L.f[2], 0); gl.uniform4f(u.uR, L.r[0], L.r[1], L.r[2], 0); gl.uniform4f(u.uU, L.u[0], L.u[1], L.u[2], 0);
     gl.uniform4f(u.uO, w, h, a.night || 0, 0);
+    gl.uniform4f(u.uQF, Q.f[0], Q.f[1], Q.f[2], 0); gl.uniform4f(u.uQR, Q.r[0], Q.r[1], Q.r[2], 0); gl.uniform4f(u.uQU, Q.u[0], Q.u[1], Q.u[2], 0);
     const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
     bind(IN.uPC, planar ? V.read().color : this.blank); bind(IN.uPZ, planar ? V.read().z : this.blank);
     bind(IN.uMC, M ? M.read().color : this.blank); bind(IN.uMZ, M ? M.read().z : this.blank);
@@ -136,6 +144,28 @@ function nearOf(scene, cam) {
   return best;
 }
 
+/** The stations (the scene's, each a place in km) nearer than STATION_KM to the eye: past it a station is under a pixel of the reflected view, drawn as a speck if at all. */
+export const STATION_KM = 300;
+function stationNear(scene, p) {
+  const list = scene.stations || (scene.station ? [scene.station] : []);
+  for (const st of list) { const q = st && (st.p || st.c); if (q && v3.len(v3.sub(q, p)) < STATION_KM) return true; }
+  return false;
+}
+
+/**
+ * Whether every ring of the near ground round the real eye eyeP (world km) is open water: no triangle out of the sea (gpu-ground.js dryTris), each ring's statics made already (by the main
+ * view's plan; false where any is not, the safe answer: the ground is drawn). post: the frame's, for the look the statics are made for. Reads nothing of a renderer's frame (it is asked
+ * before the reflected view has drawn one).
+ */
+export function openSeaOf(near, eyeP, post) {
+  const body = near && near.body;
+  if (!body || !body.seas || !body.relief || !eyeP) return false;
+  const eyeB = rotate(v3.sub(eyeP, body.c), body.axis, -body.spin), nb = v3.norm(eyeB), P = post || {};
+  const k = { body, nearAlt: near.alt, crisp: !!P.crisp, seabed: !!(P.crisp && P.seabed) }; // (what staticsOf's lookup reads: the grid's memo by the height, and the look)
+  for (const g of groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)))) { const S = staticsOf(k, g, false); if (!S || dryTris(S) > 0) return false; }
+  return true;
+}
+
 const VIEWS = new WeakMap();
 /** The reflected view's renderer class for a flight renderer class (made once a class: render-post.js hands its GraphicsRenderer over, so this module needn't import it). */
 function viewClass(Base) {
@@ -157,11 +187,42 @@ function viewClass(Base) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       F.where = 'gpu'; F.hwValid = false;
     }
-    /** The worlds: the near world's ground alone (no ball: the mirrored eye is inside it). */
+    /** The worlds: the near world's ground alone (no ball: the mirrored eye is inside it), where any of it stands out of the sea (open water's rings are all seabed, all clipped away). */
     worlds(o, air, list, near) {
-      this.terr = null; this.terrDone = true; this.handK = 1; this.stats.handoff = null; this.gplan = null;
-      if (near && near.body === this.waterBody) this.ground(near, o, air);
+      this.terr = null; this.terrDone = true; this.handK = 1; this.stats.handoff = null; this.gplan = null; this.stats.gpuGround = null; this.stats.groundTris = 0;
+      this.stats.openSea = !!(near && near.body === this.waterBody && this.openSea(near, o));
+      if (near && near.body === this.waterBody && !this.stats.openSea) this.ground(near, o, air);
     }
+    /** Whether every ring round the eye is open water (no triangle out of the sea: gpu-ground.js dryTris), its statics made already (by the main view); false where any is not made yet. */
+    openSea(near, o) {
+      const body = near.body;
+      if (!body.seas || !body.relief) return false;
+      // (the answer kept while the real eye stays within half a meter: the rings round it are the same ones)
+      const M = this.seaMemo, e = this.eyeP, P = o.post || {}, look = `${!!P.crisp}${!!(P.crisp && P.seabed)}`; // (look: what the rings' statics are made for)
+      if (M && e && M.body === body && M.look === look && Math.hypot(e[0] - M.e[0], e[1] - M.e[1], e[2] - M.e[2]) * 1000 < 0.5) return M.v;
+      const v = this.openSeaNow(near, o);
+      if (e) this.seaMemo = { body, look, e: e.slice(), v };
+      return v;
+    }
+    openSeaNow(near, o) { return openSeaOf(near, this.eyeP || o.cam.p, o.post); }
+    /** The sky light: the main view's cube as it keeps it (the surroundings at an eye a few meters off), read with the mirrored axes; never drawn again from here. */
+    skylightOf(o) {
+      const lv = o.post && o.post.skyLight, G = lv && o.scene && o.cam && this.F ? gpuSkylight() : null;
+      this.stats.skylight = null;
+      return G && G.ready ? { G, level: lv, r: o.cam.r, u: o.cam.u, f: o.cam.f } : null;
+    }
+    /** The worlds' light on the models: the main view's of its last frame (psFrom: its psNow, where its eye has moved under half a kilometer since) taken to the mirrored axes; else worked out here. */
+    planetshineOf(o) {
+      const m = this.psFrom;
+      if (!m || !m.F || !(o.post && o.post.planetshine === true) || !o.cam) return super.planetshineOf(o);
+      this.stats.planetshine = null;
+      return { ecl: m.ecl, U: psUniforms(m.F, o.cam), F: m.F };
+    }
+    /** The models: each one's level of detail remembered apart from the main view's (src/models/index.js planFor keeps the size it last picked by, by the model's id: the two views, at
+     *  two focal lengths, moved each other's memory every frame, near a level's edge the main view's pick with it). */
+    lodTag = '~reflect';
+    /** The ring's rocks: none near water; and the pool of their shapes is left to the main view to make (a page opened straight into flight makes it a shape a frame). */
+    ringRocksPlan(o) { return ringRockPoolReady(0) ? super.ringRocksPlan(o) : null; }
     /** The ground on the card, or none (never the processor's: it would bring the frame back). */
     groundOnCard(c) { return this.groundCard(c) || { tris: 0 }; }
     groundLate() { return true; }
@@ -187,13 +248,15 @@ function viewClass(Base) {
 }
 
 /** The state (one: the reflected view is the main view's, and there is one card). */
-const S = { F: null, gen: -1, view: null, ctx: null, plan: null, owner: null, frame: 0, done: -1, ok: false, size: null };
+const S = { F: null, gen: -1, view: null, ctx: null, plan: null, owner: null, frame: 0, done: -1, ok: false, size: null, last: null, reused: 0, Q: null, tick: 0, eye: null, eyeWas: null, empty: false };
 
 /** For the tools and the tests: a level ('off', 'low', 'high') over the setting's, or undefined for the setting's again. */
 export const REFLECT_FORCE = { level: undefined };
 /** The level the game asks (the setting, or the address's ?reflect=; REFLECT_FORCE over both). */
 export const reflectLevel = () => levelOf(REFLECT_FORCE.level ?? gfx('waterReflect'), REFLECT_FORCE.level ? '' : undefined);
 
+/** An aft camera's frame (o.post.feed): not the main view's, it neither draws nor counts toward the reflected view. */
+const P0 = (o) => !!(o && o.post && o.post.feed);
 /**
  * Before a flight frame (render-post.js GraphicsRenderer.render, first thing): the reflected view drawn where this frame has water to reflect in. main: the renderer about to draw;
  * Base: its class (GraphicsRenderer); ctx, o, scale: render()'s. Nothing for the reflected view itself, the aft camera's (o.post.feed), a frame not on the card, the setting off.
@@ -201,6 +264,7 @@ export const reflectLevel = () => levelOf(REFLECT_FORCE.level ?? gfx('waterRefle
 export function reflectBefore(main, Base, ctx, o, scale) {
   if (main.isReflectView) return;
   main.stats.reflect = null;
+  if (!P0(o)) { S.tick++; S.eyeWas = S.eye; S.eye = o && o.cam ? o.cam.p.slice() : null; } // (a main frame: the last view can stand only for the frame right after it, whatever this one does; the eye's last place: psFrom)
   if (S.owner === main) { S.plan = null; S.ok = false; }
   const P = o && o.post;
   if (!P || !P.gpu || !P.frame || P.feed || !P.sea || o.jump) return;
@@ -211,16 +275,36 @@ export function reflectBefore(main, Base, ctx, o, scale) {
   if (!dev || dev.lost || dev.gl.isContextLost()) return;
   const cw = ctx && ctx.canvas && ctx.canvas.width, sc = scale ?? (cw && cw > 320 ? Math.round((cw / 320) * 2) / 2 : 1);
   const mainW = Math.round(320 * sc), mainH = Math.round(180 * sc), size = viewSize(mainW, mainH, level);
-  S.owner = main; S.frame++; S.plan = a; S.size = size; S.ok = true;
-  const st = (main.stats.reflect = { ok: false, ms: 0, resolveMs: 0, w: size.w, h: size.h, height: +a.h.toFixed(2), planar: +a.planar.toFixed(2), ssr: a.ssr, ground: false, models: 0, uploads: 0, readbacks: 0 });
-  if (!(a.planar > 0)) return; // (the march alone: nothing to draw ahead)
+  // (no water on the picture near enough to show a reflection (the eye looks up, or over land): none this frame, the water's pass reads nothing reflected, as the resolve would have left it)
+  const fov = o.fov > 0.3 && o.fov < 2.6 ? o.fov : fovRad();
+  if (!(waterShare(a.local, a.h, a.Rw, { W: mainW, H: mainH, focal: mainW / 2 / Math.tan(fov / 2) }) > 0)) { main.stats.reflect = { ok: false, none: 'no water in the picture', ms: 0 }; S.last = null; return; }
+  S.owner = main; S.frame++; S.plan = a; S.size = size; S.ok = true; S.Q = null; S.empty = false;
+  const st = (main.stats.reflect = { ok: false, ms: 0, resolveMs: 0, w: size.w, h: size.h, height: +a.h.toFixed(2), planar: +a.planar.toFixed(2), ssr: a.ssr, ground: false, models: 0, uploads: 0, readbacks: 0, reused: false });
+  if (!(a.planar > 0)) { S.last = null; return; } // (the march alone: nothing to draw ahead)
   if (!S.F || S.gen !== dev.generation) {
     S.F = new GpuFrame(dev.gl, dev.zMode || 'bytes', dev.colorMode || 'ldr'); S.F.gen = dev.generation; S.gen = dev.generation;
-    S.view = new (viewClass(Base))();
+    S.view = new (viewClass(Base))(); S.last = null;
   }
-  if (!S.ctx || S.ctx.canvas.width !== size.w || S.ctx.canvas.height !== size.h) S.ctx = makeCanvas(size.w, size.h).getContext('2d'); // (drawn on only where the card is lost under the view)
+  // (half rate: the view drawn last frame stands for this one where nothing in it moved by a pixel (water-reflect.js reuseOk), the camera's turn since taken out by the resolve. Never two frames in a row.)
+  const L = S.last;
+  if (L && L.tick === S.tick - 1 && S.reused < REUSE.max && L.gen === dev.generation && L.body === a.body && L.w === size.w && L.h === size.h && S.F.slots && reuseOk(L.snap, o.cam, o.models)) {
+    S.reused++; S.Q = localAxes(L.snap.cam, a.upW);
+    Object.assign(st, { ok: true, reused: true, ground: L.ground, models: L.models });
+    return;
+  }
   const V = S.view, near = nearOf(o.scene, o.cam);
-  V.nearFixed = near; V.waterBody = a.body;
+  V.eyeP = o.cam.p;
+  // (nothing for the view to draw: no model, no station near enough to be more than a speck, no ground out of the sea (open water's rings are all seabed, clipped away): an empty view, which
+  // the resolve reads as a view with nothing in it (no pixel of it covered), so none is drawn)
+  if (!(o.models && o.models.length) && !stationNear(o.scene, o.cam.p) && (!near || near.body !== a.body || V.openSea(near, o))) {
+    S.empty = true; S.last = null;
+    Object.assign(st, { ok: true, empty: true, openSea: true });
+    return;
+  }
+  S.empty = false;
+  if (!S.ctx || S.ctx.canvas.width !== size.w || S.ctx.canvas.height !== size.h) S.ctx = makeCanvas(size.w, size.h).getContext('2d'); // (drawn on only where the card is lost under the view)
+  V.nearFixed = near; V.waterBody = a.body; V.eyeP = o.cam.p;
+  V.psFrom = S.eyeWas && v3.len(v3.sub(S.eyeWas, o.cam.p)) < 0.5 ? main.psNow : null; // (the main view's planetshine of its last frame, where its eye has not jumped since)
   const om = {
     ...o, cam: a.mirror, cockpit: null, spots: null, props: null, rocks: null, orbits: false, speedCues: null, cover: null, nightVision: false, jump: null, track: o.track,
     post: { ...P, feed: true, reflectView: true, fx: null, quant: null, dof: 0, shafts: false, tone: 'off', fog: false },
@@ -231,9 +315,11 @@ export function reflectBefore(main, Base, ctx, o, scale) {
     withFrame(dev, S.F, () => V.render(S.ctx, om, sc * level.scale));
     const g = V.stats.gpuFrame;
     S.ok = !!(g && g.tail && !g.lost && S.F.slots && S.F.w === size.w && S.F.h === size.h);
-    Object.assign(st, { ok: S.ok, ground: !!(V.stats.gpuGround && V.stats.gpuGround.ok), models: V.stats.gpuScene ? V.stats.gpuScene.instances || 0 : 0, uploads: g ? g.uploads : 0, readbacks: g ? g.readbacks : 0 });
+    Object.assign(st, { ok: S.ok, ground: !!(V.stats.gpuGround && V.stats.gpuGround.ok), openSea: !!V.stats.openSea, models: V.stats.gpuScene ? V.stats.gpuScene.instances || 0 : 0, uploads: g ? g.uploads : 0, readbacks: g ? g.readbacks : 0 });
+    S.reused = 0;
+    S.last = S.ok ? { tick: S.tick, snap: snapOf(o.cam, o.models), gen: dev.generation, body: a.body, w: size.w, h: size.h, ground: st.ground, models: st.models } : null;
   } catch (e) {
-    S.ok = false; gpuFailed(e); console.warn('The water reflection\'s view failed.', e);
+    S.ok = false; S.last = null; gpuFailed(e); console.warn('The water reflection\'s view failed.', e);
   } finally {
     clearClip();
     // (the readbacks counted outside any frame before it, and its own, handed back to the counts the main frame takes: none hidden)
@@ -258,8 +344,8 @@ export function reflectBind(main, R, F) {
     try {
       F.size(R.w, R.h);
       F.upload(R); // (the march reads the frame as the water finds it: what the processor drew since sent up, as the water's own pass would)
-      const V = a.planar > 0 && S.F && S.F.slots ? S.F : null;
-      G.resolve(V, a.ssr ? F : null, a, { W: R.w, H: R.h, focal: R.focal }, S.size.w, S.size.h);
+      const V = a.planar > 0 && S.F && S.F.slots && !S.empty ? S.F : null;
+      G.resolve(V, a.ssr ? F : null, a, { W: R.w, H: R.h, focal: R.focal }, S.size.w, S.size.h, S.Q || a.local);
       G.ok(); gpuOk();
     } catch (e) { G.failed(e); S.ok = false; G.bindOut(false); return false; }
     if (main.stats.reflect) main.stats.reflect.resolveMs = +(performance.now() - t0).toFixed(2);

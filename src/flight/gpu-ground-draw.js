@@ -83,6 +83,7 @@ export class GpuGround {
     };
     this.stat = tex(GROUND_SAMPLERS.uStat, gl.TEXTURE_2D_ARRAY, gl.RGBA32F, STAT_TEXELS, TRIS, LAYERS);
     this.dyn = tex(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, gl.RGBA32F, DYN_TEXELS, MAX_GRIDS * TRIS);
+    this.dynTex = () => tex(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, gl.RGBA32F, DYN_TEXELS, MAX_GRIDS * TRIS); // (the water's reflected view's own, made when it first draws: draw)
     this.shapes = tex(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, gl.RGBA32F, SHAPE_W, MAX_SHAPES);
     this.rockTab = tex(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, gl.RGBA32F, INST_TEXELS, MAX_ROCKS);
     this.plantTab = tex(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, gl.RGBA32F, INST_TEXELS, MAX_PLANTS);
@@ -205,11 +206,15 @@ export class GpuGround {
     const slots = plan.slots.map((s) => ({ ...s, layer: this.layerOf(s.S) }));
     if (slots.some((s) => s.layer < 0)) throw new Error('no layer for a ring');
     let tris = 0;
-    slots.forEach((s, k) => { tris += frameRecords(c.body, s.g, s.S, s.vx, { ...view, seam: !!run.seamless }, origin, s.ringTile, this.dynBuf, k * TRIS); });
+    // (the water's reflected view (run.reflect): its records in a table and a texture of its own, held apart from the main view's, its seabed left out: gpu-ground.js frameRecords)
+    const dynBuf = run.reflect ? (this.dynBufR ||= new Float32Array(this.dynBuf.length)) : this.dynBuf, rv = run.reflect ? { rec: 'reflect', dry: true } : null;
+    const dynT = run.reflect ? (this.dynR ||= this.dynTex()) : this.dyn;
+    dynBuf.changed = false;
+    slots.forEach((s, k) => { tris += frameRecords(c.body, s.g, s.S, s.vx, { ...view, seam: !!run.seamless, ...rv }, origin, s.ringTile, dynBuf, k * TRIS); });
     const rows = slots.length * TRIS;
-    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uDyn); gl.bindTexture(gl.TEXTURE_2D, this.dyn);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, DYN_TEXELS, rows, gl.RGBA, gl.FLOAT, this.dynBuf, 0);
-    this.sent += rows * DYN_TEXELS * 16;
+    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uDyn); gl.bindTexture(gl.TEXTURE_2D, dynT);
+    // (sent only where a ring's records were made again, or the rows are others: every ring held (the eye parked, or moved under its rings' holds) leaves the texture as it is, 200 KB a frame not sent)
+    if (dynBuf.changed || dynBuf.sentRows !== rows) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, DYN_TEXELS, rows, gl.RGBA, gl.FLOAT, dynBuf, 0); this.sent += rows * DYN_TEXELS * 16; dynBuf.sentRows = rows; }
     // the rocks' shapes (a shape once), the rocks and the plants
     let nr = 0, np = 0, pr = null, pp = null;
     if (sink) {
@@ -260,7 +265,7 @@ export class GpuGround {
     // (every table on its unit afresh: the other drawers' passes use the same units)
     const bind = (unit, target, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); };
     bind(GROUND_SAMPLERS.uGrain, gl.TEXTURE_2D, this.grains.g); bind(GROUND_SAMPLERS.uBroad, gl.TEXTURE_2D, this.grains.b); bind(GROUND_SAMPLERS.uRockGrain, gl.TEXTURE_2D, this.grains.r);
-    bind(GROUND_SAMPLERS.uStat, gl.TEXTURE_2D_ARRAY, this.stat); bind(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, this.dyn); bind(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, this.shapes);
+    bind(GROUND_SAMPLERS.uStat, gl.TEXTURE_2D_ARRAY, this.stat); bind(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, dynT); bind(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, this.shapes);
     bind(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, this.rockTab); bind(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, this.plantTab);
     bind(GROUND_SAMPLERS.uMap, gl.TEXTURE_2D, maps ? maps.map : this.blankMap()); bind(GROUND_SAMPLERS.uHi, gl.TEXTURE_2D, maps && maps.hi ? maps.hi : this.blankMap());
     // (the flora, gpu-flora.js: its lists made and sent, its impostors baked, before the pass; it draws the plants in it instead of the blades and cones)
