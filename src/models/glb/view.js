@@ -107,6 +107,7 @@ function child(I, q, sc, rows, L, U, dither) {
     q, sc, rows, L, U, mode: I.mode, sw: I.sw || 0, bake: I.bake || 0, sun: I.sun, top: I.top, amb: I.amb, env: I.env, thrust: I.thrust || 0, charge: I.charge || 0,
     dm: I.dm, fineAt: I.fineAt, gear: I.gear, dark: I.dark, pad: I.pad, lights: I.lights, excl: 0, amb0: I.amb0 || 0, inside: I.inside || 0, front: I.front || 0, fade: I.fade || 0,
     dither, tint: I.tint, xf: 0, roll: I.roll || 0, steer: I.steer || 0, air: I.air || 0, near: I.near || 0, noPs: I.noPs || 0, sun0: I.sun0 || 0,
+    gcF: I.gcF || 0, gcR: I.gcR || 0, gcH: I.gcH || 0, gcL: I.gcL || 0, // (the gravity drive's look, gc-fx.js)
   };
 }
 /** A child instance with a LOD crossfade's share. */

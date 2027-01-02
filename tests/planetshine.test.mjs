@@ -175,7 +175,7 @@ test('a world\'s shadow cuts the star\'s light on a model, not planetshine\'s (s
   const out = new Float32Array(IT * 4); packInstance({ ...lit, noPs: 1 }, out, 0);
   assert.equal(out[11 * 4 + 3], -1, 'a ship in the hangar (noPs): said by -1 where the sun before the air sits');
   packInstance(lit, out, 0); assert.equal(out[11 * 4 + 3], Math.fround(lit.sun0));
-  assert.equal(IT, 12, 'the instance record is as it was');
+  assert.equal(IT, 13, 'the instance record is as it was'); // (13 since the gravity drive's texel, gc-fx.js; planetshine still added none)
   assert.ok(LIGHT.ambSpace > 0, 'a face with the ambient alone has light to scale');
 });
 

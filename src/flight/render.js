@@ -64,6 +64,7 @@ import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { coneFalloff, rangeFalloff, sunSoft, softOn, smoothstep, bayer, glassGloss } from './lighting.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
 import { TrailBank, contrailK, smokeStrength, boostOf, clusterExhausts } from './engine-trail.js';
+import { gcBurn, heatColor, heatGlow } from './gc-fx.js';
 import { sunVisible } from './planetshine.js';
 import { holeGas, makeView, traceRay, photonRing, reachB, reachOf, COMPANION_C, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
 
@@ -2737,8 +2738,10 @@ export class SpaceRenderer {
     }
     while (trail.length && trail[0].age > TRAIL_S) trail.shift();
     for (const m of o.models || []) {
-      if (m.burn === false || m.sc || m.dark) continue;
-      const k = Math.min(1.3, m.burnK ?? m.thrust ?? 0);
+      const G = (FXL || BL) && m.gc ? m.gc : null; // (the gravity drive's engage and drop: gc-fx.js, the card's only)
+      if (G) { if (m.dark) continue; } else if (m.burn === false || m.sc || m.dark) continue;
+      const k = Math.min(1.3, G ? gcBurn(G, m.burn === false || m.sc ? 0 : m.burnK ?? m.thrust ?? 0) : m.burnK ?? m.thrust ?? 0);
+      if (G && (G.flash > 0.01 || G.heat > 0.02) && v3.len(v3.sub(m.p, cam.p)) < 25) this.gcNozzles(m, G, disc); // (the flash at the nozzles, their glow as they cool)
       if (k < 0.03) continue;
       const dm = v3.len(v3.sub(m.p, cam.p));
       if (dm > 25) continue; // (25 km: past that a burn is a point too small to see)
@@ -2812,6 +2815,18 @@ export class SpaceRenderer {
     const xf = this.trailLate;
     this.trailLate = null;
     if (xf && this.FX) this.drawTrails(o, this.FX, xf);
+  }
+  /**
+   * The gravity drive at a craft's nozzles (gc-fx.js, its look G): the flash as it engages (a white-hot core, a wide blue halo) and on each catch of the relight, and the nozzles' leftover heat
+   * after the cut, white-blue to orange to a dull red as it fades. Each nozzle's own, whatever the hull (its mouth's discs, as the plume's). The card's only.
+   */
+  gcNozzles(m, G, disc) {
+    const toW = (v) => v3.add(m.p, v3.mul(v3.add(v3.add(v3.mul(m.f, v[0]), v3.mul(m.r, v[1])), v3.mul(m.u, v[2])), 0.001)), hc = heatColor(G.heat, this.gcHc || (this.gcHc = [0, 0, 0])), hg = heatGlow(G.heat);
+    for (const e of exhaustsOf(m)) {
+      const D = v3.add(v3.add(v3.mul(m.f, e.d[0]), v3.mul(m.r, e.d[1])), v3.mul(m.u, e.d[2])), P = v3.add(toW(e.p), v3.mul(D, e.r * 0.0002));
+      if (G.flash > 0.01) { disc(P, e.r * (2.5 + 5 * G.flash), [240, 246, 255], 0.9 * G.flash); disc(P, e.r * (6 + 10 * G.flash), [120, 165, 255], 0.35 * G.flash); }
+      if (hg > 0.01) { disc(P, e.r * 1.35, hc, 0.85 * hg); disc(P, e.r * 2.4, hc, 0.18 * hg); }
+    }
   }
   /** How strongly the air at p (world km) takes a contrail (engine-trail.js contrailK): the world whose air it is in, the most of any. */
   contrailAt(o, p) {

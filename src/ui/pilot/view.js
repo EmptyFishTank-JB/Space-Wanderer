@@ -6,7 +6,7 @@
 // reach the pilot's live state and functions; every name read through it is listed in docs/engine/pilot-split.md.
 import { groundUnder, v3, stationFrame, walkInto, STATION, PADS, toBody, fromBody, relief, rotate as rotate3, octR, FACES, faceOf } from '../../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById } from '../../flight/aerostat.js';
-import { dirToWorld, fromWorld, toWorld, ortho } from '../../flight/craft.js';
+import { dirToWorld, fromWorld, toWorld, ortho, CHARGE_S } from '../../flight/craft.js';
 import { drawHyperspace, zoomBlur } from '../../render/celestial.js';
 import { fovRad } from '../../render/fov.js';
 import { hudStyle } from '../../render/ui.js';
@@ -46,6 +46,9 @@ import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
 import { gustShakeCam } from '../../flight/giant-gusts.js';
 import { emptyField, tintOf } from '../../flight/gpu-jump.js';
+import { GcFx, gcsOfMode, gcsOfTraffic } from '../../flight/gc-fx.js';
+
+const gcFx = new GcFx(); // (one for the pilot's view: its records are kept by the models' ids)
 
 export function viewOps(pl) {
   const { data, walk, renderer, profile } = pl; // (the pilot's own objects, fixed for its life)
@@ -223,6 +226,7 @@ export function viewOps(pl) {
       // (its burn: only in normal space, as hard as its drives push)
       const burning = c.mode === 'normal' && kind !== 'rover';
       out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...pl.W(c), fr: c.fr, gearDown: !!c.gear || c.mode === 'landed' || c.mode === 'docked', thrust: c.mode === 'gravity' ? 1 : c.mode === 'glide' ? 0 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0, boost: burning && c.boostT > 0, redline: burning && c.redline && c.redline.on ? Math.min(1, 0.5 + (c.heat || 0) * 0.5) : 0, // (the Redline Burn's glow on the plume: the card's, render.js plumes)
+        ...(kind === 'ship' ? { gcs: gcsOfMode(c.mode, (c.charge || 0) / CHARGE_S), gcLen: typeOf(c.type).len } : {}), // (the gravity drive's engage and drop, seen from outside: src/flight/gc-fx.js, the card's)
         ...(kind === 'rover' ? { roverUtility: c.roverUtility, roverKit: c.roverKit, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights, ...(beetleOn() ? { ...(eyeCab ? { amb: 0.62 } : {}), /* (the cabin's own lamps light the inside, not the star through the glass) */ bt: { ...btOf(c, pl.session.t, { eye: eyeCab ? 'cab' : null, night: nightAt(c) }), ...(eyeCab ? { screens: roverScreens(c) } : {}) } } : {}) } : {}), // (bt: the Trailglass Beetle model's state: its doors, steps, kneeling, wheels, lamps; src/flight/roverbody.js)
         ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0, roll: c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0 } } : {}) });
     }
@@ -230,7 +234,7 @@ export function viewOps(pl) {
       const jump = f.arrive != null && pl.session.t - f.arrive < 0.8 ? 1 - (pl.session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (pl.session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
       out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...pl.W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, pl.session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
-    for (const n of pl.session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: { kind: 'spin', id: n.host }, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
+    for (const n of pl.session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, gcs: gcsOfTraffic(n), ...(n.spire ? { fr: { kind: 'spin', id: n.host }, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
     // the drum's pad lifts, hatches and the bay of the pad in use (src/flight/bays.js): the pads are models now, each going down with its ship
     if (sc.station) for (const m of liftModels(sc, sc.t, { traffic: pl.session.traffic, ship: pl.session.ship, eye: from })) out.push(m);
     // the surface waypoints near you: a marker post on the ground with its column of light (src/flight/wpbeacon.js)
@@ -312,6 +316,7 @@ export function viewOps(pl) {
       if (m.kind === 'salvage') { const t = pl.session.t * 0.2; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.3], [0, 0, 1]) }); }
       else { const body = sc.byId[m.target.bodyId], up = v3.norm(v3.sub(p, body.c)); out.push({ mesh: 'marker', p, ...ortho(v3.cross(up, [0, 0, 1]), up) }); }
     }
+    gcFx.dress(out, pl.session.t, gfx('bloom') | 0); // (the gravity drive's look, m.gc: gc-fx.js; its tier the preset's bloom, LOW none of the field shell)
     return out;
   }
   /** The lights each craft throws on the ground: the rover's headlights, the landing lights with the gear down. */

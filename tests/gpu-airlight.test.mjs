@@ -132,7 +132,7 @@ test('the instance carries what the model has before the air: its sun and ambien
   assert.equal(own.air, 1, 'a model with an ambient of its own: its sun is the air\'s, its ambient is its own');
   assert.equal(own.amb0, 0.3);
   // the record: nothing grew (the new fields sit in texels that were spare)
-  assert.equal(IT, 12);
+  assert.equal(IT, 13); // (13 since the gravity drive's texel, gc-fx.js: the air's fields still sit in texels that were spare)
   const out = new Float32Array(IT * 4 * 2);
   packInstance({ ...on, tint: [0, 0, 0] }, out, instAt(1) - instAt(0) + 0);
   const base = instAt(1) - instAt(0);

@@ -157,10 +157,11 @@ test('a creature\'s shape is an instance of the models\' pass: as the processor 
   assert.equal(modelInstance(at(9 * F0 / 3), o, g), null, 'under four pixels: a dot (the processor\'s blend)');
   const reach = SPECIES.vesper.drawKm * 1000, edge = at(reach * 0.9), J = modelInstance(edge, o, g);
   assert.ok(J && J.fade > 0 && J.fade < 1 && Math.abs(J.fade - faunaFade('vesper', 0.9 * SPECIES.vesper.drawKm)) < 1e-9 || J === null, 'out of the haze: its share'); // (null where that far it is under four pixels)
-  const out = new Float32Array(12 * 4); packInstance({ ...I, fade: 0.37 }, out, 0);
+  const out = new Float32Array(13 * 4); // (13 texels since the gravity drive's, gc-fx.js)
+  packInstance({ ...I, fade: 0.37 }, out, 0);
   assert.ok(Math.abs(out[9 * 4 + 2] - 0.37) < 1e-6, 'the share is the instance\'s ninth texel\'s z');
   packInstance(I, out, 0); assert.equal(out[9 * 4 + 2], 0, 'an ordinary one packs 0');
-  assert.equal(IT, 12);
+  assert.equal(IT, 13); // (13 since the gravity drive's texel, gc-fx.js)
 });
 
 test('the scene plan puts faded creatures in groups of their own after the rest (drawn mixed in), and the mesh is faunaMesh\'s, kept by identity', () => {

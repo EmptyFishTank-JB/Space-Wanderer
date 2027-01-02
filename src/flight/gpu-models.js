@@ -14,6 +14,7 @@
 // and the higher output sizes to come); textures are read by the texel as the processor reads them (nearest: the look),
 // with a switch for filtered sampling (GpuModels.filtered) for when textures come with more texels than the pixels
 // they cover.
+import { gcThrust } from './gc-fx.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { v3, rotate, stationFrame, STATION, inDrum } from './world3d.js';
 import { oceanStationMesh } from './oceanmesh.js';
@@ -67,7 +68,7 @@ export const MODE = { model: 0, ship: 1, station: 2, rock: 3, herd: 4 }; // (her
 /** A polygon's flags (bits of its record's flags). */
 export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096, SMOOTH: 8192, XF: 16384, GLB: 32768 }; // (GLB: a .glb's face, src/models/glb/record.js: its normal and plane from the vertex, one record a material) // (XF: a part of the Beetle, posed by the map in its instance's row of the xf table; SMOOTH: a built hull's face shaded by its vertex normals, in the record's last texels; TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
 /** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
-export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
+export const PT = 11, IT = 13, VERT = 7, ROW = 1024; // (IT 13: the gravity drive's texel, gc-fx.js: its field shell, the collapse's ripple, the nozzles' heat, the hull's length)
 /**
  * A posed creature's block in the skin texture (gpu-skin.js, the vertex shader's F_SKIN): texels of four floats; the bones' matrices (3 texels a bone, rows of the 3x3 and the offset, at most 16 bones),
  * the morph channels' weights from chanAt (up to 60 floats), the glow's brightness at glowAt.
@@ -430,8 +431,9 @@ export function modelInstance(m, o, g) {
   const gearDown = m.gearDown !== undefined ? !!m.gearDown : m.pose && m.pose.gear !== undefined ? !!m.pose.gear : !!((m.fr && m.fr.kind === 'station') || m.landed);
   return {
     mode: mm === 'ship' ? MODE.ship : MODE.model, m, q: e.q, rows: e.rows, L, U, sun, top, amb, env, sc: 1,
-    thrust: m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
+    thrust: m.gc ? gcThrust(m.gc, m.thrust) : m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
     pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0, noPs: inHangar ? 1 : 0, sw: m.bt ? m.bt.mask : 0, bake: g.baked && m.bt && !m.dark ? 1 : 0, // (bake: the Beetle's baked light on: the BAKED LIGHTING setting, o.post.baked)
+    ...(m.gc ? { gcF: m.gc.field, gcR: m.gc.ripple, gcH: m.gc.heat, gcL: m.gc.len } : {}), // (the gravity drive's look: gc-fx.js)
   };
 }
 /** A station's instance (render.js station(): within 90 km, else it's a speck), or null. */
@@ -474,6 +476,7 @@ export function packInstance(I, out, off) {
     I.inside, I.front, I.fade || 0, I.dither || 0, // (the share of a LOD crossfade this instance shows by screen door: +t the Bayer cells under t, -t the rest; a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
     I.tint[0], I.tint[1], I.tint[2], I.xf || 0, // (the instance's row of the xf table + 1: the Beetle's parts posed by the card; 0: none)
     I.roll || 0, I.steer || 0, (I.air || 0) + (I.near ? 8 : 0), I.noPs ? -1 : I.sun0 || 0, // (-1: no planetshine, a ship in the hangar; whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's; bit 8: drawn in the cockpit's own depth range, in front of the world)
+    I.gcF || 0, I.gcR || 0, I.gcH || 0, I.gcL || 0, // (the gravity drive, gc-fx.js: the field shell's strength, the collapse's band down the hull (0 none), the nozzles' leftover heat, the hull's length in m)
   ], off);
 }
 /** Where an instance's record starts in the instance table's floats (rows of ROW texels). */
