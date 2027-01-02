@@ -219,3 +219,14 @@ test('the light key: sunlight and space 1, an interior or a hangar its lamps\' s
   const w = body();
   assert.equal(gradeState({ scene: { bodies: [w] }, cam: camAt(w, [-1, 0, 0], 0.05) }).key, 1);
 });
+
+test('where the walk ends its own picture (no glass in view) it is graded too, before its palette, with the one shared mix and eye clock', async () => {
+  const wc = fs.readFileSync(new URL('../src/walk/walk-card.js', import.meta.url), 'utf8');
+  assert.ok(wc.indexOf('gradeWalkEnd(X, C, F, fx.quant)') > 0 && wc.indexOf('gradeWalkEnd(') < wc.indexOf('C.quant(F, fx.quant)'), 'graded before the palette');
+  const rp = fs.readFileSync(new URL('../src/flight/render-post.js', import.meta.url), 'utf8');
+  assert.ok(rp.includes('GRADE_MIX.step(') && rp.includes('eyeDtNow()'), 'the flight\'s end on the same mix and clock');
+  const { eyeDtNow, EYE_CLOCK } = await import('../src/flight/grade-end.js');
+  EYE_CLOCK.t = null; assert.equal(eyeDtNow(1000), 0); assert.equal(eyeDtNow(1250), 0.25);
+  const { setGradePlace, gradePlace } = await import('../src/flight/grade-context.js');
+  setGradePlace('concourse:a', 100); assert.equal(gradePlace(300), 'concourse:a'); assert.equal(gradePlace(700), null, 'forgotten when not said');
+});

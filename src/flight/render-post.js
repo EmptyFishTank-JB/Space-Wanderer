@@ -20,7 +20,8 @@ import { gpuPost } from '../render/gpu/post-gl.js';
 import { drawDevice } from '../render/gpu/device-canvas.js';
 import { bloomOptions, bloomHdrOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { HDR_LOOK, glareOptions } from '../render/hdr-look.js';
-import { gradeTarget, gradeUniform, GradeMix, GRADE_STRENGTH } from '../render/grade.js';
+import { gradeTarget, gradeUniform, GRADE_MIX, GRADE_STRENGTH } from '../render/grade.js';
+import { eyeDtNow } from './grade-end.js';
 import { gradeState } from './grade-context.js';
 import { v3, fromBody } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
@@ -403,9 +404,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the eye, graphics setting AUTO EXPOSURE (on unless a view says off) with TONE MAPPING FILMIC: a float frame's boundary takes its exposure; where a cover is laid over the view after
     // the boundary (the walk's interior) or the frame is bytes, the eye meters the picture just before the grade pass, which takes the exposure: eyeLate)
     const ae = !!X && !!tu && HDR_LOOK.eye && P.autoExposure !== false && !P.feed, eyeLate = ae && (!hdr || !!(X && o.cover && o.cover.width === F.w && o.cover.height === F.h));
-    const eNow = performance.now();
-    this.eyeDt = this.eyeT == null ? 0 : Math.max(0, (eNow - this.eyeT) / 1000);
-    if (!P.feed) this.eyeT = eNow; // (the aft camera's frames, drawn between the main view's, neither meter the eye nor step its clock)
+    this.eyeDt = P.feed ? 0 : eyeDtNow(); // (the eye's clock, shared with the walk's own end (grade-end.js); the aft camera's frames, drawn between the main view's, neither meter the eye nor step its clock)
     this.eyeInBoundary = ae && !eyeLate;
     this.gradeSt = gradeState(o, this.stats.gpuUnder && this.stats.gpuUnder.ok ? this.stats.gpuUnder.depth : null); // (where the camera is: the grade's contexts and the eye's light key)
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
@@ -481,8 +480,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.colorGrade = null;
     const st = this.gradeSt || gradeState(o), eye = eyeLate ? X.eye(G, this.eyeDt || 0, true, st.key) : null;
     if (!(k > 0) && !eye) return;
-    const mix = this.gradeMix || (this.gradeMix = new GradeMix());
-    const v = mix.step(gradeTarget(st), performance.now()), u = gradeUniform(v, k, !!eye, this.gradeU || (this.gradeU = new Float32Array(16)));
+    const v = GRADE_MIX.step(gradeTarget(st), performance.now()), u = gradeUniform(v, k, !!eye, this.gradeU || (this.gradeU = new Float32Array(16)));
     if (u) C.grade(G, u, eye ? eye.tex : null, !quant);
     this.stats.colorGrade = { k, eye: !!eye, pass: !!u, ctx: { night: +st.night.toFixed(2), sunset: +st.sunset.toFixed(2), giant: st.giant ? `${st.giant.kind}:${st.giant.k.toFixed(2)}:${st.giant.deep.toFixed(2)}` : null, under: st.under ? +st.under.deep.toFixed(2) : null, walk: st.walk, jump: +st.jump.toFixed(2), alert: +st.alert.toFixed(2), hangar: !!st.hangar, key: +st.key.toFixed(3) } };
   }

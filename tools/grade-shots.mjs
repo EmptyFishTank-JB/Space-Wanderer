@@ -6,6 +6,7 @@
 //
 //   node tools/grade-shots.mjs [--only space,ice,ice-deep,mavis,mavis-deep,sunset,night,under,under-deep,ship,concourse,jump,alert,strip] [--out docs/color-grade] [--scale 3] [--realgpu] [--time]
 //     --time    also the frame's time with the grade and the eye off and on, medians over frames each closed by gl.finish (on SwiftShader: for shape only)
+//   (the Earth scenes with the flat cloud sheet and low ground detail: on SwiftShader the volume clouds at the surface trip the game's frame watchdog, which drops the card)
 //   -> <out>/<scene>-before.png, -after.png, <scene>-pair.png (side by side), exposure-strip.png, exposure-strip-back.png, numbers.json
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
 import http from 'node:http';
@@ -35,7 +36,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const base = `http://127.0.0.1:${srv.address().port}`;
 const Q = 'skipmenu=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1';
 
-async function open(system) {
+async function open(system, set = null) {
   const ctx = await browser.newContext({ viewport: { width: 320, height: 180 } });
   await ctx.addInitScript(() => {
     try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu' })); } catch { /* fine */ }
@@ -53,15 +54,20 @@ async function open(system) {
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); else if (m.type() === 'warning' && /shader|framebuffer/i.test(m.text())) console.log('console warning:', m.text().slice(0, 300)); });
   await p.goto(`${base}/?${Q}&system=${encodeURIComponent(system)}`);
+  // (the warm-up's watchdog off: on a loaded machine SwiftShader's builds of the surface's programs can pass its limits, and the game would draw on the processor for the pictures)
+  await p.waitForFunction(() => !!window.__pilot, null, { timeout: 300000 }).catch(() => {});
+  await p.evaluate(async () => { const X = await import('/src/render/gpu/context.js'); X.setWarmLimitsForTest(1e9, 1e9, 1e9); });
   await p.waitForFunction((id) => window.__pilot && window.__pilot.session && window.__pilot.session.scene && window.__pilot.session.systemId === id, system, { timeout: 300000 });
-  await p.evaluate(async () => {
+  await p.evaluate(async (SET) => {
     const G = await import('/src/render/graphics.js');
     for (const [id, v] of Object.entries(G.PRESETS.HIGH)) G.setGfx(id, v);
     G.setGfx('renderScale', 1); G.setGfx('renderer', 'gpu');
     for (const id of ['grain', 'fringes', 'corners']) G.setGfx(id, 0); // (the grain is random every frame)
     try { const P = await import('/src/flight/world-prep.js'); P.PREP.budgetMs = 60; P.PREP.nearK = 1; } catch { /* fine */ }
     window.__pilot.session.noEncounters = true;
-  });
+    window.__gfxLive = G.live;
+    for (const [id, v] of Object.entries(SET || {})) G.setGfx(id, v);
+  }, set);
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
   return p;
 }
@@ -147,14 +153,14 @@ const SCENES = {
   mavis: { system: MAVIS.id, setup: (p) => placeAt(p, { authored: 'mavis', sun: 0.6, altM: 90000, pitch: -0.05 }), settle: 8000 },
   'mavis-deep': { system: MAVIS.id, setup: (p) => placeAt(p, { authored: 'mavis', sun: 0.6, altM: -40000, pitch: 0 }), settle: 8000 },
   // a sunset on Earth: the star low ahead, and its night side
-  sunset: { system: 'real:sol', setup: (p) => placeAt(p, { body: 'earth', sun: 0.03, lat: 0.62, wet: false, altM: 40, pitch: 0.02, heading: 0.15 }) },
-  night: { system: 'real:sol', setup: (p) => placeAt(p, { body: 'earth', sun: -0.4, lat: 0.62, wet: false, altM: 60, pitch: -0.08 }) },
+  sunset: { system: 'real:sol', set: { clouds3d: 'sheet', detail: 'low' }, setup: (p) => placeAt(p, { body: 'earth', sun: 0.03, lat: 0.62, wet: false, altM: 40, pitch: 0.02, heading: 0.15 }) },
+  night: { system: 'real:sol', set: { clouds3d: 'sheet', detail: 'low' }, setup: (p) => placeAt(p, { body: 'earth', sun: -0.4, lat: 0.62, wet: false, altM: 60, pitch: -0.08 }) },
   // under Earth's sea by day, shallow and deeper
-  under: { system: 'real:sol', setup: (p) => placeAt(p, { body: 'earth', sun: 0.7, lat: 0.3, wet: true, altM: -6, pitch: 0.05 }) },
-  'under-deep': { system: 'real:sol', setup: (p) => placeAt(p, { body: 'earth', sun: 0.7, lat: 0.3, wet: true, altM: -70, pitch: 0.1 }) },
+  under: { system: 'real:sol', set: { clouds3d: 'sheet', detail: 'low' }, setup: (p) => placeAt(p, { body: 'earth', sun: 0.7, lat: 0.3, wet: true, altM: -6, pitch: 0.05 }) },
+  'under-deep': { system: 'real:sol', set: { clouds3d: 'sheet', detail: 'low' }, setup: (p) => placeAt(p, { body: 'earth', sun: 0.7, lat: 0.3, wet: true, altM: -70, pitch: 0.1 }) },
   // the interiors: aboard the survey ship, on a station's concourse
   ship: { system: MW, setup: onFoot, settle: 5000 },
-  concourse: { system: MW, setup: concourse, settle: 8000 },
+  concourse: { system: MW, setup: concourse, settle: 8000, place: 'concourse' },
   // Continuum's jump, deep in the trip
   jump: { system: 'real:sol', setup: (p) => jumpAt(p, 0.4), settle: 1500 },
   // a combat alert near the station (the HUD's alert held at 1 for the after): subtle
@@ -171,9 +177,9 @@ const grab = (p, frames = 3) => p.evaluate(async (frames) => {
   }));
 }, frames);
 const setGfx = (p, id, v) => p.evaluate(async ([id, v]) => { const G = await import('/src/render/graphics.js'); G.setGfx(id, v); }, [id, v]);
-const snap = (p) => p.evaluate(async () => { const X = await import('/src/render/gpu/post-gl.js'), P = X.gpuPost(); if (P) P.eyeSnap = true; const R = window.__pilot.renderer; if (R && R.gradeMix) R.gradeMix.snap(); });
+const snap = (p) => p.evaluate(async () => { const X = await import('/src/render/gpu/post-gl.js'), P = X.gpuPost(); if (P) P.eyeSnap = true; const Gr = await import('/src/render/grade.js'); Gr.GRADE_MIX.snap(); });
 const eyeNow = (p) => p.evaluate(async () => { const X = await import('/src/render/gpu/post-gl.js'), P = X.gpuPost(); return P ? P.eyeRead() : null; });
-const gradeNow = (p) => p.evaluate(() => { const R = window.__pilot.renderer; return (R && R.stats && R.stats.colorGrade) || null; });
+const gradeNow = (p) => p.evaluate(async () => { const W = await import('/src/walk/walk-card.js'), R = window.__pilot.renderer; if (W.WALK_CARD.last && W.WALK_CARD.last.kind && W.WALK_CARD.grade && window.__pilot.dev.flying == null && !R.coverDrawn) return { walkEnd: W.WALK_CARD.grade, last: W.WALK_CARD.last }; return R && R.stats && R.stats.colorGrade ? { ...R.stats.colorGrade, tail: !!R.tailOnCard, frameOn: window.__pilot.dev.frameOn(), live: window.__gfxLive && window.__gfxLive.renderer } : null; });
 const readbacks = (p) => p.evaluate(() => { const g = window.__pilot.dev.stats().gpuFrame; return g ? { readbacks: g.readbacks, readPixels: g.readPixels, passes: g.passes } : null; });
 const compare = (p, a, b) => p.evaluate(async ([a, b]) => {
   const load = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; });
@@ -222,9 +228,12 @@ try {
     const t0 = Date.now();
     let p;
     try {
-      p = await open(S.system);
+      p = await open(S.system, S.set);
       const where = await S.setup(p);
       await p.waitForTimeout(S.settle ?? 4000);
+      // (the card prepares new programs near a surface while the processor draws: the pictures wait for the card's frame)
+      await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 480000, polling: 500 }).catch(() => console.log(name, ': the card frame did not come on'));
+      if (S.place) await p.waitForFunction((pre) => window.__pilot.walkUI.place.startsWith(pre), S.place, { timeout: 120000, polling: 500 }).catch(() => console.log(name, ': not at', S.place));
       await grab(p, 20);
       await p.evaluate(() => window.__still(true));
       await setGfx(p, 'grade', 0); await snap(p);

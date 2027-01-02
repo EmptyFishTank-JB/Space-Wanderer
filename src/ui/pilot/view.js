@@ -46,6 +46,7 @@ import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
 import { gustShakeCam } from '../../flight/giant-gusts.js';
 import { emptyField, tintOf } from '../../flight/gpu-jump.js';
+import { setGradePlace } from '../../flight/grade-context.js';
 
 export function viewOps(pl) {
   const { data, walk, renderer, profile } = pl; // (the pilot's own objects, fixed for its life)
@@ -409,6 +410,7 @@ export function viewOps(pl) {
    */
   function outside(ctx, eye, R, quiet = false, cover = null) {
     if (!pl.session) return false;
+    setGradePlace(pl.flying ? null : walk.place); // (the walk's place, for the color grade where the walk ends its own picture: grade-end.js)
     const st = pl.session.scene.station;
     // (cover: the interior and the hull the walk drew, a canvas of the picture's size with its alpha, src/walk/render.js: laid over the view inside the card's frame, with the picture's own
     // effects after it there as the flight view has them (frameState.fx); true is returned where the card did, else the walk draws it on the canvas itself, as before)

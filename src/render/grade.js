@@ -105,6 +105,8 @@ export class GradeMix {
   }
   snap() { this.snapNext = true; }
 }
+/** The one grade mix both frame ends share (render-post.js, grade-end.js): one easing whichever ends the picture. */
+export const GRADE_MIX = new GradeMix();
 
 const LUMA = [0.2126, 0.7152, 0.0722];
 /** The white balance's channel multipliers (linear light) for temp and tint, their luminance 1. */

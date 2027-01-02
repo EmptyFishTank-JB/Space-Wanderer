@@ -25,6 +25,12 @@ export function setGradeAlert(a, now = clock()) { alertNow = Number.isFinite(a) 
 /** The alert as last handed over, or 0 once the HUD has not said for half a second (on foot, in a menu: no HUD drawn). window.__gradeAlert (a number) holds it, for the pictures. */
 export const gradeAlert = (now = clock()) => (typeof globalThis.__gradeAlert === 'number' ? clamp01(globalThis.__gradeAlert) : now - alertAt < 500 ? alertNow : 0);
 
+let placeNow = null, placeAt = -Infinity;
+/** The walk's place this frame (view.js, on foot; null at the helm), for the walk's own picture end (grade-end.js). */
+export function setGradePlace(place, now = clock()) { placeNow = place || null; placeAt = now; }
+/** The walk's place as last handed over, or null once not said for half a second. */
+export const gradePlace = (now = clock()) => (now - placeAt < 500 ? placeNow : null);
+
 /** A giant's kind of grade: the ice giant's, Mavis 1102's, or the warm one. */
 export const giantKind = (b) => (b.type === 'ice_giant' ? 'ice' : b.b && b.b.authored === 'mavis' ? 'mavis' : 'warm');
 /** The sunset's weight for the star's cosine over the horizon. */

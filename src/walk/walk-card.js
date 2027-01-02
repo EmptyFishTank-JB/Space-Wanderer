@@ -18,6 +18,7 @@ import { drawDevice } from '../render/gpu/device-canvas.js';
 import { noteCardPicture } from '../render/gpu/card-picture.js';
 import { cpuContext } from '../render/gpu/readback-watch.js';
 import { bloomOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
+import { gradeWalkEnd } from '../flight/grade-end.js';
 
 const MAX_FAILS = 3;
 /** on: the walk's card work (the address's ?walkcard=0 or tools/walk-perf.mjs --off turns it off: the processor's picture as before). last: what the last frame did (the check tool's). */
@@ -74,6 +75,7 @@ function finish(ctx, X, C, F, fx) {
   if (fx.fxaa) { X.fxaa(F); done.fxaa = true; }
   if (fx.sharpen) { X.sharpen(F, SHARPEN_OPTIONS); done.sharpen = true; }
   if (fx.motionBlur) { X.motionBlur(F, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
+  if (X.eye && C.grade) WALK_CARD.grade = gradeWalkEnd(X, C, F, fx.quant); // (the color grade and the eye, before the palette: docs/color-grade/README.md)
   if (fx.quant && C.quant(F, fx.quant)) { frameState.quantDone = true; done.quant = true; }
   const cv = C.present(F);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'copy'; ctx.globalAlpha = 1;

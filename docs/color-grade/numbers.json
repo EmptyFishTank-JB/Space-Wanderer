@@ -1,0 +1,868 @@
+{
+ "card": "SwiftShader (software)",
+ "space": {
+  "where": null,
+  "grade": {
+   "k": 1,
+   "eye": true,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": null,
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 1
+   }
+  },
+  "eye": {
+   "exposure": 1.057,
+   "target": 1.057,
+   "adapted": 0.02175,
+   "light": 0.02175
+  },
+  "eyeAfter": {
+   "exposure": 1.057,
+   "target": 1.057,
+   "adapted": 0.02175,
+   "light": 0.02175
+  },
+  "beforeToAfter": {
+   "meanDiff": 1.23,
+   "meanRgb": [
+    [
+     26.8,
+     29.5,
+     37.7
+    ],
+    [
+     25.9,
+     28.9,
+     38.8
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 33
+  },
+  "ms": {
+   "off": 185.8,
+   "on": 194.6
+  }
+ },
+ "ice": {
+  "where": {
+   "body": "p5",
+   "lon": 2.539,
+   "sunDot": 0.6
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": "ice:1.00:0.00",
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 1
+   }
+  },
+  "eye": {
+   "exposure": 0.996,
+   "target": 0.996,
+   "adapted": 0.22127,
+   "light": 0.22127
+  },
+  "eyeAfter": {
+   "exposure": 0.996,
+   "target": 0.996,
+   "adapted": 0.22127,
+   "light": 0.22127
+  },
+  "beforeToAfter": {
+   "meanDiff": 10.14,
+   "meanRgb": [
+    [
+     87.9,
+     137.8,
+     156.4
+    ],
+    [
+     84.8,
+     138.3,
+     166.6
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 35
+  },
+  "ms": {
+   "off": 391.2,
+   "on": 386.2
+  }
+ },
+ "ice-deep": {
+  "where": {
+   "body": "p5",
+   "lon": 2.539,
+   "sunDot": 0.6
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": "ice:1.00:0.68",
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 0.556
+   }
+  },
+  "eye": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.01816,
+   "light": 0.01816
+  },
+  "eyeAfter": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.01816,
+   "light": 0.01816
+  },
+  "beforeToAfter": {
+   "meanDiff": 10.96,
+   "meanRgb": [
+    [
+     16.4,
+     58.4,
+     70.3
+    ],
+    [
+     27.3,
+     59.9,
+     77.1
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 37
+  },
+  "ms": {
+   "off": 164.2,
+   "on": 267.6
+  }
+ },
+ "mavis": {
+  "where": {
+   "body": "p4",
+   "lon": 5.101,
+   "sunDot": 0.6
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": "mavis:1.00:0.00",
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 1
+   }
+  },
+  "eye": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.06893,
+   "light": 0.06893
+  },
+  "eyeAfter": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.06893,
+   "light": 0.06893
+  },
+  "beforeToAfter": {
+   "meanDiff": 22.55,
+   "meanRgb": [
+    [
+     89.1,
+     70.9,
+     87.6
+    ],
+    [
+     105.1,
+     69.1,
+     65.1
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 34
+  },
+  "ms": {
+   "off": 254.6,
+   "on": 241.4
+  }
+ },
+ "mavis-deep": {
+  "where": {
+   "body": "p4",
+   "lon": 5.101,
+   "sunDot": 0.6
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": "mavis:1.00:0.50",
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 0.675
+   }
+  },
+  "eye": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0,
+   "light": 0
+  },
+  "eyeAfter": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0,
+   "light": 0
+  },
+  "beforeToAfter": {
+   "meanDiff": 5.68,
+   "meanRgb": [
+    [
+     14.8,
+     9.1,
+     8.5
+    ],
+    [
+     20.3,
+     8.7,
+     4.3
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 35
+  },
+  "ms": {
+   "off": 260.8,
+   "on": 309.5
+  }
+ },
+ "sunset": {
+  "failed": "page.evaluate: Target crashed "
+ },
+ "night": {
+  "where": {
+   "body": "earth",
+   "lon": 6.187,
+   "sunDot": -0.38
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 1,
+    "sunset": 0,
+    "giant": null,
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 0.3
+   },
+   "tail": true,
+   "frameOn": true,
+   "live": {
+    "path": "gpu",
+    "reason": "url",
+    "softwareGpu": false,
+    "gpu": "SIMULATED REAL CARD (?gpureal=1)"
+   }
+  },
+  "eye": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.01013,
+   "light": 0.01013
+  },
+  "eyeAfter": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.01013,
+   "light": 0.01013
+  },
+  "beforeToAfter": {
+   "meanDiff": 1.74,
+   "meanRgb": [
+    [
+     4.1,
+     5.6,
+     5.3
+    ],
+    [
+     3.4,
+     5.1,
+     7
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 44
+  },
+  "ms": {
+   "off": 1096.8,
+   "on": 966.6
+  }
+ },
+ "under": {
+  "where": {
+   "body": "earth",
+   "lon": 2.09,
+   "sunDot": 0.7
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": null,
+    "under": 0,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 0.5
+   },
+   "tail": true,
+   "frameOn": true,
+   "live": {
+    "path": "gpu",
+    "reason": "url",
+    "softwareGpu": false,
+    "gpu": "SIMULATED REAL CARD (?gpureal=1)"
+   }
+  },
+  "eye": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.0721,
+   "light": 0.0721
+  },
+  "eyeAfter": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.0721,
+   "light": 0.0721
+  },
+  "beforeToAfter": {
+   "meanDiff": 5.11,
+   "meanRgb": [
+    [
+     14.7,
+     112.5,
+     157.5
+    ],
+    [
+     19.6,
+     116.5,
+     156.3
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 43
+  },
+  "ms": {
+   "off": 643.4,
+   "on": 620.6
+  }
+ },
+ "under-deep": {
+  "where": {
+   "body": "earth",
+   "lon": 2.09,
+   "sunDot": 0.7
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": null,
+    "under": 0.94,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 0.17
+   },
+   "tail": true,
+   "frameOn": true,
+   "live": {
+    "path": "gpu",
+    "reason": "url",
+    "softwareGpu": false,
+    "gpu": "SIMULATED REAL CARD (?gpureal=1)"
+   }
+  },
+  "eye": {
+   "exposure": 1.2,
+   "target": 1.2,
+   "adapted": 0.0008,
+   "light": 0.0008
+  },
+  "eyeAfter": {
+   "exposure": 1.2,
+   "target": 1.2,
+   "adapted": 0.0008,
+   "light": 0.0008
+  },
+  "beforeToAfter": {
+   "meanDiff": 11.56,
+   "meanRgb": [
+    [
+     1,
+     11,
+     75.4
+    ],
+    [
+     6.5,
+     14.4,
+     63.9
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 43
+  },
+  "ms": {
+   "off": 701.9,
+   "on": 745.5
+  }
+ },
+ "ship": {
+  "where": null,
+  "grade": {
+   "k": 1,
+   "eye": true,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": null,
+    "under": null,
+    "walk": "ship",
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 0.12
+   }
+  },
+  "eye": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.00411,
+   "light": 0.00411
+  },
+  "eyeAfter": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.00411,
+   "light": 0.00411
+  },
+  "beforeToAfter": {
+   "meanDiff": 1.98,
+   "meanRgb": [
+    [
+     62.1,
+     64.4,
+     71.9
+    ],
+    [
+     60.6,
+     64.3,
+     73.2
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 37
+  },
+  "ms": {
+   "off": 139.9,
+   "on": 142.5
+  }
+ },
+ "concourse": {
+  "where": null,
+  "grade": {
+   "k": 1,
+   "eye": true,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": null,
+    "under": null,
+    "walk": "ship",
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 0.12
+   },
+   "tail": true,
+   "frameOn": true,
+   "live": {
+    "path": "gpu",
+    "reason": "url",
+    "softwareGpu": false,
+    "gpu": "SIMULATED REAL CARD (?gpureal=1)"
+   }
+  },
+  "eye": {
+   "exposure": 0.9984,
+   "target": 1,
+   "adapted": 0.00542,
+   "light": 0.0054
+  },
+  "eyeAfter": {
+   "exposure": 0.9984,
+   "target": 1,
+   "adapted": 0.00542,
+   "light": 0.0054
+  },
+  "beforeToAfter": {
+   "meanDiff": 0,
+   "meanRgb": [
+    [
+     38.8,
+     39.7,
+     40.5
+    ],
+    [
+     38.8,
+     39.7,
+     40.5
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 37
+  },
+  "ms": {
+   "off": 18.3,
+   "on": 23
+  }
+ },
+ "jump": {
+  "where": null,
+  "grade": {
+   "k": 1,
+   "eye": true,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": null,
+    "under": null,
+    "walk": null,
+    "jump": 1,
+    "alert": 0,
+    "hangar": false,
+    "key": 1
+   }
+  },
+  "eye": {
+   "exposure": 1.0578,
+   "target": 1.0578,
+   "adapted": 0.02173,
+   "light": 0.02173
+  },
+  "eyeAfter": {
+   "exposure": 1.0578,
+   "target": 1.0578,
+   "adapted": 0.02173,
+   "light": 0.02173
+  },
+  "beforeToAfter": {
+   "meanDiff": 3.62,
+   "meanRgb": [
+    [
+     32,
+     31.7,
+     33.9
+    ],
+    [
+     30.8,
+     29.5,
+     37.4
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 32
+  },
+  "ms": {
+   "off": 119.6,
+   "on": 128.8
+  }
+ },
+ "alert": {
+  "where": null,
+  "grade": {
+   "k": 1,
+   "eye": true,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0,
+    "giant": null,
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 1
+   }
+  },
+  "eye": {
+   "exposure": 1.0588,
+   "target": 1.0588,
+   "adapted": 0.02167,
+   "light": 0.02167
+  },
+  "eyeAfter": {
+   "exposure": 1.0588,
+   "target": 1.0588,
+   "adapted": 0.02167,
+   "light": 0.02167
+  },
+  "beforeToAfter": {
+   "meanDiff": 1.33,
+   "meanRgb": [
+    [
+     28.2,
+     31.1,
+     39.6
+    ],
+    [
+     27.1,
+     30.5,
+     40.8
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 34
+  },
+  "alert": {
+   "grade": {
+    "k": 1,
+    "eye": true,
+    "pass": true,
+    "ctx": {
+     "night": 0,
+     "sunset": 0,
+     "giant": null,
+     "under": null,
+     "walk": null,
+     "jump": 0,
+     "alert": 1,
+     "hangar": false,
+     "key": 1
+    }
+   },
+   "afterToAlert": {
+    "meanDiff": 2.5,
+    "meanRgb": [
+     [
+      27.1,
+      30.5,
+      40.8
+     ],
+     [
+      27.9,
+      29.4,
+      38.3
+     ]
+    ],
+    "blackKept": null
+   }
+  },
+  "ms": {
+   "off": 117.6,
+   "on": 119.9
+  }
+ },
+ "strip": {
+  "hall": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.01668,
+   "light": 0.01668
+  },
+  "out": [
+   {
+    "t": 0,
+    "exposure": 2.5,
+    "target": 1,
+    "adapted": 0.01668,
+    "light": 0.12151
+   },
+   {
+    "t": 0.25,
+    "exposure": 2.466,
+    "target": 1,
+    "adapted": 0.027,
+    "light": 0.12151
+   },
+   {
+    "t": 0.5,
+    "exposure": 1.9812,
+    "target": 1,
+    "adapted": 0.03888,
+    "light": 0.12151
+   },
+   {
+    "t": 1,
+    "exposure": 1.4803,
+    "target": 1,
+    "adapted": 0.06319,
+    "light": 0.12151
+   },
+   {
+    "t": 2,
+    "exposure": 1.1378,
+    "target": 1,
+    "adapted": 0.09798,
+    "light": 0.12151
+   },
+   {
+    "t": 4,
+    "exposure": 1.0141,
+    "target": 1,
+    "adapted": 0.11871,
+    "light": 0.12151
+   }
+  ],
+  "back": [
+   {
+    "t": 0,
+    "exposure": 0.308,
+    "target": 1,
+    "adapted": 0.11871,
+    "light": 0.01668
+   },
+   {
+    "t": 0.5,
+    "exposure": 0.3603,
+    "target": 1,
+    "adapted": 0.09141,
+    "light": 0.01668
+   },
+   {
+    "t": 1,
+    "exposure": 0.4127,
+    "target": 1,
+    "adapted": 0.07289,
+    "light": 0.01668
+   },
+   {
+    "t": 2,
+    "exposure": 0.5143,
+    "target": 1,
+    "adapted": 0.05052,
+    "light": 0.01668
+   },
+   {
+    "t": 4,
+    "exposure": 0.6869,
+    "target": 1,
+    "adapted": 0.03118,
+    "light": 0.01668
+   },
+   {
+    "t": 8,
+    "exposure": 0.8871,
+    "target": 1,
+    "adapted": 0.02036,
+    "light": 0.01668
+   }
+  ]
+ }
+}
