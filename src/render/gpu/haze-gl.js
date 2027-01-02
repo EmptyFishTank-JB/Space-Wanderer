@@ -9,6 +9,7 @@
 // drawn: the caller draws the same haze on the processor, and three failures in a row turn the card's haze off until a reload.
 import { buildHaze, hazeDims, hazeWorld, hazeTexels, HazeWorld, hazeBlobs, hazeCount, STRIDE, HAZE_P, HAZE_Q, HAZE_DN, HAZE_D0, HAZE_A, HAZE_NEAR } from '../haze.js';
 import { mapGl, mapGlSized, mapGlGeneration } from './mapgl.js';
+import { buildProgram } from './shader-build.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
 
 /** A buffer write's cost counted as this many bytes sent (a join that sends no more than this saves a call), and the most calls a buffer. */
@@ -123,21 +124,8 @@ void main() {
   o = texture(uTex, pic / (vec2(textureSize(uTex, 0)) * uPic.z));
 }`;
 
-function shader(gl, type, src, what) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the haze's ${what}: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
 function program(gl, vs, fs, what, attribs = null) {
-  const p = gl.createProgram();
-  gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, `${what} vertex shader`));
-  gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, `${what} shader`));
-  if (attribs) attribs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the haze's ${what}: ${gl.getProgramInfoLog(p)}`);
-  return p;
+  return buildProgram(gl, vs, fs, `the haze's ${what}`, { attribs, lostOk: true }); // (the warm-up's kicked program where it kicked one: shader-build.js)
 }
 
 export class GpuHaze {
