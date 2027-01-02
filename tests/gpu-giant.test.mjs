@@ -66,8 +66,8 @@ test('the block: the layout, every number the field and the frame hold, read bac
     for (const [k, T] of [['T0', S.T0], ['T1', S.T1], ['T2', S.T2], ['LD', S.Ld]]) { const v = U.head[k]; assert.ok(Math.abs(Math.hypot(v[0], v[1], v[2]) - 1) < 1e-3, `|${k}| a unit vector (the view's axes as the world makes them)`); near(v[0], dotv(T, cam.f), `${k} forward`); near(v[1], dotv(T, cam.r), `${k} right`); near(v[2], dotv(T, cam.u), `${k} up`); }
     // the phases, vortices, chains, flashes
     FR.ph.forEach((P, q) => { const h = U.head[q ? 'PH1' : 'PH0']; near(h[0], P.a, 'age'); near(h[1], P.w, 'weight'); near(h[2], P.ox, 'ox'); near(h[3], P.oy, 'oy'); near(U.head.PHZ[q], P.oz, 'oz'); });
-    assert.equal(U.vort.length, FR.card.vs.length); assert.equal(U.chains.length, GF.chains.length); assert.equal(U.flashes.length, S.storms.length); // (the card's vortices are its frame's, the storms as their lives have them: storm-life.js, 2027-01-02)
-    FR.card.vs.forEach((F, q) => { const v = F.v; // (the card's frame's vortices, their life and outbreak in the processor's eye and wall slots: storm-life.js, 2027-01-02)
+    assert.equal(U.vort.length, FR.card.packed.length); assert.equal(U.chains.length, GF.chains.length); assert.equal(U.flashes.length, S.storms.length); // (the card's vortices are its frame's, the storms as their lives have them: storm-life.js, 2027-01-02)
+    FR.card.packed.map((k) => FR.card.vs[k]).forEach((F, q) => { const v = F.v; // (the card's frame's vortices the eye sees, gpu-giant.js seenVortices, their life and outbreak in the processor's eye and wall slots: storm-life.js, 2027-01-02)
       const u = U.vort[q];
       [v.lat, F.lonC, v.w, v.chiK, v.om0, v.sgn, v.k, v.ob, v.armK, v.main ? 1 : 0, F.cs, F.sn, F.c2, F.s2, v.lon0, v.great ? 1 : 0].forEach((x, i) => near(u[i], x, `vortex ${q} slot ${i}`)); // (slots 6-7 life and outbreak; 15 the great storm's flag, now that the card's list may hold it: 2027-01-02)
     });

@@ -76,7 +76,13 @@ const HEAT = { jupiter: 1, saturn: 0.9, uranus: 0.15, neptune: 0.8, mavis: 1, ma
 const bit = (a, b, c, f) => hash(Math.floor(hash(a, b, c) * 2147483647), f, c ^ 0x5bd1);
 
 /** A weather's settings for its storms' lives: { seed, heat, rate (its look's births against a giant's), ice, gws (null or { period }), mainCycle }. */
+const configs = new WeakMap();
 export function lifeConfig(W) {
+  let C = configs.get(W);
+  if (!C) { C = makeConfig(W); configs.set(W, C); }
+  return C;
+}
+function makeConfig(W) {
   const L = W.life || {}, id = W.id || '', gen = id.startsWith('gen:'), ice = !!(W.methane || W.ice || W.referenceTempK <= 90);
   const seed = W.lifeSeed ?? strHash(`${id}:life`);
   const heat = L.heat ?? HEAT[id] ?? (gen ? (ice ? 0.5 : 0.6 + 0.5 * hash(seed, 3, 7)) : 0.8);
@@ -167,16 +173,29 @@ function keepClear(W, cfg) {
  * The births of tier ti in epochs e0..e1 (inclusive): [{ id, tier, b (s), L (life, s), d (its end), lat, lon0, om (drift rad/s), wMax, kind, name, sign, merge,
  * outbreak, hash }]. Each (tier, cell, epoch, sort) its own seed: a Poisson draw at the cell's rate, then each birth's part of the cell, place, size, life and drift.
  */
+const SORTS = ['anti', 'cyc', 'out'];
+const drawsOf = new WeakMap();
+/** The (cell, sort) pairs of tier ti that form storms at all on weather W: { c, sort, key, lam, p0 (the chance of none) }, kept with the weather. */
+function draws(W, ti) {
+  let D = drawsOf.get(W);
+  if (!D) { D = []; drawsOf.set(W, D); }
+  if (D[ti]) return D[ti];
+  const cfg = lifeConfig(W), P = lifeProfile(W), T = TIERS[ti], rates = cfg.ice ? T.ice : T.gas, k = cfg.rate * cfg.heat * (T.E / DAY), out = [];
+  for (let c = 0; c < CELLS; c++) for (let si = 0; si < 3; si++) {
+    const sort = SORTS[si], lam = k * rates[sort] * P.cell[c][sort];
+    if (lam >= 1e-6) out.push({ c, sort, key: c * 16 + ti * 4 + si, lam, p0: Math.exp(-lam) });
+  }
+  return (D[ti] = out);
+}
 export function birthsIn(W, ti, e0, e1) {
-  const cfg = lifeConfig(W), P = lifeProfile(W), T = TIERS[ti], rates = cfg.ice ? T.ice : T.gas, clear = keepClear(W, cfg), out = [];
-  const k = cfg.rate * cfg.heat * (T.E / DAY);
+  const cfg = lifeConfig(W), P = lifeProfile(W), T = TIERS[ti], clear = keepClear(W, cfg), out = [], DR = draws(W, ti);
   for (let e = e0; e <= e1; e++) {
-    for (let c = 0; c < CELLS; c++) {
+    for (let q = 0; q < DR.length; q++) {
+      const { c, sort, key, lam, p0 } = DR[q], u = bit(e, key, cfg.seed, 1);
+      if (u <= p0) continue; // (none: most draws)
       const C = P.cell[c];
-      for (const [si, sort] of [[0, 'anti'], [1, 'cyc'], [2, 'out']]) {
-        const lam = k * rates[sort] * C[sort];
-        if (lam < 1e-6) continue;
-        const key = c * 16 + ti * 4 + si, n = poisson(lam, bit(e, key, cfg.seed, 1));
+      {
+        const n = poisson(lam, u);
         for (let j = 0; j < n; j++) {
           const f = (q) => bit(e, key * 8 + j, cfg.seed, q);
           // (where in the cell: its parts weighted by this sort's own physics)

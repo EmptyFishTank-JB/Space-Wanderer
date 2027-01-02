@@ -240,17 +240,18 @@ export function flowFrame(GF, wt, mt, altKm, FR = null) {
  * seeded ovals, each with k (how strong its look: it fades into the band as it dies) and ob (its outbreak's brightness). Read by the card's block (gpu-giant.js),
  * the cloud map's and the system map's face (unlitAt with the card's storms). Its vortices' objects are kept from frame to frame.
  */
+const LIFE_V = { main: false, drift: 0, eyeK: 0, wallK: 0.5, armK: 0.7 }; // (a lifecycle storm's processor-side settings: a seeded oval's)
 function cardFrame(GF, FR, wt, mt) {
   const C = FR.card || (FR.card = { vs: [], pool: [], cardFrame: true, csp: null });
   C.ph = FR.ph; C.nrm = FR.nrm; C.kh = FR.kh; C.khT = FR.khT; C.mer = FR.mer; C.polN = FR.polN; C.polS = FR.polS; C.relX = FR.relX; C.wt = wt; C.mt = mt; C.csp = null;
   const vs = C.vs, W = GF.W, R = GF.R, L = GF.look;
   vs.length = 0;
-  const put = (src, lat, w, lonC, V, k, ob, extra) => {
+  const put = (src, lat, w, lonC, V, k, ob, life) => {
     const F = C.pool[vs.length] || (C.pool[vs.length] = { v: {} }), v = F.v;
-    for (const key in v) delete v[key];
-    Object.assign(v, src, extra);
     v.lat = lat; v.w = w; v.V = V; v.om0 = V / (w * R * 1000); v.sgn = V < 0 ? -1 : 1; v.k = k; v.ob = ob;
-    if (!src.great) v.chiK = L.vortexK * (src.main ? 1 : 0.5) * (Math.abs(V) / GF.Uref) * w * R * 0.5 * v.sgn;
+    v.drift = src.drift || 0; v.eyeK = src.eyeK; v.wallK = src.wallK; v.armK = src.armK; v.main = !!src.main; v.great = src.great || null;
+    v.lon0 = life ? life.hash * TAU : src.lon0; v.kind = life ? life.kind : null; v.hash = life ? life.hash : null; v.life = life || null;
+    v.chiK = src.great ? src.chiK : L.vortexK * (src.main ? 1 : 0.5) * (Math.abs(V) / GF.Uref) * w * R * 0.5 * v.sgn;
     F.lonC = wrap(lonC); F.spin = (v.om0 * wt) % TAU; F.cs = Math.cos(-F.spin); F.sn = Math.sin(-F.spin); F.c2 = Math.cos(2 * F.spin); F.s2 = Math.sin(2 * F.spin);
     vs.push(F);
   };
@@ -260,7 +261,7 @@ function cardFrame(GF, FR, wt, mt) {
     else if (v.main) { const M = mainNow(W, mt); if (M.k > 0.01 || M.ob > 0.01) put(v, M.lat, M.w, M.lon, v.V, M.k, M.ob, null); }
   }
   for (const s of lifeStorms(W, mt)) {
-    put({ main: false, drift: 0, eyeK: 0, wallK: 0.5, armK: 0.7 }, s.lat, s.w, s.lon, s.windMS, s.k, s.ob, { lon0: s.hash * TAU, kind: s.kind, hash: s.hash, life: s });
+    put(LIFE_V, s.lat, s.w, s.lon, s.windMS, s.k, s.ob, s);
   }
   return C;
 }

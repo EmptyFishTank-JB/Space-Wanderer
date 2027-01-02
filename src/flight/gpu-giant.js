@@ -142,7 +142,11 @@ export function packGiant(run, view, out = new Float32Array(GIANT_FLOATS)) {
   const flags = (S.halo ? GFLAG.HALO : 0) | (S.tex && S.tex.glowC ? GFLAG.GLOW : 0) | (L.stormPaint === 'bake' ? GFLAG.BAKE : 0) | (S.limbW ? GFLAG.LIMB : 0);
   put(HEAD.RIM, ...L.rim, 0);
   put(HEAD.LIMB, ...(S.limbW || ZERO), 0);
-  put(HEAD.EDGE, ...GF.edge, FR.vs.length);
+  // (the vortices the eye can see anything of: one past the limb by more than its reach (its wake, its collar: 12 of its widths) left out, so the pixels' loop over them
+  // is as short as the storms in view; the cloud map, with no eye, keeps them all; storm-life.js, 2027-01-02)
+  const keep = seenVortices(FR, ax(S.T0), ax(S.T1), ax(S.T2), [S.ocf / R, S.ocr / R, S.ocu / R]);
+  if (FR.cardFrame) FR.packed = keep;
+  put(HEAD.EDGE, ...GF.edge, keep.length);
   put(HEAD.TROUGH, ...GF.trough, GF.chains.length);
   put(HEAD.PAL, GF.chi0, GF.iSpan, GF.sPol0, GF.sPol1);
   put(HEAD.POL, FR.polN, FR.polS, FR.khT, S.storms.length);
@@ -152,19 +156,34 @@ export function packGiant(run, view, out = new Float32Array(GIANT_FLOATS)) {
   put(HEAD.AIR2, S.atmo || 0, 0, 0, 0);
   const [P0, P1] = FR.ph;
   put(HEAD.PH0, P0.a, P0.w, P0.ox, P0.oy); put(HEAD.PH1, P1.a, P1.w, P1.ox, P1.oy); put(HEAD.PHZ, P0.oz, P1.oz, 0, 0);
-  FR.vs.forEach((F, q) => {
-    const v = F.v, at = VORT_AT + q * 4;
+  const SV = vecsOf(GF, FR);
+  keep.forEach((k, q) => {
+    const F = FR.vs[k], v = F.v, at = VORT_AT + q * 4;
     put(at, v.lat, F.lonC, v.w, v.chiK); put(at + 1, v.om0, v.sgn, v.k ?? 1, v.ob ?? 0); // (its life and its outbreak: storm-life.js)
     put(at + 2, v.armK, v.main ? 1 : 0, F.cs, F.sn); put(at + 3, F.c2, F.s2, v.lon0, v.great ? 1 : 0);
     if (v.great) put(HEAD.GREAT, v.great.eye, v.great.wall, v.great.arms, v.great.pitch);
   });
   // (each storm's look on the card: its kind, its wake's speed and side, a hash; giant-storm.js)
-  vecsOf(GF, FR).forEach((a, q) => put(STORM_AT + q, ...a));
+  keep.forEach((k, q) => put(STORM_AT + q, ...SV[k]));
   // the auroras (card only: the processor draws none; the cloud map, packMapBlock, has no world and so none)
   auroraVec4s(S.b ? auroraOf(S.b) : null, FR.mt || 0).forEach((a, i) => put(HEAD.AUR0 + i, ...a));
   GF.chains.forEach((c, q) => { const at = CHAIN_AT + q * 2; put(at, c.lat, c.del, c.lam, c.chiK); put(at + 1, FR.kh[q], c.s, 0, 0); });
   S.storms.forEach((s, q) => { const at = FLASH_AT + q * 2; put(at, s[0], s[1], s[2], s[3]); put(at + 1, s[4], 0, 0, 0); });
   return out;
+}
+
+/**
+ * The indices of a frame's vortices the eye sees anything of: the eye's place from the ball's middle (oc, in its radius, the view's axes) and the ball's axes (T0..T2, the
+ * view's); a vortex whose middle is past the limb by more than 12 of its widths of arc is left out. Inside the ball or with no eye (the cloud map): all.
+ */
+export function seenVortices(FR, T0, T1, T2, oc) {
+  const e = [dot(oc, T0), dot(oc, T1), dot(oc, T2)], d = Math.hypot(e[0], e[1], e[2]), all = FR.vs.map((_, q) => q);
+  if (!(d > 1.0001)) return all;
+  const th = Math.acos(1 / d);
+  return all.filter((q) => {
+    const F = FR.vs[q], v = F.v, cl = Math.cos(v.lat), c = (cl * Math.cos(F.lonC) * e[0] + cl * Math.sin(F.lonC) * e[1] + Math.sin(v.lat) * e[2]) / d;
+    return Math.acos(Math.max(-1, Math.min(1, c))) <= th + 12 * v.w + 0.05;
+  });
 }
 
 const tabs = new WeakMap();

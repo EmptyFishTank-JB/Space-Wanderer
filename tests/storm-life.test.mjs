@@ -201,3 +201,13 @@ test('lightning follows the storms\' lives: a newborn outbreak a hotspot in the 
   if (la) { assert.ok(la.act < 0.2); assert.ok(lifeAt(W, la.lat, la.lon, tA).storm < 0.5); }
   assert.ok(lo || la);
 });
+
+test('the card packs only the vortices the eye sees anything of (the pixels\' loop as short as the storms in view); with no eye (the cloud map), all', async () => {
+  const { seenVortices } = await import('../src/flight/gpu-giant.js');
+  const mk = (lat, lon, w) => ({ v: { lat, w }, lonC: lon });
+  const FR = { vs: [mk(0, 0, 0.03), mk(0, Math.PI, 0.03), mk(0.2, 1.4, 0.03), mk(0, Math.PI, 0.2)] }, T0 = [1, 0, 0], T1 = [0, 1, 0], T2 = [0, 0, 1];
+  // (the eye 3 radii out over longitude 0: the near storm kept, the far one left out, one just past the limb kept for its wake, a big one opposite kept for its reach)
+  assert.deepEqual(seenVortices(FR, T0, T1, T2, [3, 0, 0]), [0, 2, 3]);
+  assert.deepEqual(seenVortices({ vs: [mk(0, Math.PI, 0.03), mk(0, Math.PI, 0.3)] }, T0, T1, T2, [3, 0, 0]), [1]);
+  assert.deepEqual(seenVortices(FR, T0, T1, T2, [0, 0, 0]), [0, 1, 2, 3]);
+});
