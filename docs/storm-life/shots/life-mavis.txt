@@ -1,0 +1,27 @@
+mavis: every 30 game days from mission time 958022642 s (storm-life.js)
+day 0: the weather's storm permanent; 1 lifecycle storms
+  WHITE OVAL          -41.4 lat  27 lon  w 0.018  k 0.17 ob 0.00  decaying 8.4 of 9 days  lightning 0.02
+day 30: the weather's storm permanent; 1 lifecycle storms
+  OUTBREAK             43.9 lat  83 lon  w 0.016  k 0.91 ob 1.00  outbreak 0.3 of 2 days  lightning 1.00
+day 60: the weather's storm permanent; 0 lifecycle storms
+day 90: the weather's storm permanent; 3 lifecycle storms
+  WHITE OVAL          -46.7 lat 328 lon  w 0.048  k 1.00 ob 0.00  mature   21.5 of 64 days  lightning 0.10
+  OUTBREAK             68.2 lat 279 lon  w 0.024  k 0.85 ob 0.80  outbreak 2.0 of 3 days  lightning 0.96
+  WHITE OVAL          -45.4 lat 358 lon  w 0.031  k 0.61 ob 0.00  decaying 8.1 of 9 days  lightning 0.06
+day 120: the weather's storm permanent; 1 lifecycle storms
+  WHITE OVAL          -46.7 lat 318 lon  w 0.045  k 0.87 ob 0.00  decaying 51.5 of 64 days  lightning 0.09
+day 150: the weather's storm permanent; 0 lifecycle storms
+day 180: the weather's storm permanent; 1 lifecycle storms
+  OUTBREAK             57.8 lat 298 lon  w 0.031  k 0.58 ob 0.65  outbreak 1.5 of 2 days  lightning 0.77
+day 210: the weather's storm permanent; 0 lifecycle storms
+day 240: the weather's storm permanent; 1 lifecycle storms
+  WHITE OVAL          -40.1 lat 310 lon  w 0.031  k 1.00 ob 0.00  mature   3.1 of 8 days  lightning 0.10
+day 270: the weather's storm permanent; 2 lifecycle storms
+  WHITE OVAL          -42.9 lat 351 lon  w 0.041  k 1.00 ob 0.00  mature   2.2 of 8 days  lightning 0.10
+  OUTBREAK             48.6 lat 261 lon  w 0.026  k 1.00 ob 0.94  outbreak 1.0 of 2 days  lightning 1.00
+day 300: the weather's storm permanent; 2 lifecycle storms
+  WHITE OVAL          -40.0 lat 123 lon  w 0.034  k 1.00 ob 0.00  mature   2.6 of 8 days  lightning 0.10
+  OUTBREAK              2.2 lat  34 lon  w 0.013  k 0.37 ob 1.00  outbreak 0.2 of 3 days  lightning 1.00
+day 330: the weather's storm permanent; 1 lifecycle storms
+  OUTBREAK            -56.2 lat 279 lon  w 0.034  k 0.44 ob 0.58  outbreak 2.4 of 3 days  lightning 0.69
+day 360: the weather's storm permanent; 0 lifecycle storms

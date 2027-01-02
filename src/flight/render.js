@@ -30,6 +30,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
+import { lifeStorms, mainNow } from './storm-life.js';
 import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS, deepChance, superChance, deepDist, lightningOf, bgChance, bgDist, GAP_KM, spiderChance, spiderDist, cloudGlows, glowThunder, HEAR_KM, warmGrowWorker } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
@@ -328,11 +329,25 @@ export const weatherTime = (o) => (o.wt != null ? o.wt : o.scene && o.scene.wlea
  * time mt) and along the bands, each lit for a moment, a fresh draw each eighth of a second (of t).
  */
 function stormFlashes(b, mt, t) {
-  const Wx = weatherOf(b), S = Wx.storm, tick = Math.floor(t * 8), out = [], seed = (b.seed || 1) % 997;
-  const slon = S.longitude + S.driftRadS * mt, G = greatOf(Wx);
+  const Wx = weatherOf(b), tick = Math.floor(t * 8), out = [], seed = (b.seed || 1) % 997;
+  // (the weather's storm as its life has it, and the lifecycle storms' lightning: a newborn outbreak a hotspot; storm-life.js, 2027-01-02)
+  const M = mainNow(Wx, mt), mk = Math.min(1, Math.max(M.k, 1.2 * M.ob)), slon = M.lon, G = greatOf(Wx), LS = lifeStorms(Wx, mt);
+  let actSum = 0;
+  for (const L of LS) actSum += L.act;
   for (let k = 0; k < 10; k++) {
-    if (hash(tick, 60 + k, seed) > (G && k >= 4 && k < 8 ? 0.7 : 0.45)) continue;
+    const mainCell = k < 6 && !(G && k >= 4), jetCell = !mainCell && !(G && k >= 4 && k < 8);
+    if (hash(tick, 60 + k, seed) > (G && k >= 4 && k < 8 ? 0.7 : mainCell ? 0.45 * mk : jetCell && actSum > 0 ? Math.min(0.85, 0.45 + 0.5 * actSum) : 0.45)) continue;
     let lat, lon;
+    // (a jet's cell goes to a lifecycle storm, by how much lightning each has, as often as they have it)
+    if (jetCell && actSum > 0 && hash(tick, 65 + k, seed) < Math.min(0.9, actSum)) {
+      let pick = hash(tick, 85 + k, seed) * actSum, L = LS[0];
+      for (const x of LS) { pick -= x.act; L = x; if (pick <= 0) break; }
+      const r = 0.2 + 0.7 * hash(tick, 70 + k, seed), th = hash(tick, 80 + k, seed) * TAU;
+      lat = L.lat + r * Math.sin(th) * L.w; lon = L.lon + (r * Math.cos(th) * 1.25 * L.w) / Math.max(0.1, Math.cos(lat));
+      const cl = Math.cos(lat), size = 0.0012 + hash(tick, 90 + k, seed) * 0.0028;
+      out.push([cl * Math.cos(lon), cl * Math.sin(lon), Math.sin(lat), (size * size) / 2, 0.35 + 0.5 * hash(tick, 95 + k, seed) * Math.min(1, 0.5 + L.act)]);
+      continue;
+    }
     if (G && k >= 4 && k < 8) {
       // (a great storm's: in its eyewall, or out along a spiral band's crest; greatstorm.js)
       const c = greatCenter(G, mt), wallK = hash(tick, 75 + k, seed) < 0.6, th = hash(tick, 80 + k, seed) * TAU;
@@ -343,7 +358,7 @@ function stormFlashes(b, mt, t) {
     } else if (k < 6) {
       // (in the wall round the eye, 0.4 to 0.8 of its width out)
       const r = 0.4 + 0.4 * hash(tick, 70 + k, seed), th = hash(tick, 80 + k, seed) * TAU;
-      lat = S.latitude + r * Math.sin(th) * S.width; lon = slon + (r * Math.cos(th) * 1.5 * S.width) / Math.max(0.1, Math.cos(lat));
+      lat = M.lat + r * Math.sin(th) * M.w; lon = slon + (r * Math.cos(th) * 1.5 * M.w) / Math.max(0.1, Math.cos(lat));
     } else {
       const jet = Wx.jets[k % Wx.jets.length];
       lat = jet.latitude + (hash(tick, 70 + k, seed) - 0.5) * jet.width; lon = hash(tick, 80 + k, seed) * TAU;

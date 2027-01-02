@@ -1028,3 +1028,17 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   what it drew before.
 - **The effect's tier is the preset's BLOOM**, with no setting of its own: LOW keeps the engines' part and drops the field shell and the ripple.
 - **The model instance record is 13 texels** (texel 12: the field, the ripple, the nozzles' heat, the hull's length).
+## 2027-01-02: the giants' storms as lives (docs/storm-life/README.md)
+
+- **Storms form where the physics lets them, chance picks among that** (the owner: "naturally form the storms or ... rng?"): birth rates by latitude from the band shear (anticyclones
+  in the anticyclonic shear, cyclones in the cyclonic, none at the equator), the water deck's moist convection (the outbreaks, the lightning) and the giant's internal heat.
+  `src/flight/storm-life.js`.
+- **Each storm lives**: born an outbreak (bright, a lightning hotspot), grows, drifts with its band, may merge, fades back into the band and dies. **Lifetimes are a twelfth of the
+  real ones** (a small oval 3-10 game days, a medium one 20-80, an ice giant's dark spot 60-200; Saturn's great white storm every game year), so weeks of play see change.
+- **A function of mission time, never stepped**: epochs and cells with their own seeds, each life a closed form, mergers settled by mutual earliest meeting (local, so any chunk
+  and any jump give the same storms). At most 12 lifecycle storms at once.
+- **Painted storms are permanent landmarks, the painting the base**: Mavis 1102's white spot and great storm, Jupiter's Great Red Spot, Saturn's polar storm, the ice giant's and
+  Uranus's spots. Neptune's Great Dark Spot and a generated giant's storm cycle (`storm.life: 'cycle'`). A great storm is permanent. A look can thin its storms (`life.rate`).
+- **Card only for the look**: the card's frame (`FR.card`) carries the lives; the processor's giant keeps its field's seeded ovals. The weather (air, lightning, storm finder) is
+  shared, so both renderers' air and lightning follow the lives.
+

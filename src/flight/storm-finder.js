@@ -4,12 +4,14 @@
 // near you, the deep flashes, the walking ones, all by how stormy the air is). The same model the flight's weather, its clouds (giantflow.js vortices)
 // and its lightning (render.js stormFlashes) read, at the same mission time; so a storm marked on the system map is where the flight has it.
 //
-// A storm's target id: `storm:<bodyId>:storm` or `storm:<bodyId>:great`. Pure.
+// A storm's target id: `storm:<bodyId>:storm`, `storm:<bodyId>:great` or, for a storm of the giant's lifecycle (storm-life.js: born, living, merging, dying;
+// 2027-01-02), `storm:<bodyId>:L<its id>` (gone when it dies: the target is lost). The weather's storm is listed while its life has it (a painted one always). Pure.
 import { v3, solid, atLatLon, fromBody } from './world3d.js';
 import { weatherOf, greatOf } from './atmosphere.js';
 import { greatAt, greatCenter } from './greatstorm.js';
 import { lightningOf, deepChance, bgChance, spiderChance } from './lightning3d.js';
 import { fmtLatLon } from './geo.js';
+import { lifeStorms, mainNow, stormy } from './storm-life.js';
 
 const TAU = Math.PI * 2, DEG = 180 / Math.PI;
 const wrap = (a) => ((a % TAU) + TAU) % TAU;
@@ -41,10 +43,11 @@ export function giantStorms(b, mt = 0) {
   const W = weatherOf(b), out = [];
   if (!W) return out;
   const full = flashesPerMin(W, 1, 0);
-  const S = W.storm;
-  if (S) {
-    const lat = S.latitude, lon = wrap(S.longitude + S.driftRadS * mt), perMin = flashesPerMin(W, 1, lat);
-    out.push({ id: `storm:${b.id}:storm`, which: 'storm', kind: 'storm', name: W.storm.name || (b.type === 'ice_giant' ? 'Dark storm' : 'Storm'), body: b.id, lat, lon, widthKm: Math.round(2 * 1.5 * S.width * b.R), windMS: Math.abs(S.windMS), storm: 1, perMin, strength: Math.min(1, perMin / full) });
+  const S = W.storm, M = S ? mainNow(W, mt) : null;
+  if (S && M.alive) {
+    // (as its life has it: a painted storm always full and where its drift takes it; one that cycles only while alive, as strong as it is; storm-life.js)
+    const st = Math.min(1, Math.max(M.k, M.ob)), lat = M.lat, lon = wrap(M.lon), perMin = flashesPerMin(W, st, lat);
+    out.push({ id: `storm:${b.id}:storm`, which: 'storm', kind: 'storm', name: W.storm.name || (b.type === 'ice_giant' ? 'Dark storm' : 'Storm'), body: b.id, lat, lon, widthKm: Math.round(2 * 1.5 * M.w * b.R), windMS: Math.abs(S.windMS) * st, storm: st, perMin, strength: Math.min(1, perMin / full), ...(S.life === 'cycle' ? { ageS: M.age } : null) });
   }
   const G = greatOf(W);
   if (G) {
@@ -56,8 +59,16 @@ export function giantStorms(b, mt = 0) {
     const perMin = flashesPerMin(W, st, c.lat);
     out.push({ id: `storm:${b.id}:great`, which: 'great', kind: 'great storm', name: G.name || 'Great storm', body: b.id, lat: c.lat, lon: wrap(c.lon), aimLat: c.lat + Math.sign(c.lat || 1) * rBest * G.width, aimLon: wrap(c.lon), where: 'in its eyewall', widthKm: Math.round(2 * 2 * G.width * b.R), windMS: Math.abs(G.windMS), storm: st, perMin, strength: Math.min(1, perMin / full) });
   }
+  // the storms of its lifecycle (storm-life.js): white ovals, barges, cyclones, dark spots, outbreaks, a great white storm; each with its age
+  for (const L of lifeStorms(W, mt)) {
+    if (Math.max(L.k, L.ob) < 0.2) continue; // (too faint to find: forming or gone)
+    const st = stormy(L), perMin = flashesPerMin(W, st, L.lat), ns = L.lat < 0 ? 'S' : 'N';
+    out.push({ id: `storm:${b.id}:L${L.id}`, which: `L${L.id}`, kind: L.name.toLowerCase(), name: `${L.name} ${Math.round(Math.abs(L.lat) * DEG)}${ns}`, body: b.id, lat: L.lat, lon: wrap(L.lon), widthKm: Math.round(2 * 1.25 * L.w * b.R), windMS: Math.abs(L.windMS), storm: st, perMin, strength: Math.min(1, perMin / full), ageS: L.age, phase: L.phase, life: true });
+  }
   return out;
 }
+/** A storm's age for its lines: "3 days old" (a storm of the lifecycle, or the weather's storm where it cycles), '' for a permanent one. */
+export const ageText = (s) => (s.ageS == null ? '' : s.ageS < 86400 ? `${Math.max(1, Math.round(s.ageS / 3600))} hours old` : `${Math.round(s.ageS / 86400)} days old`);
 
 /**
  * A storm's place: its body-fixed direction (n, as relief()'s) and where it is in space now (p, km: at the 1 bar level over it, turned with the world). aim: where
@@ -78,7 +89,7 @@ export function stormsIn(scene, known = null) {
 /** A storm's lines for the map's panel and the target: [name, kind, its lightning, its winds and size, where it is]. */
 export function stormLines(b, s) {
   return [
-    s.name, `${s.kind} · ${b.name}`,
+    s.name, `${s.kind}${s.phase && s.phase !== 'mature' ? ` (${s.phase})` : ''}${ageText(s) ? ` · ${ageText(s)}` : ''} · ${b.name}`,
     `lightning about ${Math.max(1, Math.round(s.perMin))} a minute ${s.where || 'inside'}`,
     `winds ${Math.round(s.windMS)} m/s · ${s.widthKm.toLocaleString('en-US')} km across`,
     `at ${fmtLatLon(s.lat * DEG, ((s.lon * DEG + 180) % 360) - 180, 1)}`,
@@ -87,10 +98,10 @@ export function stormLines(b, s) {
 
 /** A storm target's info, as the pilot's targetInfo gives a target ({ name, kind, kindLabel, p, R, storm }), or null (no such world or storm). */
 export function stormTarget(scene, id) {
-  const m = /^storm:(.+):(storm|great)$/.exec(String(id || ''));
+  const m = /^storm:(.+):(storm|great|L[0-9a-z]+)$/.exec(String(id || ''));
   const b = m && scene.byId[m[1]];
   const s = b ? giantStorms(b, scene.mt || 0).find((x) => x.which === m[2]) : null;
   if (!s) return null;
   const { p } = stormPlace(b, s, true); // (where its lightning is: a great storm's eyewall)
-  return { name: s.name, kind: 'storm', kindLabel: `${s.kind} · lightning ${Math.max(1, Math.round(s.perMin))} a minute${s.where ? ` ${s.where}` : ''} · in the clouds of ${b.name}`, p, R: 0, storm: s };
+  return { name: s.name, kind: 'storm', kindLabel: `${s.kind}${ageText(s) ? ` (${ageText(s)})` : ''} · lightning ${Math.max(1, Math.round(s.perMin))} a minute${s.where ? ` ${s.where}` : ''} · in the clouds of ${b.name}`, p, R: 0, storm: s };
 }
