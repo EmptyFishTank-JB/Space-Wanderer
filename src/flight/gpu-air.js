@@ -44,9 +44,11 @@ export const FRAME_FLOATS = UI.N * 4;
  * The air's fog map (card only, docs/air-occlusion/README.md): each ray of the march asked, once a frame after the air's pass, for what the air before a point n distances along it lets through (rgb)
  * and scatters toward the eye (0..255), the march's own cloud and the clear air's aerial perspective together, as the air's pass lays them on a hull at that distance. The distances are log spaced,
  * s0 km to s1 km (past the air's top a ray's end is its whole way). The effects' pass (gpu-fx-glsl.js AIR_FOG) reads it between the four nearest rays and the two nearest distances, so a beam, a
- * plume, a lamp's halo or a trail in the air fades into the haze by its own distance instead of being fogged by what is behind it. Two RGBA16F textures (nbx n) x nby: a few hundred KB, drawn on the card.
+ * plume, a lamp's halo or a trail in the air fades into the haze by its own distance instead of being fogged by what is behind it. Two RGBA16F textures (nbx / 2 n) x (nby / 2): about 150 KB at 1X, drawn on the card.
  */
-export const FOG = { n: 12, s0: 0.03, s1: 3000 };
+export const FOG = { n: 12, s0: 0.03, s1: 3000, apSteps: 6, stride: 2 }; // (apSteps: the clear air's steps to each distance, half the over pass's AP.steps; stride: every other ray each way. The map only dims the effects, and is drawn at a dozen distances a ray)
+/** The fog map's size in rays for a march of nbx x nby rays (every FOG.stride-th ray each way, the last one kept). */
+export const fogRays = (nbx, nby) => [Math.ceil(nbx / FOG.stride), Math.ceil(nby / FOG.stride)];
 /** The log step between the fog map's distances, and a distance's place among them (fractional; below 0: nearer than the first). */
 export const FOG_LR = Math.log(FOG.s1 / FOG.s0) / (FOG.n - 1);
 export const fogSlice = (s) => Math.log(s / FOG.s0) / FOG_LR;

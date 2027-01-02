@@ -194,9 +194,12 @@ try {
       if (S.time && !old) R[tag].fogMapMs = await p.evaluate(async () => {
         const GA = (await import('/src/flight/gpu-air-draw.js')).gpuAir();
         if (!GA || !GA.view) return null;
-        const gl = GA.gl; GA.fogMap(); gl.finish();
-        const t0 = performance.now(); for (let i = 0; i < 20; i++) GA.fogMap(); gl.finish();
-        return +((performance.now() - t0) / 20).toFixed(3);
+        const gl = GA.gl, px = new Float32Array(4), wait = (M) => { gl.bindFramebuffer(gl.FRAMEBUFFER, M.fb || GA.fogT.fb); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }; // (a one-pixel read to wait for the card: the tool's, not the game's)
+        const M0 = GA.fogMap(); if (!M0) return { drawn: false };
+        wait(M0);
+        const t0 = performance.now(); for (let i = 0; i < 20; i++) GA.fogMap(); wait(M0);
+        const t1 = performance.now(); wait(M0); const t2 = performance.now();
+        return { drawn: true, ms: +((t1 - t0 - (t2 - t1)) / 20).toFixed(3), size: [GA.fogT.w, GA.fogT.h], readMs: +(t2 - t1).toFixed(3) };
       });
       if (S.cam[0] !== 'chase') await p.evaluate(() => window.__pilot.leaveFreeCam());
     }

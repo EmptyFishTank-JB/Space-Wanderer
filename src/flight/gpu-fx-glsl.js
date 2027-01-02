@@ -23,12 +23,12 @@ export const AIR_FOG = `
 uniform sampler2D uAirL;
 uniform sampler2D uAirT;
 uniform vec4 uAirG; // the rays across and down, the rays' step (frame pixels), on (1) or off (0)
-uniform vec4 uAirS; // the first distance (km), the log step between them, how many, 0
+uniform vec4 uAirS; // the first distance (km), the log step between them, how many, the map's rays' offset (frame pixels)
 vec3 airAt(sampler2D t, float k, vec2 g) { return texture(t, vec2((k * uAirG.x + g.x) / (uAirG.x * uAirS.z), g.y / uAirG.y)).rgb; }
 bool airFog(float s, out vec3 T, out vec3 L) {
   T = vec3(1.0); L = vec3(0.0);
   if (uAirG.w < 0.5 || !(s > 0.0)) return false;
-  vec2 g = clamp(gl_FragCoord.xy / uAirG.z, vec2(0.5), uAirG.xy - 0.5);
+  vec2 g = clamp((gl_FragCoord.xy + uAirS.w) / uAirG.z, vec2(0.5), uAirG.xy - 0.5); // (the map's ray i at frame pixel (i + 0.5) uAirG.z - uAirS.w)
   float q = log(s / uAirS.x) / uAirS.y, n1 = uAirS.z - 1.0;
   if (q < 0.0) { float w = s / uAirS.x; T = mix(vec3(1.0), airAt(uAirT, 0.0, g), w); L = airAt(uAirL, 0.0, g) * w; return true; }
   float k0 = min(floor(q), n1), k1 = min(k0 + 1.0, n1), f = clamp(q - k0, 0.0, 1.0);

@@ -12,7 +12,7 @@ import { build, VS } from '../render/gpu/compose-gl.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
 import { MARCH_FS, marchFs, RAYSET_FS, APRAY_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS, FOGMAP_FS } from './gpu-air-glsl.js';
-import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, packTablesRing, noiseBytes, flashSources, MAX_WISPS, FOG, FOG_LR } from './gpu-air.js';
+import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, packTablesRing, noiseBytes, flashSources, MAX_WISPS, FOG, FOG_LR, fogRays } from './gpu-air.js';
 
 /**
  * The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, the rays' state and their records. Each of the march's textures
@@ -321,14 +321,14 @@ export class GpuAir {
     return this.fog_;
   }
   /**
-   * The air's fog map for the effects' pass (gpu-air.js FOG; docs/air-occlusion/README.md): after march() and over(), one draw of nbx FOG.n x nby fragments into two RGBA16F textures (filtered linearly), each ray
-   * asked at FOG.n distances for what the air before them lets through and scatters in. Returns { tL, tT, nbx, nby, step (frame pixels between rays), n, s0, lr }, or null (no march this frame, or no program).
+   * The air's fog map for the effects' pass (gpu-air.js FOG; docs/air-occlusion/README.md): after march() and over(), one draw of (nbx / FOG.stride) FOG.n x (nby / FOG.stride) fragments into two RGBA16F textures (filtered linearly), every
+   * FOG.stride-th ray each way asked at FOG.n distances for what the air before them lets through and scatters in. Returns { tL, tT, nbx, nby (the map's rays), step (frame pixels between them), n, s0, lr }, or null (no march this frame, or no program).
    * Nothing read back. Throws on a card trouble.
    */
   fogMap() {
     const R = this.rays, V = this.view;
     if (!R || !V || !this.fogProg()) return null;
-    const gl = this.gl, P = this.fog_, w = R.nbx * FOG.n, h = R.nby;
+    const [nfx, nfy] = fogRays(R.nbx, R.nby), gl = this.gl, P = this.fog_, w = nfx * FOG.n, h = nfy;
     let M = this.fogT;
     if (!M || M.w !== w || M.h !== h) {
       if (M) { gl.deleteTexture(M.tL); gl.deleteTexture(M.tT); gl.deleteFramebuffer(M.fb); }
@@ -361,7 +361,7 @@ export class GpuAir {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return { tL: M.tL, tT: M.tT, nbx: R.nbx, nby: R.nby, step: V.A.step, n: FOG.n, s0: FOG.s0, lr: FOG_LR };
+    return { tL: M.tL, tT: M.tT, nbx: nfx, nby: nfy, step: V.A.step * FOG.stride, off: (V.A.step * (FOG.stride - 1)) / 2, n: FOG.n, s0: FOG.s0, lr: FOG_LR }; // (nbx, nby, step: the map's own rays, every FOG.stride-th of the march's; off: march ray stride i's middle, (stride i + 0.5) step, is (i + 0.5) stride step - off)
   }
   /** The wisps' program, built the first time it is asked for (the loading screen asks: render/warm-list.js 'giant-lightning'), or null where it will not build here. */
   wispProg() {

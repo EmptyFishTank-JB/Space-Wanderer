@@ -9,7 +9,7 @@ import { mavisAt } from '../src/space/authored.js';
 import { systemScene, v3 } from '../src/flight/world3d.js';
 import { GraphicsRenderer } from '../src/flight/render-post.js';
 import { SpaceRenderer, CLOUD_KM } from '../src/flight/render.js';
-import { FOG, FOG_LR, fogSlice, fogDist } from '../src/flight/gpu-air.js';
+import { FOG, FOG_LR, fogSlice, fogDist, fogRays } from '../src/flight/gpu-air.js';
 import { FOGMAP_FS, OVER_FS } from '../src/flight/gpu-air-glsl.js';
 import { GpuAir, setGpuAirForTest } from '../src/flight/gpu-air-draw.js';
 import { setGpuFxForTest, AIR_UNITS } from '../src/flight/gpu-fx-draw.js';
@@ -39,7 +39,7 @@ test('the fog map\'s distances: log spaced from 30 m to past the top of the air,
 });
 
 test('the fog map\'s shader asks each ray what the over pass asks for a hull in the air: the march\'s steps up to the distance, the clear air\'s up to it, faded as the painted sphere takes over', () => {
-  for (const k of ['alongRay(r, s)', 'tEndOf(r)', 'apWay(', 'U_FADE.x', 'layout(location = 1) out vec4 oT', 'U_GRID.z']) assert.ok(FOGMAP_FS.includes(k), k);
+  for (const k of ['alongRay(r, s)', 'tEndOf(r)', 'apWay(', 'U_FADE.x', 'layout(location = 1) out vec4 oT', 'U_GRID.z', `#define AP_N ${FOG.apSteps}`]) assert.ok(FOGMAP_FS.includes(k), k);
   // (the same pieces the over pass has for something drawn inside the air)
   assert.ok(OVER_FS.includes('Air a = alongRay(r, s)'));
   assert.ok(!/\b(320|180)\.0\b/.test(FOGMAP_FS), 'no picture size in it');
@@ -75,7 +75,7 @@ function standIn() {
   });
   return { gl, calls, names: () => calls.map((c) => c[0]) };
 }
-test('the fog map is one draw into two half-float textures a dozen rays\' grids wide, after the march and the pass; nothing read back; none before a march', () => {
+test('the fog map is one draw into two half-float textures, every other ray of the march at a dozen distances, after the march and the pass; nothing read back; none before a march', () => {
   const s = standIn(), GA = new GpuAir({ gl: s.gl, generation: 1, zMode: 'float', canvas: {}, lost: false });
   assert.equal(GA.fogMap(), null, 'no march yet');
   const Rn = new SpaceRenderer(); let A = null, Fm = null;
@@ -87,12 +87,16 @@ test('the fog map is one draw into two half-float textures a dozen rays\' grids 
   s.calls.length = 0;
   const M = GA.fogMap();
   assert.ok(M && M.tL && M.tT);
-  assert.deepEqual([M.nbx, M.nby, M.step, M.n], [A.nbx, A.nby, A.step, FOG.n]);
+  const [nfx, nfy] = fogRays(A.nbx, A.nby);
+  assert.deepEqual([M.nbx, M.nby, M.step, M.n], [nfx, nfy, A.step * FOG.stride, FOG.n]);
+  assert.ok(nfx * FOG.stride >= A.nbx && (nfx - 1) * FOG.stride < A.nbx, 'every stride-th ray, the last one kept');
+  // (the map's ray i is the march's ray stride i, whose middle is at (stride i + 0.5) step: the shader's (i + 0.5) map step - off)
+  for (const i of [0, 3, nfx - 2]) assert.ok(Math.abs((i + 0.5) * M.step - M.off - (FOG.stride * i + 0.5) * A.step) < 1e-9);
   const stor = s.calls.filter(([n]) => n === 'texStorage2D');
   assert.equal(stor.length, 2, 'two targets the first time');
-  for (const [, a] of stor) assert.deepEqual([a[2], a[3], a[4]], [K.RGBA16F, A.nbx * FOG.n, A.nby]);
+  for (const [, a] of stor) assert.deepEqual([a[2], a[3], a[4]], [K.RGBA16F, nfx * FOG.n, nfy]);
   assert.equal(s.calls.filter(([n]) => n === 'drawArrays').length, 1, 'one draw');
-  assert.ok(s.calls.some(([n, a]) => n === 'viewport' && a[2] === A.nbx * FOG.n && a[3] === A.nby));
+  assert.ok(s.calls.some(([n, a]) => n === 'viewport' && a[2] === nfx * FOG.n && a[3] === nfy));
   assert.ok(!s.names().includes('readPixels') && !s.names().includes('getBufferSubData'), 'nothing read back');
   s.calls.length = 0;
   GA.fogMap();
@@ -102,7 +106,7 @@ test('the fog map is one draw into two half-float textures a dozen rays\' grids 
 
 // ───────── the renderer's order ─────────
 function framed() {
-  const r = new GraphicsRenderer(), R = new Raster(320, 180, 270), asked = [], fog = { tL: { t: 'L' }, tT: { t: 'T' }, nbx: 107, nby: 60, step: 3, n: FOG.n, s0: FOG.s0, lr: FOG_LR };
+  const r = new GraphicsRenderer(), R = new Raster(320, 180, 270), asked = [], fog = { tL: { t: 'L' }, tT: { t: 'T' }, nbx: 54, nby: 30, step: 6, off: 1.5, n: FOG.n, s0: FOG.s0, lr: FOG_LR };
   const F = { where: 'gpu', size() {}, upload() {}, needCpu() { F.where = 'cpu'; return true; }, counts: {}, recover: () => true, w: 320, h: 180 };
   const GA = { limits: { buffers: 8, layers: 2048 }, fails: 0, march() { asked.push('march'); return true; }, over() { asked.push('over'); return true; }, fogMap() { asked.push('fogMap'); return fog; }, bolts() { return true; }, ok() {}, failed(e) { asked.push(`failed ${e.message}`); } };
   setGpuAirForTest(GA);

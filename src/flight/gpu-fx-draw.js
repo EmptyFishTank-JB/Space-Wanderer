@@ -96,7 +96,7 @@ export class GpuFx {
     if (A) { gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.L); gl.bindTexture(gl.TEXTURE_2D, A.tL); gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.T); gl.bindTexture(gl.TEXTURE_2D, A.tT); }
     const set = (P) => {
       gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale ?? v.W / 320); gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);
-      if (P.u.airG) { if (A) { gl.uniform4f(P.u.airG, A.nbx, A.nby, A.step, 1); gl.uniform4f(P.u.airS, A.s0, A.lr, A.n, 0); } else gl.uniform4f(P.u.airG, 1, 1, 1, 0); }
+      if (P.u.airG) { if (A) { gl.uniform4f(P.u.airG, A.nbx, A.nby, A.step, 1); gl.uniform4f(P.u.airS, A.s0, A.lr, A.n, A.off || 0); } else gl.uniform4f(P.u.airG, 1, 1, 1, 0); }
     };
     if (list.nr) {
       // (the rings first: the orbit lines and the wells' shells are mixed in under the light the rest adds)

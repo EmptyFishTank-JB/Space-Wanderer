@@ -984,21 +984,21 @@ void main() {
 }`;
 
 /**
- * The air's fog map (card only, docs/air-occlusion/README.md; gpu-air.js FOG): one fragment a ray and a distance, the distances side by side (texel x = k nbx + i). What the air before the point s km
+ * The air's fog map (card only, docs/air-occlusion/README.md; gpu-air.js FOG): one fragment a ray and a distance, every FOG.stride-th ray each way, the distances side by side (texel x = k nf + i). What the air before the point s km
  * along ray (i, j) lets through and scatters in: the march's steps up to it (alongRay, the same records the over pass reads) and the clear air's aerial perspective up to it (apWay), combined as the over
  * pass combines them for something drawn in the air; crossfaded away as the painted sphere takes over high up (U_FADE), as the over pass does.
  */
 export const FOGMAP_FS = `${HEAD}${RECS}
 uniform sampler2D uTab;
-${LOOKUP}${RINGSH}${APCODE}
+${LOOKUP}${RINGSH}${APCODE.replace(`#define AP_N ${AP.steps}`, `#define AP_N ${FOG.apSteps}`)}
 layout(location = 0) out vec4 oL;
 layout(location = 1) out vec4 oT;
 float fmKnee(float x) { float r = 255.0 - ${flt(AP.knee)}; return x <= ${flt(AP.knee)} ? x : ${flt(AP.knee)} + r * (1.0 - exp(-(x - ${flt(AP.knee)}) / r)); }
 vec3 fmKnee(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m <= ${flt(AP.knee)} ? c : c * (fmKnee(m) / m); }
 void main() {
-  ivec2 P = ivec2(gl_FragCoord.xy);
-  int nbx = int(U_GRID.x + 0.5), k = P.x / nbx;
-  ivec2 r = ivec2(P.x - k * nbx, P.y);
+  ivec2 P = ivec2(gl_FragCoord.xy), nb = ivec2(int(U_GRID.x + 0.5), int(U_GRID.y + 0.5));
+  int nf = (nb.x + ${FOG.stride - 1}) / ${FOG.stride}, k = P.x / nf;
+  ivec2 r = min(ivec2(P.x - k * nf, P.y) * ${FOG.stride}, nb - 1); // (every ${FOG.stride}nd ray each way, the last one kept)
   float s = ${flt(FOG.s0)} * exp(float(k) * ${flt(+FOG_LR.toFixed(7))});
   // (the ray's own way: its pixel's middle, as raysAt has the rays)
   vec2 px = (vec2(r) + 0.5) * U_GRID.z;
