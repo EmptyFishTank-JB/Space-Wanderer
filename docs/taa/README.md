@@ -63,7 +63,7 @@ final code's (`--tag t6`); off and FXAA are unchanged by it (`--tag t2`).
 | plants (Earth, trees, the camera sliding) | 1.18 / 7.75 / 9.64% | 0.94 / 7.27 / 8.76% | **0.42 / 6.78 / 7.49%** | 0.61 / 7.21 / 8.06% |
 | rover (driving among boulders, followed) | 1.00 / 3.70 / 1.36% | 0.87 / 3.54 / 1.06% | **0.77 / 3.39 / 0.77%** | 0.98 / 3.68 / 1.20% |
 | station (drum turning, traffic) | 0.53 / 2.54 / 2.40% | 0.48 / 1.97 / 1.46% | **0.22 / 1.82 / 0.84%** | 0.30 / 2.71 / 1.58% |
-| dogfight (seven ships at 80 m/s) | 1.28 / 4.49 / 4.87% | 1.30 / 8.09 / 9.51% | not measured (see below) | |
+| dogfight (seven ships at 80 m/s; rerun 2027-01-02 on the merged main) | 0.96 / 3.27 / 3.08% | 0.86 / 3.33 / 2.56% | 0.83 / 4.00 / 2.37% | 0.95 / 5.49 / 3.45% |
 | giant (Mavis 1102's tops, 300 m/s) | 0.30 / 0.09 / 0% | 0.30 / 0.09 / 0% | 0.30 / 0.28 / 0% | 0.32 / 0.39 / 0% |
 
 At **1X** (`--scale 1`, the still mode against off): plants 1.18 / 8.41 / 10.65% to **0.63 / 7.96 / 9.74%**, station 0.47 / 3.21 / 3.21% to
@@ -81,7 +81,10 @@ At **1X** (`--scale 1`, the still mode against off): plants 1.18 / 8.41 / 10.65%
   The layered clouds (rocky worlds) do: a fixed interleaved-gradient-noise jitter, "stable, no temporal noise" by design, averaged by an edge-aware filter
   (`gpu-cloud3d.js cloudSmoothOn`). TAA cannot integrate a fixed pattern; offsetting it by the frame index while TAA is on, and then fewer steps, is the
   follow-up (in `gpu-cloud*` and `gpu-sea-draw.js`, files another session was working in: not touched here, TODO). Not measured.
-- The dogfight's TAA run: the page crashed for memory (the shared machine was down to 1 GB free; later even a page load crashed); for the RTX.
+- The dogfight (`shots/dogfight.png`): TAA lowers the shimmer and the trails (ghost 3.08% to 2.37%, all seven ships followed by their spheres) but its mean
+  error is higher than off's: the drives' plumes (additive glows riding fast ships) come out with comb-like stripes in TAA and more in the upscale, and the
+  small ships' edges are softer. **Open**: the plumes want their own handling (a lower history share where the pixel is a glow, or the plume drawn after
+  the resolve). The reference there also shows the new engine smoke trails that the measured renderers had not yet built up: a harness effect on every mode.
 - **Frame times** (`--times-only --time-shots plants,station --time-scales 2,4,6`, median ms, `shots/times-swiftshader.json`): plants 4X off 424 / TAA 718 /
   4X FROM 2X 465, 6X 1046 / 1797 / 1207; station 4X 829 / 1318 / 741, 6X 1439 / 1918 / 1439. On SwiftShader the resolve (about 30 fetches an output pixel)
   runs on the processor and costs hundreds of ms at 1080p, so these say nothing of the card: the RTX run below is the measurement. Zero readbacks added
