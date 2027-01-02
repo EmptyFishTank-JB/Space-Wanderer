@@ -47,22 +47,50 @@ extended in three ways:
 3. **Interiors and byte frames.** Where the walk's interior is laid over the view after the float frame's boundary, or the frame is bytes, the eye meters the finished
    picture just before the grade pass and the grade pass takes the exposure (an extended Reinhard roll-off of the brights over 1, so white stays white and nothing clips
    harder). The Beetle's aft camera's frames no longer meter the eye or step its clock.
+4. **Where the walk ends its own picture** (no glass in view: a concourse hall, a cabin, `src/walk/walk-card.js`) the same grade and eye run there (`src/flight/grade-end.js`),
+   on the one shared grade mix (`grade.js GRADE_MIX`) and eye clock, so walking from a window into a hall turns smoothly. The walk's place comes from the pilot (`view.js`
+   `setGradePlaceSource`).
 
 ## Pictures
 
 `node tools/grade-shots.mjs [--only ...] [--time] [--realgpu]` (SwiftShader here; `--realgpu` on the owner's card). Each scene held still, drawn with COLOR GRADING OFF and
 FULL from the same state: `<scene>-pair.png` (before, after; the alert scene adds the alert held at 1). `exposure-strip.png`: the eye settled in the station's hangar hall, the
-camera put on p4's sunlit ground, then 0, 0.25, 0.5, 1, 2, 4 s; `exposure-strip-back.png`: back into the hall, 0 to 8 s. Numbers in `numbers.json`.
+camera put on p4's sunlit ground, then 0, 0.25, 0.5, 1, 2, 4 s; `exposure-strip-back.png`: back into the hall, 0 to 8 s. Numbers in `numbers.json`. The Earth scenes
+use the flat cloud sheet and low ground detail (on SwiftShader the volume clouds at the surface trip the game's frame watchdog, which drops the card), and the tool turns
+the warm-up's watchdog off; `--realgpu` needs neither.
+
+Measured (SwiftShader, 1X HIGH, 2027-01-02): the mean of the largest channel difference between before and after, and the mean color before -> after.
+
+| scene | context found | mean diff | mean RGB before -> after |
+|---|---|---|---|
+| space (the bridge, turned from the star) | space | 1.2 | 27,30,38 -> 26,29,39 |
+| ice (the ice giant, 150 km up) | ice, k 1 | 10.1 | 88,138,156 -> 85,138,167 |
+| ice-deep (60 km under the 1-bar level) | ice, deep | 11.0 | 16,58,70 -> 27,60,77 |
+| mavis (90 km up) | mavis | 22.6 | 89,71,88 -> 105,69,65 |
+| mavis-deep (40 km down) | mavis, deep 0.5 | 5.7 | 15,9,9 -> 20,9,4 |
+| sunset (Earth, the star at the horizon) | sunset 0.82 | 11.4 | 91,101,115 -> 99,99,103 |
+| night (Earth, the star 22 degrees under) | night 1 | 1.7 | 4,6,5 -> 3,5,7 |
+| under (6 m under Earth's sea) | under | 5.1 | 15,113,158 -> 20,117,156 |
+| under-deep (70 m) | under, deep 0.94 | 11.6 | 1,11,75 -> 7,14,64 |
+| ship (on foot, the bridge deck) | walkShip | 2.0 | 62,65,72 -> 61,65,73 |
+| concourse (the station's, the walk's own end) | walkStation | 4.3 | 42,43,44 -> 37,43,43 |
+| jump (Continuum, deep in the trip) | jump 1 | 3.6 | 32,32,34 -> 31,30,37 |
+| alert (the alert held at 1, over the grade) | alert | 2.5 over the graded | |
+
+The exposure strip: the hall settled (exposure 1, light 0.0167), out into p4's sun: 2.50, 2.47, 1.98, 1.48, 1.14, 1.01 at 0, 0.25, 0.5, 1, 2, 4 s; back into the hall:
+0.31, 0.36, 0.41, 0.51, 0.69, 0.89 at 0, 0.5, 1, 2, 4, 8 s. Zero readbacks in every scene (the game's counter).
 
 ## Cost
 
 Grade: one full-frame pass of trivial arithmetic (no loops, one texel fetch, one optional 1 x 1 fetch). Eye: three passes of at most 80 x 45, 16 x 9 and 1 texels (the first
 reads every pixel once, at most 6 x 6 a block). Uniforms only, no uploads, no readbacks; the programs are built with the compose and post programs on the loading screen.
-SwiftShader numbers are in `numbers.json` (`ms.off`, `ms.on`), for shape only; the RTX run is the coordinator's.
+SwiftShader numbers are in `numbers.json` (`ms.off`: grade and eye off; `ms.on`: both on), for shape only: the container was shared with other
+sessions' tests and browsers, so most scenes' medians swing by tens of ms either way. The quietest, the concourse, is 19.3 against 20.5 ms. The RTX run is the coordinator's.
 
 ## Rough edges
 
 - The grades and light keys are first guesses for the owner to judge; they are all in `GRADES` and `lightKey`.
+- The eye's dazzle is modest on the ground itself (the tone curve's shoulder takes the brights) and shows most in the sky's bright stars and the glare.
 - A station's hangar is the only place in flight given the interior key; a ship's or a port's other enclosed spaces are not detected.
 - The menu scene and the loading station are not graded (their options carry no grade).
 - At night the art already draws the world dark; the night key (0.3 of day) only makes stepping from day into night a little darker for a few seconds.
