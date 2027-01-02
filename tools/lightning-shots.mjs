@@ -11,7 +11,7 @@
 //   And (2027-01-02, the owner's "the points where it changes direction show as little bright dots") the channel as one ribbon: --only ribbon pictures a near bolt, a far
 //   one, one entering the deck overhead, a spider mid-walk, a re-strike and the afterglow, each name prefixed by --tag (before / after: the same frames before and after a change).
 //
-//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow|ribbon] [--tag after] [--reps 3]
+//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow|ribbon|ribboncost] [--tag after] [--reps 3] [--rounds 6]
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -250,8 +250,25 @@ if (only === 'ribbon') {
     log(`${tag}-${nm}`, await shot(`${tag}-${nm}`, view, f), `${what} (age ${(f.age * 1000).toFixed(0)} ms)`);
   }
 }
+// ── the ribbon's cost: each view with its flash and with it over, in turns (--rounds, default 6), the median difference the lightning's own (frame times: SwiftShader's
+// here, whose spread is large; the card's with --realgpu) ──
+if (only === 'ribboncost') {
+  const rounds = +opt('--rounds', 6), med = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+  for (const [nm, view, flash] of [['near', 'nbetween', { kind: 'down', dist: 4, seed: 5 }], ['far', 'nbetween', { kind: 'down', dist: 40, seed: 11 }], ['deck', 'nbetweenup', { kind: 'down', dist: 9, seed: 7 }], ['inside', 'ninside', { kind: 'down', dist: 5, seed: 4 }]]) {
+    const on = [], off = [];
+    let segs = 0;
+    for (let i = 0; i < rounds; i++) {
+      const a = await shot(`${tag}-cost-on`, view, { ...flash, age: 0.004 }), b = await shot(`${tag}-cost-off`, view, { ...flash, age: 3 });
+      on.push(a.ms); off.push(b.ms); segs = a.segs;
+      fs.unlinkSync(a.file); fs.unlinkSync(b.file);
+    }
+    const d = on.map((x, i) => x - off[i]);
+    console.log(`${tag}-cost-${nm}`.padEnd(24), `with ${med(on).toFixed(1)} ms, without ${med(off).toFixed(1)} ms, the lightning's ${med(d).toFixed(2)} ms (median of ${rounds} pairs; pieces ${segs})`);
+    rows.push({ name: `${tag}-cost-${nm}`, ms: med(d), on: med(on), off: med(off), segs });
+  }
+}
 // (with --only, the rows of the rest kept from the last full run, this run's put in their place)
-const jf = path.join(outDir, 'shots.json'), mine = rows.map(({ file, ...r }) => ({ ...r, file: path.relative(outDir, file) }));
+const jf = path.join(outDir, 'shots.json'), mine = rows.map(({ file, ...r }) => ({ ...r, file: file ? path.relative(outDir, file) : null })); // (the cost rows have no picture)
 let kept = [];
 if (only && fs.existsSync(jf)) { try { const was = JSON.parse(fs.readFileSync(jf, 'utf8')); if (was.real === real) kept = (was.rows || []).filter((r) => !mine.some((m) => m.name === r.name)); } catch { kept = []; } }
 fs.writeFileSync(jf, JSON.stringify({ real, rows: [...kept, ...mine] }, null, 1));

@@ -240,6 +240,40 @@ flashes too.
 Those within 27 km are **heard**, faintly (a short level channel at their place through `thunderFrom`, softer). The 12 slots: the 3D flashes' own lights first, then these by
 nearness and brightness. Cost: ~0.01 ms of processor time a frame; nothing new on the card.
 
+## 10. What a channel looks like up close, and the card's ribbon (added 2027-01-02: built)
+
+The owner, in Mavis 1102's great storm: "I would like the points where the lightning changes direction to not be as apparent little bright dots. Is there any way we can make
+the lightning even more realistic?" The dots were our drawing's, not the physics': each stretch was its own capsule (round ends), so at every kink two ends overlapped under added
+light, twice as bright, past the glare's threshold (hdr-look.js `crossOver`, 1.6 times white), which then drew a cross on each. What high-speed video and photographs show:
+
+- **Tortuosity at every scale.** A channel is a random walk of short straight pieces: the mean turn between neighboring pieces about **16-17 degrees** (Hill's measurements as
+  quoted by Glassner, IEEE CG&A 2000, and by the channel-tortuosity papers that use 17 degrees **[checked: search summaries]**), the pieces a few meters to ~100 m (models
+  take 5-100 m, or a 20 m mean), and the km-scale path from the leader's steps and branches on top. So no straight stretch at any distance: a far bolt is as crooked as a near
+  one, only finer. Built: each of the breakdown model's stretches (100-500 m) halved by midpoint displacement until its pieces are ~4 px on the picture or 8 m long
+  (`RIBBON.px`, `RIBBON.m`), each middle pushed sideways by up to 0.2 of the piece's length (a mean turn near 16 degrees), seeded by the stretch and the piece, so the kinks are
+  fixed on the channel and finer ones only add as you near.
+- **No beads.** The channel is one continuous luminous column; its brightness varies slowly along it (the current and the channel's width vary) and from stroke to stroke, never
+  at the kinks. Built: each channel drawn as chains of pieces end to end, every piece cut at its joints' bisectors so the pieces tile it (the same light through a kink as
+  along a piece), the light and width at each joint the mean of its two stretches', times a slow unevenness along the channel (0.45 km and 0.08 km noise) redrawn at each
+  stroke; a branch fades in from nothing at its fork (no dot where it leaves).
+- **Strokes, restrikes and branches.** 3-5 strokes a flash, 40-100 ms apart (textbook: Rakov and Uman), down the same channel, the first the brightest and the only one that
+  lights most branches; branches dimmer and thinner by how much current drains through them. Already so (`flashPlan`, `eachLit`: 2-4 restrikes at a lognormal 60-70 ms, 35 ms
+  to three times the mean; branches relit by a share of later strokes), kept as it was.
+- **Core and glow.** What a camera sees is a white core (the channel, centimeters across but far over white, so a pixel wide at any distance) and a soft glow round it
+  (light scattered by the air and cloud near it, wider for a stronger current). A cross of glare belongs only to a truly blinding source. Built: the core's gain lowered from
+  3.2 to 1.7, so a stroke's channel sits at white or a little over and only a near first stroke or a superbolt reaches the glare's cross; the glow drawn on coarser pieces
+  (~14 px: the scattered light does not follow the 10 m kinks), as wide as the cloud before it spreads it.
+- **In cloud.** Inside cloud the channel is not seen as a line at all but as the cloud lit round it; crisp only in clear air. Built: the core dimmed by the cloud before it as
+  T^1.5 (T the march's transmittance), the glow widened toward 8 px and softened; the march's own lights (`lightsOf`) light the cloud round it, as before.
+- **Afterglow.** A return stroke's channel is over 30,000 K for microseconds and cools through the low 20,000s over milliseconds; the visible light fades before the next
+  stroke while an infrared afterglow (a channel near ~3,400 K) lasts the whole gap **[checked: search summaries of 2021-2024 spectroscopy and infrared papers]**. Cooling gas
+  glows redder: built as the channel's light between strokes (the residual and half of a continuing current) turning from white-blue to a faint orange-red over ~30 ms
+  (`RIBBON.cool`, `FLASH_LOOK.warmCore`). The color itself is our reading of the cooling, not a measured chromaticity.
+
+Cost: the packing ~0.1-0.3 ms of processor time a frame for one bolt on screen (Node, median; 0.44 ms with a whole near bolt on screen at the budget of 1,800 core pieces);
+on the card the cloud's transmittance is now looked up once per piece end in the vertex shader instead of at every pixel of every glow (about 9 times fewer record searches:
+a 12 km bolt ~37k against ~332k), and the glow's quads are only as wide as its glow. No readbacks.
+
 ## Sources found this session
 - Becker, H. N. et al. (2020), "Small lightning flashes from shallow electrical storms on Jupiter", *Nature* 584, 55–58: https://www.nature.com/articles/s41586-020-2532-1 and https://authors.library.caltech.edu/102143
 - JPL, PIA24302 "Jovian flashes close up": https://www.jpl.nasa.gov/images/pia24302-jovian-flashes-close-up/
@@ -259,3 +293,6 @@ nearness and brightness. Cost: ~0.01 ms of processor time a frame; nothing new o
 
 Not verified here (textbook knowledge): the superbolt energies (10^12–10^13 J) and Earth's TLE numbers (elf and sprite heights, sizes, lags); return stroke speed and decay, continuing current, dart leader speed, IC:CG ratio, K-changes, the 60 ms geometric-mean gap, the
 channel radius, the hydrogen spectrum of lightning, the lampshade timing papers, Cassini's Saturn results, Kim and Lin's methods, the WMO megaflash records.
+- Glassner, A. (2000), "The Digital Ceraunoscope: synthetic thunder and lightning", IEEE CG&A: https://www.glassner.com/wp-content/uploads/2014/04/CG-CGA-PDF-00-03-The-Digital-Ceraunoscope-1-Mar00.pdf (search summary: Hill's ~16 degree mean turn)
+- Channel tortuosity and return-stroke fields: https://arxiv.org/pdf/1004.3203 ; https://www.iris.unina.it/retrieve/e268a72e-ae50-4c8f-e053-1705fe0a812c/04.17012701.pdf (Petrarca et al. 2017: 17 degrees, 5-100 m pieces) ; https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5471227/ (channel branching and zigzagging) (search summaries)
+- Return-stroke temperature and cooling from optical spectra: https://par.nsf.gov/biblio/10362524 (2021) ; https://zenodo.org/records/6419956 (2022) ; the 2024 GRL infrared afterglow study: https://doaj.org/article/967b980b98544db3a418afd4e9090e67 (search summaries)
