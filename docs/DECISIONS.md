@@ -13,6 +13,17 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2027-01-02: the exposure strip's WebGL error 1282: every unit a program samples holds a texture of its type or nothing; the near ground retries (Claude)
+
+- **Cause** (`docs/engine/gl-probe.md`): the effects' and overlays' programs declare the air's fog map (`uAirL`, `uAirT`, units 2 and 3). With no giant's air their drawers left those units
+  holding the near ground's R8UI grains, and a float sampler on an integer texture fails every draw with INVALID_OPERATION, read or not. The ground and the frame's readback reported it
+  because they asked next (gl-check asks a pass only at its first draws). It reproduces on SwiftShader (`tools/grade-shots.mjs --only strip`).
+- **Rule:** a pass binds every sampler its programs declare, its own texture or `null`, and never relies on what the pass before left on a unit. `bindAir` does it for the air's units.
+- **One fault fails one pass:** a check that finds an error drains the flags left with it (gl-check.js). **The near ground is not given up until a reload:** after three failures the card
+  is tried again after 120 frames, the wait doubling each time up to 3600. The other passes keep their three strikes.
+- **The GL probe** (`?glprobe=1`, `grade-shots --probe`): dev only, costs nothing when off; names the failing call, its sampler table, the bindings on each unit, feedback loops and
+  type mismatches.
+
 ## 2027-01-02: the realistic lightning is the default; gravity drive's altitude rule kept (the owner)
 
 - **Lightning:** the owner, on the two looks: "the lightning, whatever makes it more real". `BOLT.real` now defaults to true (kinks at every scale, smooth light

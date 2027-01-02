@@ -48,6 +48,10 @@ export function glError(owner, gl, key = '') {
   const err = gl.getError();
   seen.set(key, err === gl.NO_ERROR ? n + 1 : 0);
   totals.set(owner, err === gl.NO_ERROR ? total + 1 : 0);
+  // (an error found: the other flags left on the context let go with it. A context keeps one flag per kind of error, and the browser's own checks and the driver's can each hold one, so a
+  // single fault could fail this pass and then the next pass to ask (the near ground's 1282 and then the frame's readback in the exposure strip, docs/engine/gl-probe.md). Only on an error:
+  // a clean check costs what it did.)
+  if (err !== gl.NO_ERROR && err !== CONTEXT_LOST) drainGl(gl);
   return err;
 }
 

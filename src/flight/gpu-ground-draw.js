@@ -29,12 +29,18 @@ import { poolOf, LOD_N } from './rock-pool.js';
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
 export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11, uShad: 12, uPoolShapes: 13, uPoolInst: 14 }; // (13, 14: stage 3's rock pool, gpu-rock-pool.js)
 const MAX_FAILS = 3;
+/**
+ * After three failures in a row the processor draws the ground, and the card is tried again after RETRY_FIRST frames asked for (about two seconds at 60), then twice as long after each further
+ * failure, at most RETRY_MAX (about a minute). It used to be given up until a reload: an error another pass left on the context (gl-check.js asks only at a pass's first draws) failed the ground
+ * for good, though nothing was wrong with it (the exposure strip's 1282: the effects' samplers, docs/engine/gl-probe.md). A success starts the count again.
+ */
+export const GROUND_RETRY = { first: 120, max: 3600 };
 
 export class GpuGround {
   /** On a card (context.js gpuDevice's): its programs, tables and block. Throws where they can't be made. */
   constructor(dev) {
     const gl = (this.gl = dev.gl);
-    this.dev = dev; this.gen = dev.generation; this.fails = 0;
+    this.dev = dev; this.gen = dev.generation; this.fails = 0; this.wait = GROUND_RETRY.first; this.skipped = 0;
     if (dev.zMode !== 'float') throw new Error('the near ground wants float render targets');
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
     if (!(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= LAYERS)) throw new Error('the card\'s texture arrays are too short for the near ground');
@@ -167,20 +173,23 @@ export class GpuGround {
   }
   /**
    * A frame's near ground (run: { c (render.js ground()'s numbers), plan (planGround's), view { W, H, focal }, origin { Rm, u0, w0 }, sink { rocks, plants } (detail()'s lists) }) drawn into the
-   * raster R: true once it's in; false, with R untouched, where the card is lost or anything failed (three in a row and the card's ground is the processor's until a reload).
+   * raster R: true once it's in; false, with R untouched, where the card is lost or anything failed (three in a row and the card's ground is the processor's for a while: GROUND_RETRY).
    */
   drawGround(R, run, o) {
-    if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
+    if (this.fails >= MAX_FAILS) { if (++this.skipped < (this.wait ||= GROUND_RETRY.first)) return false; this.skipped = 0; } // (given up for now: tried again once the wait is over)
+    if (this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     const F = frameOf(this.dev);
     try {
       this.error = null;
       if (!this.draw(R, run, o)) { F.recover(R); this.error = 'the card was lost'; return false; }
-      this.fails = 0; gpuOk();
+      if (this.fails >= MAX_FAILS) console.info('The near ground is back on the card.');
+      this.fails = 0; this.wait = GROUND_RETRY.first; this.skipped = 0; gpuOk();
       return true;
     } catch (e) {
       F.recover(R);
       this.error = String((e && e.message) || e);
-      if (++this.fails >= MAX_FAILS) console.warn('The near ground shader failed three times in a row: the processor draws the ground until a reload.', e);
+      if (++this.fails === MAX_FAILS) console.warn(`The near ground shader failed three times in a row: the processor draws the ground, and the card is tried again in ${GROUND_RETRY.first} frames.`, e);
+      else if (this.fails > MAX_FAILS) this.wait = Math.min(GROUND_RETRY.max, 2 * (this.wait || GROUND_RETRY.first));
       gpuFailed(e);
       return false;
     }

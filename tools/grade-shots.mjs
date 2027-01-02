@@ -4,7 +4,9 @@
 // ground and the clock stepped on by hand (0 to 6 s: the view dazzles, then settles), and the way back (the eye opening, slower). The eye's and the grade's numbers are read back by
 // the tool (never by the game).
 //
-//   node tools/grade-shots.mjs [--only space,ice,ice-deep,mavis,mavis-deep,sunset,night,under,under-deep,ship,concourse,jump,alert,strip] [--out docs/color-grade] [--scale 3] [--realgpu] [--time]
+//   node tools/grade-shots.mjs [--only space,ice,ice-deep,mavis,mavis-deep,sunset,night,under,under-deep,ship,concourse,jump,alert,strip] [--out docs/color-grade] [--scale 3] [--realgpu] [--time] [--probe] [--set aa=taa,ao=true]
+//     --probe   the GL probe (?glprobe=1, src/render/gpu/gl-probe.js): the first calls that put a WebGL error on the context, each with the state it ran in (slow: a getError a call)
+//     --set     graphics settings put over every scene's (after HIGH and the scene's own): a comma list of id=value (true, false, numbers, else strings)
 //     --time    also the frame's time with the grade and the eye off and on, medians over frames each closed by gl.finish (on SwiftShader: for shape only)
 //   (the Earth scenes with the flat cloud sheet and low ground detail: on SwiftShader the volume clouds at the surface trip the game's frame watchdog, which drops the card)
 //   -> <out>/<scene>-before.png, -after.png, <scene>-pair.png (side by side), exposure-strip.png, exposure-strip-back.png, numbers.json
@@ -20,7 +22,8 @@ import { MW1_SEED } from '../src/space/world.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'color-grade'))), ONLY = opt('--only', '').split(',').filter(Boolean), K = Number(opt('--scale', 3)), TIME = args.includes('--time'), REAL = realGpu(args);
+const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'color-grade'))), ONLY = opt('--only', '').split(',').filter(Boolean), K = Number(opt('--scale', 3)), TIME = args.includes('--time'), REAL = realGpu(args), PROBE = args.includes('--probe');
+const SETS = Object.fromEntries(opt('--set', '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, v === 'true' ? true : v === 'false' ? false : v !== '' && !Number.isNaN(Number(v)) ? Number(v) : v]; })); // (--set aa=taa,ao=true: graphics settings over every scene's, after the preset)
 const MAVIS = mavisEntry(MW1_SEED, loadData().space);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary' };
 let chromium;
@@ -34,7 +37,7 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
 fs.mkdirSync(OUT, { recursive: true });
 const base = `http://127.0.0.1:${srv.address().port}`;
-const Q = 'skipmenu=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1';
+const Q = 'skipmenu=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1' + (PROBE ? '&glprobe=1' : ''); // (--probe: the GL probe, src/render/gpu/gl-probe.js: every call checked, the first failing ones reported in full; slow)
 
 async function open(system, set = null) {
   const ctx = await browser.newContext({ viewport: { width: 320, height: 180 } });
@@ -52,7 +55,7 @@ async function open(system, set = null) {
   const p = await ctx.newPage();
   p.setDefaultTimeout(600000);
   p.on('pageerror', (e) => console.log('page error:', e.message));
-  p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); else if (m.type() === 'warning' && /shader|framebuffer/i.test(m.text())) console.log('console warning:', m.text().slice(0, 300)); });
+  p.on('console', (m) => { if (/^gl probe:/.test(m.text())) console.log(m.text().slice(0, 6000)); else if (m.type() === 'error' && !/404/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); else if (m.type() === 'warning' && /shader|framebuffer/i.test(m.text())) console.log('console warning:', m.text().slice(0, 300)); });
   await p.goto(`${base}/?${Q}&system=${encodeURIComponent(system)}`);
   // (the warm-up's watchdog off: on a loaded machine SwiftShader's builds of the surface's programs can pass its limits, and the game would draw on the processor for the pictures)
   await p.waitForFunction(() => !!window.__pilot, null, { timeout: 300000 }).catch(() => {});
@@ -67,7 +70,7 @@ async function open(system, set = null) {
     window.__pilot.session.noEncounters = true;
     window.__gfxLive = G.live;
     for (const [id, v] of Object.entries(SET || {})) G.setGfx(id, v);
-  }, set);
+  }, { ...(set || {}), ...SETS });
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
   return p;
 }
