@@ -20,9 +20,11 @@ void main() {
   vec3 bv = normalize(uM[0].xyz * sqrt(max(0.0, 1.0 - dot(dv, dv))) + uM[1].xyz * dv.x + uM[2].xyz * dv.y);
   float texel = uM[2].w;
   Cn c = corner(bv, texel, true);
-  float fw = max(max(abs(dFdx(c.chi)), abs(dFdy(c.chi))), texel * 0.25);
+  float gxs = dFdx(c.chi), gys = dFdy(c.chi), fw = max(max(abs(gxs), abs(gys)), texel * 0.25);
   vec3 rgb; float glow, ridge;
-  compose(c, bv, fw, texel, rgb, glow, ridge);
+  // (sw, the km of chi a texel spans, then the texel's km as the footprint: compose's arguments as the face passes them since the ripples work added sw; the map's call had been
+  // left with the old five, so it failed to build on every backend and the air was marched without the map)
+  compose(c, bv, fw, abs(gxs) + abs(gys), texel, rgb, glow, ridge);
   float lum = dot(rgb, vec3(0.3, 0.5, 0.2)) / 255.0, lo = uM[3].y * 0.55;
   float bright = clamp01((lum - lo) / max(0.05, uM[3].z - lo));
   float h = (bright - 0.45) * 11.0 + clamp(c.bill, -1.0, 1.0) * 3.5 + c.wall * 10.0 + c.dome * 4.0 - c.eye * 9.0 + c.kh * 3.0;

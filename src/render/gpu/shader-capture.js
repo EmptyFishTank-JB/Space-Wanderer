@@ -13,7 +13,7 @@ const CONST = { VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, ATTACHED_SHADERS
 
 /** A stand-in WebGL2 context over `real` (or none): records the programs; returns { gl, programs: [[vs, fs], ...] }. */
 export function stubGl(real) {
-  const programs = [], srcOf = new Map(), kindOf = new Map(), attached = new Map();
+  const programs = [], srcOf = new Map(), kindOf = new Map(), attached = new Map(), bound = new Map();
   let next = 1;
   const obj = (kind) => ({ __stub: kind, id: next++ });
   const realGet = (k) => { try { const v = real ? real[k] : undefined; return v === undefined ? CONST[k] : v; } catch { return CONST[k]; } };
@@ -26,10 +26,11 @@ export function stubGl(real) {
     createShader: (type) => { const s = obj('shader'); kindOf.set(s, type); return s; },
     shaderSource: (s, src) => { srcOf.set(s, String(src)); },
     attachShader: (p, s) => { const l = attached.get(p) || []; l.push(s); attached.set(p, l); },
+    bindAttribLocation: (p, i, name) => { const l = bound.get(p) || []; l[i] = String(name); bound.set(p, l); }, // (the haze's: a program linked with other bindings is another program, shader-build.js keys them so)
     linkProgram: (p) => {
       const l = attached.get(p) || [], VS = realGet('VERTEX_SHADER') ?? 0x8b31;
       const vs = l.find((s) => kindOf.get(s) === VS), fs = l.find((s) => kindOf.get(s) !== VS);
-      if (vs && fs && srcOf.has(vs) && srcOf.has(fs)) programs.push([srcOf.get(vs), srcOf.get(fs)]);
+      if (vs && fs && srcOf.has(vs) && srcOf.has(fs)) { const b = bound.get(p); programs.push(b && b.length ? [srcOf.get(vs), srcOf.get(fs), Array.from(b, (x) => x || '')] : [srcOf.get(vs), srcOf.get(fs)]); }
     },
     getShaderParameter: () => true,
     getProgramParameter: (p, what) => (what === (realGet('ATTACHED_SHADERS') ?? 0x8b85) ? (attached.get(p) || []).length : true),
@@ -71,7 +72,7 @@ export function stubGl(real) {
 }
 
 /**
- * The [vs, fs] sources of the programs make(stubDev) builds, where stubDev is dev with the stand-in context in place of its own (and a generation no real card has,
+ * The [vs, fs] sources (with a third element, the attribute names bound to locations 0, 1, ..., where it binds any) of the programs make(stubDev) builds, where stubDev is dev with the stand-in context in place of its own (and a generation no real card has,
  * so nothing made on it is kept by a pass as current). make's throw is caught: what it built before is kept. Duplicates (the same pair twice) are given once.
  */
 export function captureSources(dev, make) {
@@ -82,7 +83,7 @@ export function captureSources(dev, make) {
   if (c) c.warn = c.error = c.log = c.info = () => {};
   try { make(stubDev); } catch { /* (a check the stand-in can't pass: the programs recorded so far are the ones it builds first) */ } finally { if (c) [c.warn, c.error, c.log, c.info] = was; }
   const seen = new Set(), out = [];
-  for (const [vs, fs] of programs) { const k = `${vs.length}:${fs.length}:${vs}\u0000${fs}`; if (!seen.has(k)) { seen.add(k); out.push([vs, fs]); } }
+  for (const pr of programs) { const [vs, fs, at] = pr, k = `${at ? at.join(',') : ''}\u0001${vs.length}:${fs.length}:${vs}\u0000${fs}`; if (!seen.has(k)) { seen.add(k); out.push(pr); } }
   return out;
 }
 /** Whether a device is the stand-in captureSources made (a warmer that keeps what it made should not keep it). */

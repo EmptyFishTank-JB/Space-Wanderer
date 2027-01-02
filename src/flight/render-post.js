@@ -1264,6 +1264,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   rocks(o) { return this.F ? this.inPoints(o, () => this.inOpaque(() => super.rocks(o))) : super.rocks(o); }
   /** A shipyard ship's cockpit: the models' pass drew it where the scene was the card's (sceneOnCard, GPU stage 5g); else the processor's, into the opaque layer. */
   cockpit(o) { if (this.cockpitDone) return; return this.F ? this.inOpaque(() => super.cockpit(o)) : super.cockpit(o); }
+  trailsLate(o) { if (!this.trailLate) return; if (this.fxOr(o)) this.inFx(() => super.trailsLate(o)); else this.trailLate = null; } // (the card's trails in a giant's air, after it: render.js)
   plumes(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOr(o) ? this.inFx(() => super.plumes(o)) : this.inBlend(() => super.plumes(o)); }
   beams(o) { return this.fxOr(o) ? this.inFx(() => super.beams(o)) : this.inBlend(() => super.beams(o)); }
   halos(o) { return this.fxOr(o) ? this.inFx(() => super.halos(o)) : this.inBlend(() => super.halos(o)); }
@@ -1609,6 +1610,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
+    this.psNow = ps; // (the trails' smoke takes the same light: render.js drawTrails)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
     const radii = (this.taaRad = new Map()); // (each model's radius as the card draws it: TAA follows the move of what is inside it, taaThings)
     const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left, radii });

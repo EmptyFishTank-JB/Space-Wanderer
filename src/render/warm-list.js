@@ -82,13 +82,17 @@ export function deviceOf(item) {
  */
 export function* warmItem(item, env, deps = {}) {
   const dOf = deps.deviceOf || deviceOf, capture = deps.capture || captureSources, par = deps.parallel || parallelBuild;
-  if (!item.wanted(env)) return 'skipped';
-  if (item.ready) for (let i = 0; !item.ready() && i < 1e6; i++) yield;
-  const dev = item.card === 'any' ? { gl: null } : dOf(item); // (card 'any': processor's work, no card needed)
-  if (!dev) return 'none';
-  let kicked = null;
+  // (its programs kicked early, while the items before it were warmed: prefetchItem; taken here, deleted at its end)
+  const pre = deps.pre && deps.pre.get(item);
+  if (pre) deps.pre.delete(item);
+  let kicked = null, dev = null;
   try {
-    if (item.make && dev.gl && par(dev.gl)) {
+    if (!item.wanted(env)) return 'skipped';
+    if (item.ready) for (let i = 0; !item.ready() && i < 1e6; i++) yield;
+    dev = item.card === 'any' ? { gl: null } : dOf(item); // (card 'any': processor's work, no card needed)
+    if (!dev) return 'none';
+    if (pre && pre.dev === dev) { kicked = pre.kicked; while (kicked.programs.length && !programsReady(dev.gl, kicked.programs)) yield; }
+    else if (item.make && dev.gl && par(dev.gl)) {
       kicked = kickAll(dev.gl, capture(dev, item.make));
       while (kicked.programs.length && !programsReady(dev.gl, kicked.programs)) yield;
     }
@@ -97,5 +101,31 @@ export function* warmItem(item, env, deps = {}) {
     if (!ok) return 'failed';
     if (item.more) yield* item.more();
     return 'done';
-  } finally { if (kicked) dropPrograms(dev.gl, kicked); }
+  } finally {
+    if (kicked) dropPrograms(dev.gl, kicked);
+    if (pre && kicked !== pre.kicked) dropPrograms(pre.dev.gl, pre.kicked); // (kicked early on a card that is gone, or not used)
+  }
+}
+
+/**
+ * An item's programs found and kicked ahead of its turn (docs/engine/d3d-shaders.md: the browser builds kicked programs side by side, on Windows on a pool of Direct3D compiler threads; kicked
+ * one item at a time they were built one after another). The loading screen calls it for the items after the one in hand, one a frame; warmItem takes them (deps.pre) and waits for them, then
+ * the item is made for real (the same sources: the browser's program cache's builds). Nothing where the card has no KHR_parallel_shader_compile, or the item waits on files first (the flora's).
+ */
+export function prefetchItem(item, env, pre, deps = {}) {
+  const dOf = deps.deviceOf || deviceOf, capture = deps.capture || captureSources, par = deps.parallel || parallelBuild;
+  try {
+    if (pre.has(item) || !item.make || item.card === 'any' || (item.ready && !item.ready()) || !item.wanted(env)) return false;
+    const dev = dOf(item);
+    if (!dev || !dev.gl || !par(dev.gl)) return false;
+    const pairs = capture(dev, item.make);
+    if (!pairs.length) return false;
+    pre.set(item, { dev, kicked: kickAll(dev.gl, pairs) });
+    return true;
+  } catch { return false; }
+}
+
+/** The early-kicked programs of items not in `keep` (a Set of items) deleted and forgotten: the loading screen kicks them from the card's first warm-up frames, before it knows which items it warms. */
+export function dropPrefetched(pre, keep) {
+  for (const [it, v] of [...pre]) if (!keep.has(it)) { pre.delete(it); try { dropPrograms(v.dev.gl, v.kicked); } catch { /* the card is gone */ } }
 }
