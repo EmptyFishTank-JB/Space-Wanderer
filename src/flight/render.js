@@ -497,6 +497,12 @@ export class SpaceRenderer {
   static oldFallbacks = false;
   /** The drives' old trail of puffs on the card too (a switch for before/after pictures, tools/trail-shots.mjs; false in the game: the card draws engine-trail.js's ribbons). */
   static oldTrails = false;
+  /**
+   * The old order in a giant's air, back (a switch for before/after pictures, tools/air-occlusion-shots.mjs; false in the game): the card's effects (beams, the plumes' discs, the lamps' halos) laid into the
+   * frame before the air's pass, which fogged them by the depth behind them and painted them out over the giant's disk; the trails fogged by one reach; the streaks of ships in gravitational cruise not
+   * dimmed by the air. docs/air-occlusion/README.md
+   */
+  static oldAirFx = false;
   constructor() {
     this.bufs = {};
     this.use(1);
@@ -2848,7 +2854,7 @@ export class SpaceRenderer {
     // (in a giant's air: its fog as one reach and color, from the air's own fog 300 m down the middle of the picture, where a trail behind the ship is seen)
     Lt.fog[3] = 0;
     const AF = this.airFrame;
-    if (AF && AF.A && AF.A.fog) {
+    if (AF && AF.A && AF.A.fog && !this.airFog) { // (the card's air with its fog map (render-post.js airLay): the ribbons read the fog there, by each point's own distance; this probe's ray not marched)
       const f4 = this.fog4 || (this.fog4 = [0, 0, 0, 0]), s = 0.3;
       AF.A.fog(Math.floor(this.R.w / 2), Math.floor(this.R.h * 0.6), s, f4);
       const T = Math.min(0.999, Math.max(0.001, f4[3]));
@@ -3315,10 +3321,16 @@ export class SpaceRenderer {
         else { used.glare = true; glare.globalCompositeOperation = 'lighter'; glowS(glare, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(glare, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); glare.globalCompositeOperation = 'source-over'; }
       }
     }
-    // ships in gravitational cruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
-    for (const sh of o.scShips || []) { if (gpu && this.streakLayer) this.streakLayer(o, sh); else { used.lite = true; this.streak(ctx, o, sh); } }
     // in a giant's air, each flash below seen through as much of it as lies between (as the star's glare is)
     const thru = (p, q) => (this.airFrame && q ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, q.x)), Math.max(0, Math.min(H - 1, q.y)), v3.len(v3.sub(p, o.cam.p))) : 1);
+    // ships in gravitational cruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course; in a giant's air seen through as much of it as lies between
+    // (it was laid on at full strength over the cloud decks, tested only against the depth: SpaceRenderer.oldAirFx, docs/air-occlusion/README.md)
+    for (const sh0 of o.scShips || []) {
+      const k = this.airFrame && !SpaceRenderer.oldAirFx ? thru(sh0.p, SpaceRenderer.project(o.cam, sh0.p)) : 1;
+      if (k < 0.01) continue;
+      const sh = k < 0.999 ? { ...sh0, seen: k } : sh0;
+      if (gpu && this.streakLayer) this.streakLayer(o, sh); else { used.lite = true; this.streak(ctx, o, sh); }
+    }
     // ships blowing up
     for (const b of o.booms || []) {
       const k = thru(b.p, SpaceRenderer.project(o.cam, b.p));
@@ -3374,8 +3386,9 @@ export class SpaceRenderer {
     let tx = 0, ty = 0;
     if (back) { tx = back.x - q.x; ty = back.y - q.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; }
     const fast = clamp01(sh.speed / (C_KMS * 15)), near = clamp01(1 - Math.log10(d / 40) / 5.2), len = back ? Math.round(12 + 20 * fast + 10 * near) : 0;
-    if (rec) { rec.streak(rec.rel(sh.p), back ? rec.rel(v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05)))) : null, fast, near, !!bent); return true; } // (the card draws the tail and the head from these: gpu-overlays.js; bent: through the lens, its pass)
+    if (rec) { rec.streak(rec.rel(sh.p), back ? rec.rel(v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05)))) : null, fast, near, !!bent, sh.seen ?? 1); return true; } // (the card draws the tail and the head from these: gpu-overlays.js; bent: through the lens, its pass; seen: what a giant's air lets through)
     ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = sh.seen ?? 1;
     const dot = (x, y, c, a) => { for (const [x2, y2, b] of see(x, y)) { ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${(a * b).toFixed(3)})`; ctx.fillRect(Math.round(x2), Math.round(y2), 1, 1); } };
     for (let i = len; i >= 1; i--) {
       const k = i / len, c = mix([255, 255, 255], [130, 170, 255], k), a = (1 - k) * 0.95;
@@ -3385,6 +3398,7 @@ export class SpaceRenderer {
     }
     for (const [x2, y2, b] of see(q.x, q.y)) glowS(ctx, [255, 255, 255], x2, y2, (2.4 + 1.6 * near) * (0.6 + 0.4 * b), 0.95 * b);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
     return true;
   }
 

@@ -8,7 +8,7 @@
 //   BOLTS   the lightning: segments drawn as quads over the frame, each dimmed by the cloud between it and you (the records again).
 // The depth is the frame's own (1/m, frame.js zGlsl); the picture's size is read from the frame; the focal length and the center are uniforms. No screen-space trick
 // beyond the rays' grid: every ray is from the camera's axes (in the giant's own axes) and the focal length, so a second eye is another set of axes.
-import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH, BOLT_GLOW } from './gpu-air.js';
+import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH, BOLT_GLOW, FOG, FOG_LR } from './gpu-air.js';
 import { AURORA_GLSL } from './aurora.js';
 import { RING } from '../render/scatter.js';
 import { AP, UNDER, RING_FILL, EDGE, LAMBDA } from './giant-scale.js';
@@ -981,6 +981,36 @@ void main() {
   if (fade > 0.0) c = floor(c * (1.0 - fade) + floor(base.rgb * 255.0 + 0.5) * fade);
   oColor = vec4(c / 255.0, base.a);
   oDepth = zEncode(outDep);
+}`;
+
+/**
+ * The air's fog map (card only, docs/air-occlusion/README.md; gpu-air.js FOG): one fragment a ray and a distance, every FOG.stride-th ray each way, the distances side by side (texel x = k nf + i). What the air before the point s km
+ * along ray (i, j) lets through and scatters in: the march's steps up to it (alongRay, the same records the over pass reads) and the clear air's aerial perspective up to it (apWay), combined as the over
+ * pass combines them for something drawn in the air; crossfaded away as the painted sphere takes over high up (U_FADE), as the over pass does.
+ */
+export const FOGMAP_FS = `${HEAD}${RECS}
+uniform sampler2D uTab;
+${LOOKUP}${RINGSH}${APCODE.replace(`#define AP_N ${AP.steps}`, `#define AP_N ${FOG.apSteps}`)}
+layout(location = 0) out vec4 oL;
+layout(location = 1) out vec4 oT;
+float fmKnee(float x) { float r = 255.0 - ${flt(AP.knee)}; return x <= ${flt(AP.knee)} ? x : ${flt(AP.knee)} + r * (1.0 - exp(-(x - ${flt(AP.knee)}) / r)); }
+vec3 fmKnee(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m <= ${flt(AP.knee)} ? c : c * (fmKnee(m) / m); }
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy), nb = ivec2(int(U_GRID.x + 0.5), int(U_GRID.y + 0.5));
+  int nf = (nb.x + ${FOG.stride - 1}) / ${FOG.stride}, k = P.x / nf;
+  ivec2 r = min(ivec2(P.x - k * nf, P.y) * ${FOG.stride}, nb - 1); // (every ${FOG.stride}nd ray each way, the last one kept)
+  float s = ${flt(FOG.s0)} * exp(float(k) * ${flt(+FOG_LR.toFixed(7))});
+  // (the ray's own way: its pixel's middle, as raysAt has the rays)
+  vec2 px = (vec2(r) + 0.5) * U_GRID.z;
+  float dx = (px.x - U_GRID3.x) / U_GRID.w, dy = -(px.y - U_GRID3.y) / U_GRID.w;
+  Air a = alongRay(r, s);
+  float bg = s >= tEndOf(r) ? a.bg : 1.0;
+  vec3 apT = vec3(1.0), apL = vec3(0.0), apTl = vec3(1.0);
+  if (U_AP0.w > 0.0) apWay(normalize(U_CAMF.xyz + U_CAMR.xyz * dx + U_CAMU.xyz * dy), s, s, ivec2(0), false, apT, apL, apTl);
+  vec3 T = a.T * bg * apT, L = U_AP0.w > 0.0 ? a.L * apTl + fmKnee(apL) : a.L;
+  float fade = U_FADE.x;
+  oL = vec4(clamp(L * (1.0 - fade), 0.0, 255.0), 1.0);
+  oT = vec4(clamp(mix(T, vec3(1.0), fade), 0.0, 1.0), 1.0);
 }`;
 
 /** The bolts: each segment of a bolt's channels a quad over the frame (instanced), its coverage a soft line, blended over the frame's color only. */
