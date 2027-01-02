@@ -247,6 +247,8 @@ const MAVIS_WEATHER = {
   storm: { latitude: 0.272, longitude: 0.8, width: 0.07, driftRadS: -0.000002, windMS: -85 },
   // (and its great storm, a cyclone made from the world's seed between its two dark southern belts: flight/greatstorm.js)
   great: 'seed', greatLat: [-0.5, -0.38],
+  // (its storms' lives, flight/storm-life.js: sparse, so most of the time it looks as painted, storms coming and going over it; 2027-01-02)
+  life: { rate: 0.35 },
   haze: [61, 88, 97], deck: [150, 64, 58], trough: [46, 38, 48], edge: [222, 218, 232],
 };
 
@@ -414,6 +416,8 @@ const SATURN_WEATHER = {
   ],
   // (the north polar vortex in the hexagon: a cyclone, anticlockwise seen from above)
   storm: { latitude: 89 * R, longitude: 0, width: 2.5 * R, driftRadS: 0, windMS: 150 },
+  // (its storms' lives, flight/storm-life.js: fewer than Jupiter's, and a great white storm once a cycle: Saturn's ~30 years scaled to a game year; 2027-01-02)
+  life: { rate: 0.35, gws: { period: 365 * 86400 } },
   haze: [190, 178, 150], deck: [222, 200, 152], trough: [150, 128, 96], edge: [240, 230, 204], flowK: 0.35, detailK: 0.6,
 };
 
@@ -464,7 +468,7 @@ const NEPTUNE_WEATHER = {
   id: 'neptune', referenceTempK: 72,
   jets: [{ latitude: 0, width: 25 * R, eastMS: -400 }, { latitude: 70 * R, width: 12 * R, eastMS: 250 }, { latitude: -70 * R, width: 12 * R, eastMS: 250 }],
   // (the Great Dark Spot: a southern anticyclone, turning anticlockwise seen from above)
-  storm: { latitude: -22 * R, longitude: GDS_LON * R, width: 6.5 * R, driftRadS: 0, windMS: 100 },
+  storm: { latitude: -22 * R, longitude: GDS_LON * R, width: 6.5 * R, driftRadS: 0, windMS: 100, life: 'cycle' }, // (the Great Dark Spot comes and goes, as Voyager's did by 1994: flight/storm-life.js mainNow)
   haze: [70, 110, 190], deck: [72, 110, 200], trough: [36, 56, 130], edge: [232, 240, 252], flowK: 0.2, detailK: 0.5,
 };
 
