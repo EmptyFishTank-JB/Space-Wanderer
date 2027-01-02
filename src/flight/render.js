@@ -505,8 +505,8 @@ export class SpaceRenderer {
   static oldAirFx = false;
   /**
    * The far ships in gravitational cruise in a giant's air as they were dimmed before 2027-01-02 (a switch for before/after pictures, tools/air-occlusion-shots.mjs; false in the game): on the card, each streak and
-   * flash dimmed by one ray the processor marched through its pixel (render-post.js airProbe). That ray is the processor's air, not the card's march: in Mavis 1102's great storm it let 0.83 through to a ship
-   * 300 km off where the card's air lets 0.07, so the streak and its glare were drawn crisp over the decks. Now the card's shaders read the air's own fog map at each pixel. docs/air-occlusion/README.md
+   * flash dimmed by one ray the processor marched through its pixel (render-post.js airProbe). That ray is the processor's air, not the card's march: in Mavis 1102's great storm it let 0.82 through to a ship
+   * 300 km off where the card's air lets 0.15 (the HIGH preset, docs/air-occlusion/shots-gc/run.json), so the streak and its glare were drawn crisp over the decks. Now the card's shaders read the air's own fog map at each pixel. docs/air-occlusion/README.md
    */
   static oldGcAir = false;
   constructor() {
