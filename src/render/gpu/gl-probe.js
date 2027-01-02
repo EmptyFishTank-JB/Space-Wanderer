@@ -186,7 +186,7 @@ export function probeGl(gl, on = probeAsked()) {
       else if (n === 'texImage3D') noteTex(a[0], a[2], a[3], a[4], a[5]);
       const e = rawErr();
       if (e) {
-        pending.push(e);
+        if (!pending.includes(e)) pending.push(e); // (one flag a kind of error, as a context keeps them)
         glProbe.errors++;
         if (glProbe.reports.length < PROBE_MAX) {
           const rep = { error: e, call: `${n}(${a.map(argText).join(', ')})`, site: siteOf(new Error().stack), pass: glProbe.pass, state: null };

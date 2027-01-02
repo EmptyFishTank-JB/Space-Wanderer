@@ -40,7 +40,7 @@ test('an error found is handed back and the pass stays checked; an error in a la
   c.errors.push(1282);
   assert.equal(glError(pass, c.gl), 1282);
   for (let i = 0; i < 100; i++) glError(pass, c.gl);
-  assert.equal(c.asked, 1 + GL_CHECK_DRAWS, 'the count starts again after an error');
+  assert.equal(c.asked, 2 + GL_CHECK_DRAWS, 'the count starts again after an error'); // (2, not 1: a found error now drains the flags left with it, one more ask: gl-check.js, docs/engine/gl-probe.md)
   c.errors.push(1281);
   drainGl(c.gl);
   assert.equal(c.errors.length, 0, 'drained before a one-time check');

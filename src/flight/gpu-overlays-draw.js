@@ -10,7 +10,7 @@ import { STREAK_VS, STREAK_FS, STREAK_BENT_VS, STREAK_BENT_FS, GLOW_VS, GLOW_FS,
 import { emissiveFor } from '../render/emissive.js';
 import { OV, tintLayers } from './gpu-overlays.js';
 import { glError } from '../render/gpu/gl-check.js';
-import { AIR_UNITS } from './gpu-fx-draw.js';
+import { AIR_UNITS, bindAir } from './gpu-fx-draw.js';
 
 const MAX_FAILS = 3;
 export class GpuOverlays {
@@ -56,7 +56,7 @@ export class GpuOverlays {
     let draws = 0, bytes = 0, bent = 0;
     // (in a giant's air on the card: the air's fog map this frame (list.air, render-post.js gpuTail), read by the streaks and glows that carry a distance for it; none: uAirG says off)
     const A = list.air && list.air.tL ? list.air : null;
-    if (A) { gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.L); gl.bindTexture(gl.TEXTURE_2D, A.tL); gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.T); gl.bindTexture(gl.TEXTURE_2D, A.tT); gl.activeTexture(gl.TEXTURE0); }
+    bindAir(gl, A); gl.activeTexture(gl.TEXTURE0); // (no air: the units let go, never left holding the ground's integer grains: gpu-fx-draw.js bindAir)
     const set = (P) => {
       gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale);
       gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);

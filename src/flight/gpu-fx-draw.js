@@ -15,6 +15,16 @@ import { sizedPair } from '../render/gpu/size-pair.js';
 const MAX_FAILS = 3;
 /** The units the air's fog map is read from (gpu-fx-glsl.js AIR_FOG: what is drawn into it, gpu-air-draw.js fogMap): apart from the frame's depth (0); the smoke's haze pass binds its own 1..3 before it draws. */
 export const AIR_UNITS = { L: 2, T: 3 };
+/**
+ * The air's fog map on its units for a pass whose programs declare uAirL and uAirT (the effects, the overlays), or, with no air, the units let go (null). Never left as they are: a draw checks every
+ * active sampler against what its unit holds, whether the shader reads it this frame or not, and the near ground leaves its integer grains (R8UI) on units 2 and 3 (gpu-ground-draw.js
+ * GROUND_SAMPLERS uBroad, uRockGrain): a float sampler on an integer texture is INVALID_OPERATION on every draw (the 1282 the near ground reported in the exposure strip, docs/engine/gl-probe.md).
+ * An empty unit reads (0, 0, 0, 1) and is refused by nothing.
+ */
+export function bindAir(gl, A) {
+  gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.L); gl.bindTexture(gl.TEXTURE_2D, A ? A.tL : null);
+  gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.T); gl.bindTexture(gl.TEXTURE_2D, A ? A.tT : null);
+}
 export class GpuFx {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
@@ -94,7 +104,7 @@ export class GpuFx {
     let draws = 0, bytes = 0;
     // (in a giant's air: the air's fog map this frame, list.air (render-post.js flushLayers), its two textures bound for the discs, lines and ribbons to read; none: their uAirG says off)
     const A = list.air && list.air.tL ? list.air : null;
-    if (A) { gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.L); gl.bindTexture(gl.TEXTURE_2D, A.tL); gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.T); gl.bindTexture(gl.TEXTURE_2D, A.tT); }
+    bindAir(gl, A); // (no air: the units let go, never left holding another pass's textures: bindAir)
     const set = (P) => {
       gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale ?? v.W / 320); gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);
       if (P.u.airG) { if (A) { gl.uniform4f(P.u.airG, A.nbx, A.nby, A.step, 1); gl.uniform4f(P.u.airS, A.s0, A.lr, A.n, A.off || 0); } else gl.uniform4f(P.u.airG, 1, 1, 1, 0); }
