@@ -3786,6 +3786,16 @@ other ships' follow their throttles. The plumes come out of each hull's own
 exhausts: the survey ship's nozzles, each shipyard ship's engines, the
 Latchwing's swiveling drives. Gravity drive has its own look and no burn.
 
+With the graphics card drawing (GPU renderer), the trail is one continuous
+ribbon from each cluster of nozzles (the survey ship's two banks of twelve
+leave one each), whatever the speed or the frame rate (`src/flight/engine-trail.js`,
+`docs/trails/README.md`). Boosting, or in a Redline Burn, it is a hot glow,
+white near the nozzles and blue along it, gone in under a second. Always, the
+burn leaves a smoke lit by the star and the worlds' light rather than glowing:
+in vacuum faint and gone in about a second; in cold air (anywhere in a giant's
+air, high up in a world's) a contrail that shows a moment behind the nozzles,
+lingers up to 14 seconds, widens and softens. The processor keeps its puffs.
+
 Heat matters in a fight: the guns, the boost and a shield cell all heat the
 ship, and past full heat the hull burns. The utility mounts (four on the
 survey ship and the Kestrel, two on the Courser) take kit from outfitting,

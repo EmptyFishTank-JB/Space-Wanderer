@@ -10,6 +10,7 @@
 import { signClock } from './card-time.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { NEAR } from '../walk/raster.js';
 import { STRIDE } from '../city/gen.js';
 import { drawList } from '../city/view.js';
@@ -186,13 +187,6 @@ void main() {
 }
 `;
 
-function compile(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the city's shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
 /** The unit box as triangles: 36 vertices of x, y, z, face. */
 export function boxVerts() {
   const f = [[0, [[.5, -.5, 0], [.5, .5, 0], [.5, .5, 1], [.5, -.5, 1]]], [1, [[-.5, .5, 0], [-.5, -.5, 0], [-.5, -.5, 1], [-.5, .5, 1]]], [2, [[.5, .5, 0], [-.5, .5, 0], [-.5, .5, 1], [.5, .5, 1]]], [3, [[-.5, -.5, 0], [.5, -.5, 0], [.5, -.5, 1], [-.5, -.5, 1]]], [4, [[-.5, -.5, 1], [.5, -.5, 1], [.5, .5, 1], [-.5, .5, 1]]], [5, [[-.5, .5, 0], [.5, .5, 0], [.5, -.5, 0], [-.5, -.5, 0]]]];
@@ -205,11 +199,7 @@ export class GpuCity {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, CITY_VS, dev.zMode));
-    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, CITY_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the city's shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(CITY_VS, dev.zMode), withZ(CITY_FS, dev.zMode), `the city's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uSigns'), 5);
     this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uTime', 'uTrans', 'uLit', 'uNeon', 'uWall', 'uOcc', 'uCity', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));

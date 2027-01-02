@@ -5,6 +5,7 @@
 // (the legacy path keeps the gates' simple meshes). A failed pass leaves the frame as it was and the game goes on without the pieces.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { NEAR } from '../walk/raster.js';
 import { STRIDE, FLAGS } from './trackside.js';
 import { glError } from '../render/gpu/gl-check.js';
@@ -63,23 +64,12 @@ void main() {
 }
 `;
 
-function compile(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the props' shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
 
 export class GpuProps {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, PROPS_VS, dev.zMode));
-    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, PROPS_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the props' shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(PROPS_VS, dev.zMode), withZ(PROPS_FS, dev.zMode), `the props' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4);
     this.u = Object.fromEntries(['uView', 'uEye', 'uR', 'uU', 'uF', 'uL', 'uLight', 'uPivot', 'uClear'].map((n) => [n, gl.getUniformLocation(p, n)]));

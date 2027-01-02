@@ -13,6 +13,7 @@
 import { onSystemLeft } from '../render/resource-life.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { OCEAN_VS, OCEAN_FS } from './gpu-ocean-glsl.js';
 import { packOcean, packOceanAux, packDepth, packDetail, packTables, stormOf, OCEAN_FLOATS, COST_OCEAN, TAB, DETAIL_N, OFLAG } from './gpu-ocean.js';
@@ -30,14 +31,6 @@ const SLOTS = 3;
 /** Three failures running and the card's water worlds are the processor's until a reload (the other drawers' counts are their own). */
 const MAX_FAILS = 3;
 
-function shader(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the ocean's shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 export class GpuOcean {
   /** On a card (context.js gpuDevice's): its program, block and textures. Throws where they can't be made. */
   constructor(dev) {
@@ -45,11 +38,7 @@ export class GpuOcean {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST_OCEAN.software : COST_OCEAN.card;
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= OCEAN_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a water world');
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, OCEAN_VS, dev.zMode));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, OCEAN_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the ocean's shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(OCEAN_VS, dev.zMode), withZ(OCEAN_FS, dev.zMode), `the ocean's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     this.locHiK = gl.getUniformLocation(p, 'uHiK');
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
