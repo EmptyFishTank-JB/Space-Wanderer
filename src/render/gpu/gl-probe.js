@@ -116,7 +116,7 @@ export function describeGl(gl) {
       const t = bound[u] && bound[u][s.target];
       if (!t) continue;
       const m = idOf(t), kind = formatKind(m.fmt);
-      if (kind && (s.kind === 'i' || s.kind === 'u') !== (kind === 'i' || kind === 'u')) out.problems.push(`${s.name} (${s.type}) on unit ${u} reads ${texName(t)}: an ${s.kind === 'i' || s.kind === 'u' ? 'integer sampler on a non-integer' : 'float sampler on an integer'} texture`);
+      if (kind && (s.kind === 'i' || s.kind === 'u') !== (kind === 'i' || kind === 'u')) out.problems.push(`${s.name} (${s.type}) on unit ${u} reads ${texName(t)}: ${s.kind === 'i' || s.kind === 'u' ? 'an integer sampler on a non-integer' : 'a float sampler on an integer'} texture`);
       else if (kind && (s.kind === 'i' || s.kind === 'u') && s.kind !== kind) out.problems.push(`${s.name} (${s.type}) on unit ${u} reads ${texName(t)}: signed and unsigned integer mixed`);
       if (attached.has(t)) out.problems.push(`${s.name} on unit ${u} reads ${texName(t)}, which is attached to the draw framebuffer as ${attached.get(t)}: a feedback loop`);
     }
