@@ -9,7 +9,10 @@
 //   air-deep       15 km up, the same ships, from the side (its own trail, the lasers, the far ships in the haze).
 // Each before (SpaceRenderer.oldAirFx: the effects laid in under the air's pass, the streaks not dimmed by it) and after. The game is held still for each picture and the flight stepped by the
 // script (window.__pilot.step) with one frame drawn after each step, so the trail is laid as in play; the beams, the far ships and the streak are handed to the renderer each frame.
-//   node tools/air-occlusion-shots.mjs [--realgpu] [--out docs/air-occlusion/shots] [--only space-lasers,air-farship] [--secs 1.5]
+//   mavis-storm-15, mavis-storm-72, mavis-gap-15, mavis-gap-72   inside Mavis 1102's air (15 and 71.7 km, in the great storm and 60 degrees of longitude off it), ships in gravitational cruise far off: out in space,
+//                  past the limb, behind the giant, far off in the air, and a hull 30 km off; each as a streak (o.scShips) and as a station's traffic in gravitational cruise (sc: true). Before: SpaceRenderer.oldGcAir
+//                  (each streak and flash dimmed by the processor's one ray), after: by the card's fog map. run.json: what each lets through, by the processor's ray and by the card's map (read back by the tool)
+//   node tools/air-occlusion-shots.mjs [--realgpu] [--high] [--out docs/air-occlusion/shots] [--only space-lasers,air-farship,mavis-storm-15] [--secs 1.5]
 //   -> <out>/<scenario>-<before|after>.png (960 x 540), <out>/<scenario>-strip.png (320 x 180 cells: before, after), <out>/run.json (the frame times held at air-farship, new and old,
 //      SwiftShader's unless --realgpu; the readbacks; the fog map's size)
 import http from 'node:http';
@@ -22,7 +25,7 @@ import { decodePng, encodePng } from './png.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'air-occlusion', 'shots'))), SECS = Number(opt('--secs', 1.5));
-const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null;
+const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null, HIGH = args.includes('--high'); // (--high: the owner's HIGH preset (bloom, its glare's starburst, filmic tone), as tools/air-ticks-shots.mjs sets it)
 const { loadData } = await import(pathToFileURL(path.join(ROOT, 'tools/node-data.mjs')).href);
 const { iceGiantAt, mavisAt } = await import(pathToFileURL(path.join(ROOT, 'src/space/authored.js')).href);
 const { MW1_SEED } = await import(pathToFileURL(path.join(ROOT, 'src/space/world.js')).href);
@@ -40,10 +43,10 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
 fs.mkdirSync(OUT, { recursive: true });
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
-await ctx.addInitScript(() => {
-  try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.filmGrain', '0'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu', renderScale: 1 })); } catch { /* fine */ }
+await ctx.addInitScript((high) => {
+  try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.filmGrain', '0'); localStorage.setItem('space-wanderer.graphics', JSON.stringify(high ? { renderer: 'gpu', tone: 'filmic', bakedLight: true, planetshine: true, renderScale: 1, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true, navGrid: false } : { renderer: 'gpu', renderScale: 1 })); } catch { /* fine */ }
   let s = 0x2545f491; Math.random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
-});
+}, HIGH);
 const p = await ctx.newPage();
 const errors = [];
 p.on('pageerror', (e) => { errors.push(e.message); console.log('page error:', e.message); });
@@ -294,14 +297,13 @@ try {
         gl.bindFramebuffer(gl.FRAMEBUFFER, M.fb); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, M.w, M.h, gl.RGBA, gl.FLOAT, px); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         const nfx = M.w / Ga.FOG.n, step = GA.view.A.step * Ga.FOG.stride, off = (GA.view.A.step * (Ga.FOG.stride - 1)) / 2, cam = R.o.cam, H = R.R.h;
         const out = [];
-        for (const e of window.__farLog) {
-          const m = (R.o.models || []).find((x) => x.id === `npc-${e.tag}`) || (R.o.scShips || []).find((x) => x.id === `sc-${e.tag}`);
+        for (const e of window.__farLog) for (const m of [(R.o.scShips || []).find((x) => x.id === `sc-${e.tag}`), (R.o.models || []).find((x) => x.id === `npc-${e.tag}`)]) {
           if (!m) continue;
-          const q = Rn.SpaceRenderer.project(cam, m.p); if (!q) { out.push({ tag: e.tag, q: null }); continue; }
+          const as = m.mesh ? 'model' : 'streak', q = Rn.SpaceRenderer.project(cam, m.p); if (!q) { out.push({ tag: e.tag, as, q: null }); continue; }
           const d = Math.hypot(m.p[0] - cam.p[0], m.p[1] - cam.p[1], m.p[2] - cam.p[2]), x = Math.max(0, Math.min(R.R.w - 1, q.x)), y = Math.max(0, Math.min(H - 1, q.y));
           const i = Math.max(0, Math.min(nfx - 1, Math.round((x + off) / step - 0.5))), j = Math.max(0, Math.min(M.h - 1, Math.round((y + off) / step - 0.5))), kq = Math.max(0, Math.min(Ga.FOG.n - 1, Ga.fogSlice(d)));
-          const at = (k) => px[(j * M.w + k * nfx + i) * 4 + 1];
-          out.push({ tag: e.tag, x: +q.x.toFixed(1), y: +q.y.toFixed(1), km: +d.toFixed(0), cpu: +R.airFrame.A.through(Math.round(x), Math.round(y), d).toFixed(4), map: +at(Math.round(kq)).toFixed(4), map3000: +at(Ga.FOG.n - 1).toFixed(4) });
+          const at = (k) => px[(j * M.w + k * nfx + i) * 4 + 1]; // (the green channel's T)
+          out.push({ tag: e.tag, as, x: +q.x.toFixed(1), y: +q.y.toFixed(1), km: +d.toFixed(0), cpu: +R.airFrame.A.through(Math.round(x), Math.round(y), d).toFixed(4), map: +at(Math.round(kq)).toFixed(4), mapLast: +at(Ga.FOG.n - 1).toFixed(4) });
         }
         return out;
       }, MAVIS.bodyId);
