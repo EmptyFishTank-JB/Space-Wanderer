@@ -4,6 +4,7 @@
 // the companion are a small buffer a frame. Card-only work: the processor's drawSky is left as it is (the fallback where this program will not build). Importable in Node: nothing runs on load.
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { AIR_GLSL, AIR, G } from '../render/scatter.js';
 import { glError } from '../render/gpu/gl-check.js';
 
@@ -114,7 +115,8 @@ export class GpuSky {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
-    this.bg = build(gl, VS, SKY_FS, dev.zMode, 'sky');
+    this.packed = packOn(); // (Direct3D: the background one output, the frame's color and depth packed: frame-pack.js)
+    this.bg = build(gl, VS, framePassFs(SKY_FS, this.packed), dev.zMode, 'sky');
     this.pt = build(gl, POINT_VS, POINT_FS, dev.zMode, 'sky points');
     const locs = (p, names) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
     this.u = locs(this.bg, ['uView', 'uF', 'uR', 'uU', 'uUp', 'uL', 'uSky', 'uFs', 'uN', 'uNeb', 'uNebC']);
@@ -160,7 +162,9 @@ export class GpuSky {
     gl.uniform1i(u.uN, nn);
     if (nn) { gl.uniform4fv(u.uNeb, this.nebA.subarray(0, nn * 4)); gl.uniform4fv(u.uNebC, this.nebC.subarray(0, nn * 4)); }
     gl.bindVertexArray(this.empty);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     // the points: added one by one, saturating, as the processor's add() (the depth left at 0)
     let bytes = 0, points = 0;
     if (s.dim > 0.01) {

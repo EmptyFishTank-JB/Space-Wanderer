@@ -6,6 +6,7 @@
 //
 // This records, for every program the game draws with, the layouts it is drawn with, and says which differ from the link's. The layouts are the game's, whatever the card: SwiftShader here.
 //   node tools/d3d-variants.mjs [--realgpu] [--viewport 960x540] [--json out.json] [--dump dir]
+// --q '&outpack=1': more of the page's address (the packed passes forced on SwiftShader: docs/engine/d3d-outputs.md; on the owner's Direct3D 11 they are on by themselves).
 // --dump dir: every program with more than one output (drawn or not) written as dir/NNN.vs, NNN.fs and a list for tools/fxc-wine/draw-time.c (dir/list.txt: one line a layout to warm, the attachments
 // as formats that match the outputs' types), to time each draw-time build under ANGLE's D3D11 and FXC (docs/engine/d3d-outputs.md).
 // It opens the game's loading screen (?loading=1, a cold start, every pass of a real card warmed: ?gpureal=1 on SwiftShader) and reads what was drawn until the screen goes.
@@ -17,7 +18,7 @@ import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), JSON_OUT = opt('--json', null), DUMP = opt('--dump', null);
+const REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), JSON_OUT = opt('--json', null), DUMP = opt('--dump', null), EXTRA_Q = opt('--q', '');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -48,7 +49,7 @@ await ctx.addInitScript(() => {
     try { const w = window.__swGpuContext && window.__swGpuContext.warm(); label = (w && w.state === 'running' && w.label) || (window.__loading && window.__loading.label) || 'late'; } catch { label = '?'; }
     const vsrc = (att.get(p) || []).map((s) => src.get(s) || '').find((t) => /\bgl_Position\b/.test(t)) || '';
     const types = {}; for (const m of fsrc.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\s+(?:highp\s+|mediump\s+|lowp\s+)?(\w+)/g)) types[m[1]] = m[2];
-    const r = { label, fsChars: fsrc.length, outs, layouts: {}, draws: 0, sig: fsrc.length + ':' + fsrc.slice(-160).replace(/\s+/g, ' '), vs: outs.length > 1 ? vsrc : '', fs: outs.length > 1 ? fsrc : '', types };
+    const r = { label, fsChars: fsrc.length, outs, layouts: {}, draws: 0, sig: (() => { let h = 2166136261; for (let i = 0; i < fsrc.length; i++) h = Math.imul(h ^ fsrc.charCodeAt(i), 16777619); return fsrc.length + ':' + (h >>> 0).toString(36); })(), vs: outs.length > 1 ? vsrc : '', fs: outs.length > 1 ? fsrc : '', types };
     info.set(p, r); all.push(r);
     return orig.linkProgram.call(this, p);
   };
@@ -73,7 +74,7 @@ await ctx.addInitScript(() => {
 });
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
-await p.goto(`http://127.0.0.1:${srv.address().port}/?loading=1&renderer=gpu${REAL ? '' : '&gpureal=1'}`);
+await p.goto(`http://127.0.0.1:${srv.address().port}/?loading=1&renderer=gpu${REAL ? '' : '&gpureal=1'}${EXTRA_Q}`);
 await p.waitForFunction(() => window.__loading && window.__loading.frames > 1, null, { timeout: 180000 });
 await p.waitForFunction(() => window.__loading && !window.__loading.shown, null, { timeout: 900000, polling: 500 });
 await p.waitForTimeout(3000); // (the first frames of play: the passes drawn at once aboard)

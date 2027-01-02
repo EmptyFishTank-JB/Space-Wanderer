@@ -11,6 +11,7 @@ import { signClock } from './card-time.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { NEAR } from '../walk/raster.js';
 import { STRIDE } from '../city/gen.js';
 import { drawList } from '../city/view.js';
@@ -199,7 +200,8 @@ export class GpuCity {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = buildProgram(gl, withZ(CITY_VS, dev.zMode), withZ(CITY_FS, dev.zMode), `the city's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = buildProgram(gl, withZ(CITY_VS, dev.zMode), withZ(framePassFs(CITY_FS, this.packed), dev.zMode), `the city's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uSigns'), 5);
     this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uTime', 'uTrans', 'uLit', 'uNeon', 'uWall', 'uOcc', 'uCity', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));
@@ -258,6 +260,7 @@ export class GpuCity {
     // (the instance attributes enabled and stepped once a frame (the vertex array keeps both); a tile's draw only points them at its run of records, and tiles whose runs follow one another
     // in the buffer are one draw: the same instances in the same order, a few hundred calls fewer a frame)
     for (let loc = 2; loc <= 4; loc++) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    if (this.packed) packBegin(F);
     const L = dl.list;
     for (let q = 0; q < L.length;) {
       const off = L[q].off;
@@ -267,6 +270,7 @@ export class GpuCity {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
       this.last.draws++; this.last.tris += 12 * n;
     }
+    if (this.packed) packEnd(F);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     gl.activeTexture(gl.TEXTURE0 + 4); gl.bindTexture(gl.TEXTURE_2D, null);

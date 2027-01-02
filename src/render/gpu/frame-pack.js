@@ -8,7 +8,7 @@
 //   x, y  the color as four half floats (what an RGBA16F slot holds)     z  the depth's float32 bits (zDecode: bit for bit the raster's 1/z, either depth mode)
 //   w     the color as four bytes (what an RGBA8 slot holds)
 // The pass draws into the frame's pack target (packBegin: the RGBA32UI texture beside the frame's own hardware depth buffer, so the pass's depth test and its early rejection are as they were),
-// then packEnd unpacks the texels it wrote into the slot it draws into (one small program, two outputs: its own second pixel shader is a few milliseconds, built once), and the pass goes on
+// then packEnd unpacks the texels it wrote into the slot it draws into (two small programs, the color's and the depth's, one output each: no second pixel shader either), and the pass goes on
 // there (the blended draws after, which stay on the slot). A texel the pass did not write keeps the clear's marker (z all ones, a NaN no depth is) and the slot keeps what begin copied there.
 // The color is rounded once, as the slot itself would round it (a half float to the nearest even, a byte to the nearest): the picture is the same.
 //
@@ -35,6 +35,17 @@ const OUT_RE = (loc) => new RegExp(`layout\\s*\\(\\s*location\\s*=\\s*${loc}\\s*
  * made variables and one RGBA32UI output written from them at the end of main (the original main runs first, as it was; a discard still discards). Throws where the shader is not of that shape.
  */
 export function packFrameOut(fs) {
+  // (both set first, as the card sets outputs a shader leaves unwritten: 0; the depth's bits exact, a NaN never the marker)
+  return packTwoFs(fs, `uint zb = floatBitsToUint(zDecode($Z));
+  if (zb == ${PACK_EMPTY >>> 0}u) zb = 2147483647u;
+  uvec4 cb = uvec4(clamp($C, 0.0, 1.0) * 255.0 + 0.5); // (a byte slot's rounding: to the nearest; GLSL ES 3.00 has no packUnorm4x8)
+  ${PACK_OUT} = uvec4(packHalf2x16($C.rg), packHalf2x16($C.ba), zb, cb.x | (cb.y << 8) | (cb.z << 16) | (cb.w << 24));`);
+}
+/**
+ * The general form: a two-output shader (location 0 and 1, vec4 each) with both made variables (set to 0 first) and one RGBA32UI output, PACK_OUT, written at the end of main by `body`, GLSL in which
+ * $C and $Z stand for the two (the near sea's cloud march and fogs' pass pack their own way: gpu-sea-draw.js).
+ */
+export function packTwoFs(fs, body) {
   const a = OUT_RE(0).exec(fs), b = OUT_RE(1).exec(fs);
   if (!a || !b) throw new Error('packFrameOut: the shader has no color and depth outputs at locations 0 and 1');
   if ((fs.match(/layout\s*\(\s*location\s*=\s*\d+\s*\)\s*out\b/g) || []).length !== 2) throw new Error('packFrameOut: the shader has outputs other than the color and the depth');
@@ -43,15 +54,11 @@ export function packFrameOut(fs) {
   const [c, z] = [a[1], b[1]];
   let out = fs.replace(a[0], `vec4 ${c};`).replace(b[0], `vec4 ${z};\nlayout(location = 0) out highp uvec4 ${PACK_OUT};`);
   out = out.replace(/\bvoid\s+main\s*\(\s*\)/, 'void framePassMain()');
-  // (both set first, as the card sets outputs a shader leaves unwritten: 0; the depth's bits exact, a NaN never the marker)
   return `${out}
 void main() {
   ${c} = vec4(0.0); ${z} = vec4(0.0);
   framePassMain();
-  uint zb = floatBitsToUint(zDecode(${z}));
-  if (zb == ${PACK_EMPTY >>> 0}u) zb = 2147483647u;
-  uvec4 cb = uvec4(clamp(${c}, 0.0, 1.0) * 255.0 + 0.5); // (a byte slot's rounding: to the nearest; GLSL ES 3.00 has no packUnorm4x8)
-  ${PACK_OUT} = uvec4(packHalf2x16(${c}.rg), packHalf2x16(${c}.ba), zb, cb.x | (cb.y << 8) | (cb.z << 16) | (cb.w << 24));
+  ${body.split('$C').join(c).split('$Z').join(z)}
 }
 `;
 }
@@ -79,21 +86,23 @@ void main() {
   oColor = uHdr != 0 ? vec4(unpackHalf2x16(t.x), unpackHalf2x16(t.y)) : vec4(uvec4(t.w, t.w >> 8, t.w >> 16, t.w >> 24) & 255u) / 255.0;
   oDepth = zEncode(uintBitsToFloat(t.z));
 }`;
-const unpackers = new WeakMap(); // gl -> { [mode]: { gen, p, uPack, uHdr, vao } }
-/** The unpack program's sources for a depth mode (the warm-up's early kick and the frame's build: the same, so the kicked one is taken). */
-export const unpackSources = (mode) => [UNPACK_VS, withZ(UNPACK_FS, mode)];
-/** The unpack program kicked into the context's pool (context.js, as the device is made: built beside everything else, taken at the first packed pass with nothing waited for). */
-export function kickUnpacker(gl, mode) { try { return kickAll(gl, [unpackSources(mode)]); } catch { return null; } }
+const unpackers = new WeakMap(); // gl -> { [mode]: { gen, c: { p, uHdr }, z: { p }, vao } }
+/** The unpack's two programs' sources for a depth mode, [vs, fs] each (the color alone, the depth alone: each one output, so neither builds a second pixel shader at its draw). */
+export const unpackSources = (mode) => [[UNPACK_VS, withZ(keepOnly(UNPACK_FS, 0), mode)], [UNPACK_VS, withZ(keepOnly(UNPACK_FS, 1), mode)]];
+/** The unpack programs kicked into the context's pool (context.js, as the device is made: built beside everything else, taken at the first packed pass with nothing waited for). */
+export function kickUnpacker(gl, mode) { try { return kickAll(gl, unpackSources(mode)); } catch { return null; } }
 function unpackerOf(gl, mode, gen) {
   let m = unpackers.get(gl);
   if (!m) { m = {}; unpackers.set(gl, m); }
   const k = m[mode];
   if (k && k.gen === gen) return k;
-  const [vs, fs] = unpackSources(mode), p = buildProgram(gl, vs, fs, 'the frame\'s unpack');
-  const u = { gen, p, uPack: gl.getUniformLocation(p, 'uPack'), uHdr: gl.getUniformLocation(p, 'uHdr'), vao: gl.createVertexArray() };
-  gl.useProgram(p); gl.uniform1i(u.uPack, UPLOAD_UNIT);
-  m[mode] = u;
-  return u;
+  const [c, z] = unpackSources(mode).map(([vs, fs], i) => {
+    const p = buildProgram(gl, vs, fs, `the frame's unpack (${i ? 'depth' : 'color'})`);
+    gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uPack'), UPLOAD_UNIT);
+    return { p, uHdr: gl.getUniformLocation(p, 'uHdr') };
+  });
+  m[mode] = { gen, c, z, vao: gl.createVertexArray() };
+  return m[mode];
 }
 /** The frame's pack target for its size (again when the frame was made again: its hardware depth buffer is the one attached). */
 function packTarget(F) {
@@ -152,11 +161,12 @@ export function packEnd(F) {
   const C = F.packCut;
   if (C) { gl.enable(gl.SCISSOR_TEST); gl.scissor(C[0], C[1], C[2], C[3]); } else gl.disable(gl.SCISSOR_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, F.write().fb);
-  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.colorMask(true, true, true, true);
-  gl.useProgram(u.p); gl.uniform1i(u.uHdr, F.colorMode === 'hdr' ? 1 : 0); gl.bindVertexArray(u.vao);
+  gl.bindVertexArray(u.vao);
   gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT); gl.bindTexture(gl.TEXTURE_2D, P.tex);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.useProgram(u.c.p); gl.uniform1i(u.c.uHdr, F.colorMode === 'hdr' ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]); gl.useProgram(u.z.p); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
   gl.bindTexture(gl.TEXTURE_2D, null);
   gl.useProgram(was.program || null); gl.bindVertexArray(was.vao || null); gl.activeTexture(was.unit || gl.TEXTURE0);
   if (was.depth) gl.enable(gl.DEPTH_TEST);
@@ -168,3 +178,26 @@ export function packEnd(F) {
 }
 /** The framebuffer a pass's opaque draws go to: the pack target between packBegin and packEnd, else the slot's. */
 export const drawFb = (F) => (F.packing && F.pack ? F.pack.fb : F.write().fb);
+
+// ---- ONE OUTPUT OF TWO. ANGLE's link-time layout is the lowest output's attachment alone: for a program whose one output is at location 1 that is [ATTACHMENT1], so a draw with drawBuffers
+// [NONE, ATTACHMENT1] builds nothing more (measured: tools/fxc-wine/draw-time.c). keepOnly makes a two-output shader one of its outputs: the other a variable, never written, so the compiler drops
+// what only it needed, as the draw-time pixel shader did. The depth-alone draws (the sheet's, the clouds' and the storm's second draw, where the cloud is past half opaque) take zOnlyFs's program in
+// place of the two-output one, drawn the same way ([NONE, ATTACHMENT1], the same framebuffer, the same depth test): the same depth, exact. The near sea's nodes are drawn by the two halves.
+/** A shader with every output but the one at `loc` made a plain variable. Throws where there is no output at `loc`. */
+export function keepOnly(fs, loc) {
+  let out = fs, kept = false;
+  for (const m of fs.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\s+(?:highp\s+|mediump\s+|lowp\s+)?(\w+)\s+(\w+)\s*;/g)) {
+    if (Number(m[1]) === loc) { kept = true; continue; }
+    out = out.replace(m[0], `${m[2]} ${m[3]};`);
+  }
+  if (!kept) throw new Error(`keepOnly: the shader has no output at location ${loc}`);
+  return out;
+}
+/** The color output alone (location 0). */
+export const colorOnlyFs = (fs) => keepOnly(fs, 0);
+/** The depth output alone (location 1): drawn with [NONE, ATTACHMENT1], its link's own layout. */
+export const zOnlyFs = (fs) => keepOnly(fs, 1);
+/** The depth-alone draw's buffers: the second target only. */
+export function zBegin(F) { F.gl.drawBuffers([F.gl.NONE, F.gl.COLOR_ATTACHMENT1]); }
+/** Both targets on again. */
+export function zEnd(F) { F.gl.drawBuffers([F.gl.COLOR_ATTACHMENT0, F.gl.COLOR_ATTACHMENT1]); }

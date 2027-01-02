@@ -16,6 +16,7 @@ import { tickClock } from '../../flight/card-time.js';
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from './context.js';
 import { UPLOAD_UNIT, GpuFrame } from './frame.js';
 import { build, VS } from './compose-gl.js';
+import { framePassFs, packOn, packBegin, packEnd } from './frame-pack.js';
 import { SEA_SHARE, SHADOW_K } from '../../flight/gpu-fx.js';
 import { leftoverShaders } from './leftovers-glsl.js';
 import { cardPictureOf } from './card-picture.js';
@@ -762,23 +763,24 @@ export class GpuPost {
     if (dev.zMode !== 'float') throw new Error('the post passes need float render targets');
     this.dev = dev; this.gen = dev.generation; this.mode = dev.zMode;
     this.prog = {};
+    this.packed = packOn(); // (Direct3D: the passes over the whole frame, the boundary and the downsample one output each, the color and the depth packed: frame-pack.js)
     const names = [['uBase', PU.c], ['uBaseZ', PU.z], ['uSnap', PU.s], ['uA', PU.a], ['uPrev', PU.b]];
     for (const [group, table] of [['frame', FRAME_FS], ['small', SMALL_FS]]) {
       for (const [name, fs] of Object.entries(table)) {
-        const p = build(gl, VS, fs, this.mode, `post ${name}`);
+        const p = build(gl, VS, group === 'frame' ? framePassFs(fs, this.packed) : fs, this.mode, `post ${name}`);
         gl.useProgram(p);
         for (const [n, u] of names) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
         this.prog[name] = { p, loc: {}, group };
       }
     }
     for (const [name, fs, units] of [['ssaa', SSAA_FS, [['uBase', PU.c]]], ['film', FILM_FS, [['uSrc', 0]]]]) {
-      const p = build(gl, VS, fs, this.mode, `post ${name}`);
+      const p = build(gl, VS, name === 'ssaa' ? framePassFs(fs, this.packed) : fs, this.mode, `post ${name}`);
       gl.useProgram(p);
       for (const [n, u] of units) gl.uniform1i(gl.getUniformLocation(p, n), u);
       this.prog[name] = { p, loc: {}, group: name };
     }
     {
-      const p = build(gl, VS, BOUNDARY_FS, this.mode, 'post boundary');
+      const p = build(gl, VS, framePassFs(BOUNDARY_FS, this.packed), this.mode, 'post boundary');
       gl.useProgram(p);
       gl.uniform1i(gl.getUniformLocation(p, 'uBase'), PU.c); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), PU.z);
       gl.uniform1i(gl.getUniformLocation(p, 'uGl'), PU.a); gl.uniform1i(gl.getUniformLocation(p, 'uEye'), PU.s); gl.uniform1i(gl.getUniformLocation(p, 'uGx'), PU.b);
@@ -863,7 +865,9 @@ export class GpuPost {
     for (const [u, t] of Object.entries(ins || {})) this.bind(+u, t);
     if (set) set();
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     for (const u of Object.keys(ins || {})) this.bind(+u, null);
     F.commit();
   }
@@ -949,7 +953,9 @@ export class GpuPost {
     if (eye) this.bind(PU.s, eye.tex);
     this.f4('uGs', gk ? gk.k : 0, gk ? gk.scale : 1, gk ? gk.b : 1, eye && u ? 1 : 0);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(L);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(L);
     this.bind(PU.c, null); this.bind(PU.z, null); this.bind(PU.a, null); this.bind(PU.s, null); this.bind(PU.b, null);
     L.cur = 1 - L.cur; L.where = 'gpu'; L.hwValid = false;
     L.counts.passes++;
@@ -1203,7 +1209,9 @@ export class GpuPost {
     this.at('ssaa');
     this.i2('uDst', w, h);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(G);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(G);
     this.bind(PU.c, null);
     G.cur = 1 - G.cur; G.where = 'gpu'; G.hwValid = false;
     G.counts.passes++;
@@ -1263,7 +1271,7 @@ export class GpuPost {
     try {
       const names = [['uBase', PU.c], ['uBaseZ', PU.z], ['uSnap', PU.s], ['uA', PU.a], ['uPrev', PU.b]];
       for (const [name, fs] of Object.entries(leftoverShaders(HEAD, PRE, OUT))) {
-        const p = build(gl, VS, fs, this.mode, `post ${name}`);
+        const p = build(gl, VS, framePassFs(fs, this.packed), this.mode, `post ${name}`);
         gl.useProgram(p);
         for (const [n, u] of names) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
         this.prog[name] = { p, loc: {}, group: 'frame' };

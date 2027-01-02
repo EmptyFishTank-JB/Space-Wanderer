@@ -23,6 +23,7 @@
 import { gpuDevice, gpuMade, onWarm } from './context.js';
 import { frameOf, GpuFrame, withZ, UPLOAD_UNIT } from './frame.js';
 import { buildProgram } from './shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from './frame-pack.js';
 import { quantTables } from '../post.js';
 import { TONE, shoulderS } from '../tone.js';
 import { pack } from '../../walk/raster.js';
@@ -327,8 +328,9 @@ export class GpuCompose {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.mode = dev.zMode;
     this.prog = {};
+    this.packed = packOn(); // (Direct3D: the passes over the frame one output each, the color and the depth packed: frame-pack.js)
     for (const [name, fs] of Object.entries(FS)) {
-      const p = this.prog[name] = build(gl, VS, fs, this.mode, name);
+      const p = this.prog[name] = build(gl, VS, framePassFs(fs, this.packed), this.mode, name);
       gl.useProgram(p);
       for (const [n, u] of [['uBase', UNITS.c], ['uBaseZ', UNITS.z], ['uLC', UNITS.lc], ['uLZ', UNITS.lz], ['uTA', UNITS.t0], ['uTT', UNITS.t1], ['uTC', UNITS.t2]]) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
     }
@@ -394,7 +396,9 @@ export class GpuCompose {
     gl.useProgram(this.prog[name]);
     if (set) set(gl, this.prog[name]);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     gl.activeTexture(gl.TEXTURE0 + UNITS.lc); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0 + UNITS.lz); gl.bindTexture(gl.TEXTURE_2D, null);
     F.commit();

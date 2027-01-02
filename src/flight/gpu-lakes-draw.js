@@ -2,6 +2,7 @@
 // context.js keeps, apart from the other passes: a card whose compiler won't build it only loses the lakes' look. Importable in Node: nothing runs on load.
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { LAKES_FS } from './gpu-lakes-glsl.js';
 import { LAKES_FLOATS } from './gpu-lakes.js';
@@ -13,7 +14,8 @@ export class GpuLakes {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
-    const p = (this.prog = build(gl, VS, LAKES_FS, dev.zMode, 'lakes'));
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = build(gl, VS, framePassFs(LAKES_FS, this.packed), dev.zMode, 'lakes'));
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBase'), U.base);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), U.baseZ);
@@ -33,7 +35,9 @@ export class GpuLakes {
     gl.useProgram(this.prog);
     gl.uniform4fv(this.uL, block);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     F.commit();
     this.last = { px: F.w * F.h };
     return true;
