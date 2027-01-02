@@ -122,7 +122,7 @@ test('LOD-safe: every octave of the storms\' noise goes as its cells fall under 
 test('the storms sit where the weather has them (the lightning and the storm finder\'s rings): the oval\'s middle is the vortex\'s, and the map\'s face is the twin', () => {
   for (const at of [MAVIS, ICE]) {
     const G = giant(at);
-    for (const s of giantStorms(G.b, MT)) {
+    for (const s of giantStorms(G.b, MT).filter((x) => !x.life)) { // (the weather's storm and the great storm: the lifecycle's have no field vortex, storm-life.js; 2027-01-02)
       const V = vortexOf(G, (x) => (s.which === 'great' ? !!x.great : x.main));
       assert.ok(Math.abs(V.lat - s.lat) < 1e-9, `${s.id} latitude`);
       assert.ok(Math.abs(Math.atan2(Math.sin(V.lon - s.lon), Math.cos(V.lon - s.lon))) < 1e-6, `${s.id} longitude`);

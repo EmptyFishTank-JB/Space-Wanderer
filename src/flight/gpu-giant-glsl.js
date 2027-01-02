@@ -127,7 +127,7 @@ float vn1(float x, int s) {
 // the amplitude noise at a continuous level of detail, its octaves fixed on the world (giant-lod.js: the owner's ripples, 2026-12-30)
 ${LOD_NOISE_GLSL}
 // a vortex of the frame (gpu-giant.js packGiant)
-struct Vort { float lat, lonC, w, chiK, om0, sgn, eyeK, wallK, armK, mainK, cs, sn, c2, s2, lon0, great; };
+struct Vort { float lat, lonC, w, chiK, om0, sgn, lifeK, obK, armK, mainK, cs, sn, c2, s2, lon0, great; }; // (lifeK, obK: the storm's life and its outbreak, storm-life.js; the processor's eye and wall, never read here, were there)
 Vort vortex(int q) {
   vec4 a = uG[VORT_AT + q * 4], b = uG[VORT_AT + q * 4 + 1], c = uG[VORT_AT + q * 4 + 2], d = uG[VORT_AT + q * 4 + 3];
   return Vort(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w);
@@ -182,7 +182,7 @@ Cn corner(vec3 b, float kmPx, bool full) {
     if (full) dLat += stormDefl(v, stormP(q).x, E, dy); // (the relief's taps want no label)
     if (r2 > 9.0) continue;
     float r = sqrt(r2);
-    float m = smth(2.6, 1.4, r);
+    float m = smth(2.6, 1.4, r) * v.lifeK; // (a storm's turn as strong as its life)
     if (m > vm) { vm = m; vb = q; vdx = dx; vdy = dy; vr = r; }
   }
   if (dLat != 0.0) chi += chiAt(lat + dLat) - chiAt(lat);

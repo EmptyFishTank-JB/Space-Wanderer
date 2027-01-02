@@ -18,7 +18,7 @@ import { auroraOf, auroraVec4s } from './aurora.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { packTextures } from './gpu-worlds.js';
 import { planRing, RING_K } from './gpu-rings.js';
-import { stormVecs } from './giant-storm.js';
+import { vecsOf } from './giant-storm.js';
 
 /** The most vortices (the storm and its ovals) and cat's-eye chains the block holds, and lightning cells (render.js stormFlashes). */
 export const MAX_V = 16, MAX_C = 64, MAX_F = 10;
@@ -56,8 +56,8 @@ export const COST_GIANT = {
  */
 export function canDrawGiant(S, view) {
   if (!S || S.kind !== 'disc' || S.star || S.meshed || S.ringsOnly || !S.flow || !S.flow.GF || !S.flow.FR) return false;
-  const GF = S.flow.GF;
-  if (GF.vort.length > MAX_V || GF.chains.length > MAX_C || S.storms.length > MAX_F) return false;
+  const GF = S.flow.GF, nv = S.flow.FR.card ? S.flow.FR.card.vs.length : GF.vort.length;
+  if (nv > MAX_V || GF.chains.length > MAX_C || S.storms.length > MAX_F) return false;
   if (GF.TW !== TEX_W || GF.TH !== TEX_H || !S.tex) return false;
   return !!(view.W > 0 && view.H > 0);
 }
@@ -125,7 +125,8 @@ export const NT_KEY = ((Math.imul(7, 668265263) ^ Math.imul(3, 2147483647) ^ Mat
  */
 export function packGiant(run, view, out = new Float32Array(GIANT_FLOATS)) {
   out.fill(0);
-  const S = run.S, GF = S.flow.GF, FR = S.flow.FR, L = GF.look, cam = view.cam, R = S.rad, scale = view.scale || view.W / 320;
+  // (the vortices the card's frame's: the storms as their lives have them at mt, giantflow.js cardFrame, storm-life.js; the rest of the frame the same numbers)
+  const S = run.S, GF = S.flow.GF, FR = S.flow.FR.card || S.flow.FR, L = GF.look, cam = view.cam, R = S.rad, scale = view.scale || view.W / 320;
   const put = (j, a = 0, b = 0, c = 0, d = 0) => { const k = j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = c; out[k + 3] = d; };
   const ax = (v) => [dot(v, cam.f), dot(v, cam.r), dot(v, cam.u)];
   put(HEAD.VIEW, view.W, view.H, view.FOCAL, scale);
@@ -141,7 +142,7 @@ export function packGiant(run, view, out = new Float32Array(GIANT_FLOATS)) {
   const flags = (S.halo ? GFLAG.HALO : 0) | (S.tex && S.tex.glowC ? GFLAG.GLOW : 0) | (L.stormPaint === 'bake' ? GFLAG.BAKE : 0) | (S.limbW ? GFLAG.LIMB : 0);
   put(HEAD.RIM, ...L.rim, 0);
   put(HEAD.LIMB, ...(S.limbW || ZERO), 0);
-  put(HEAD.EDGE, ...GF.edge, GF.vort.length);
+  put(HEAD.EDGE, ...GF.edge, FR.vs.length);
   put(HEAD.TROUGH, ...GF.trough, GF.chains.length);
   put(HEAD.PAL, GF.chi0, GF.iSpan, GF.sPol0, GF.sPol1);
   put(HEAD.POL, FR.polN, FR.polS, FR.khT, S.storms.length);
@@ -151,14 +152,14 @@ export function packGiant(run, view, out = new Float32Array(GIANT_FLOATS)) {
   put(HEAD.AIR2, S.atmo || 0, 0, 0, 0);
   const [P0, P1] = FR.ph;
   put(HEAD.PH0, P0.a, P0.w, P0.ox, P0.oy); put(HEAD.PH1, P1.a, P1.w, P1.ox, P1.oy); put(HEAD.PHZ, P0.oz, P1.oz, 0, 0);
-  GF.vort.forEach((v, q) => {
-    const F = FR.vs[q], at = VORT_AT + q * 4;
-    put(at, v.lat, F.lonC, v.w, v.chiK); put(at + 1, v.om0, v.sgn, v.eyeK, v.wallK);
+  FR.vs.forEach((F, q) => {
+    const v = F.v, at = VORT_AT + q * 4;
+    put(at, v.lat, F.lonC, v.w, v.chiK); put(at + 1, v.om0, v.sgn, v.k ?? 1, v.ob ?? 0); // (its life and its outbreak: storm-life.js)
     put(at + 2, v.armK, v.main ? 1 : 0, F.cs, F.sn); put(at + 3, F.c2, F.s2, v.lon0, v.great ? 1 : 0);
     if (v.great) put(HEAD.GREAT, v.great.eye, v.great.wall, v.great.arms, v.great.pitch);
   });
   // (each storm's look on the card: its kind, its wake's speed and side, a hash; giant-storm.js)
-  stormVecs(GF).forEach((a, q) => put(STORM_AT + q, ...a));
+  vecsOf(GF, FR).forEach((a, q) => put(STORM_AT + q, ...a));
   // the auroras (card only: the processor draws none; the cloud map, packMapBlock, has no world and so none)
   auroraVec4s(S.b ? auroraOf(S.b) : null, FR.mt || 0).forEach((a, i) => put(HEAD.AUR0 + i, ...a));
   GF.chains.forEach((c, q) => { const at = CHAIN_AT + q * 2; put(at, c.lat, c.del, c.lam, c.chiK); put(at + 1, FR.kh[q], c.s, 0, 0); });

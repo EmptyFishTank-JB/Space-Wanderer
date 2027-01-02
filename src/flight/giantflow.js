@@ -23,6 +23,7 @@
 // field alone, a pale wall round a dark eye) and zonalK (1: the colors by streamline only, 0: the painting as it is).
 import { weatherOf, cloudBands, greatOf } from './atmosphere.js';
 import { GREAT_ASPECT, bandsAt } from './greatstorm.js';
+import { lifeStorms, mainNow } from './storm-life.js';
 import { lookOfAny } from '../render/looks.js';
 
 const TAU = Math.PI * 2;
@@ -229,7 +230,39 @@ export function flowFrame(GF, wt, mt, altKm, FR = null) {
   FR.polN = (GF.omN * wt) % TAU; FR.polS = (GF.omS * wt) % TAU;
   FR.relX = Math.max(1, Math.min(60, altKm / 600));
   FR.wt = wt; FR.mt = mt;
+  cardFrame(GF, FR, wt, mt);
   return FR;
+}
+
+/**
+ * The card's frame (FR.card, card only: the processor's vortices, FR.vs, stay as ever): the same numbers, its vortices the storms as their lives have them at mt
+ * (storm-life.js, 2027-01-02): the great storm (permanent), the weather's storm where it is alive (a painted one always), and the lifecycle storms in place of the
+ * seeded ovals, each with k (how strong its look: it fades into the band as it dies) and ob (its outbreak's brightness). Read by the card's block (gpu-giant.js),
+ * the cloud map's and the system map's face (unlitAt with the card's storms). Its vortices' objects are kept from frame to frame.
+ */
+function cardFrame(GF, FR, wt, mt) {
+  const C = FR.card || (FR.card = { vs: [], pool: [], cardFrame: true, csp: null });
+  C.ph = FR.ph; C.nrm = FR.nrm; C.kh = FR.kh; C.khT = FR.khT; C.mer = FR.mer; C.polN = FR.polN; C.polS = FR.polS; C.relX = FR.relX; C.wt = wt; C.mt = mt; C.csp = null;
+  const vs = C.vs, W = GF.W, R = GF.R, L = GF.look;
+  vs.length = 0;
+  const put = (src, lat, w, lonC, V, k, ob, extra) => {
+    const F = C.pool[vs.length] || (C.pool[vs.length] = { v: {} }), v = F.v;
+    for (const key in v) delete v[key];
+    Object.assign(v, src, extra);
+    v.lat = lat; v.w = w; v.V = V; v.om0 = V / (w * R * 1000); v.sgn = V < 0 ? -1 : 1; v.k = k; v.ob = ob;
+    if (!src.great) v.chiK = L.vortexK * (src.main ? 1 : 0.5) * (Math.abs(V) / GF.Uref) * w * R * 0.5 * v.sgn;
+    F.lonC = wrap(lonC); F.spin = (v.om0 * wt) % TAU; F.cs = Math.cos(-F.spin); F.sn = Math.sin(-F.spin); F.c2 = Math.cos(2 * F.spin); F.s2 = Math.sin(2 * F.spin);
+    vs.push(F);
+  };
+  for (let q = 0; q < GF.vort.length; q++) {
+    const v = GF.vort[q];
+    if (v.great) put(v, v.lat, v.w, v.lon0 + v.drift * mt, v.V, 1, 0, null);
+    else if (v.main) { const M = mainNow(W, mt); if (M.k > 0.01 || M.ob > 0.01) put(v, M.lat, M.w, M.lon, v.V, M.k, M.ob, null); }
+  }
+  for (const s of lifeStorms(W, mt)) {
+    put({ main: false, drift: 0, eyeK: 0, wallK: 0.5, armK: 0.7 }, s.lat, s.w, s.lon, s.windMS, s.k, s.ob, { lon0: s.hash * TAU, kind: s.kind, hash: s.hash, life: s });
+  }
+  return C;
 }
 
 /** How many values a grid point keeps. */
@@ -262,7 +295,7 @@ export function cornerAt(GF, FR, bx, by, bz, kmPx, A, o, gp = G) {
     if (r2 > 9) continue;
     const r = Math.sqrt(r2);
     chi += v.chiK * Math.exp(-r2);
-    const m = smooth(2.6, 1.4, r);
+    const m = smooth(2.6, 1.4, r) * (v.k ?? 1); // (a lifecycle storm's turn as strong as it is: the card's frame; the processor's vortices have no k)
     if (m > vm) { vm = m; vb = F; vdx = dx; vdy = dy; vr = r; }
   }
   if (near >= 0) {
@@ -540,6 +573,7 @@ const CA = new Float64Array(VN), CO = new Float64Array(6);
  * [r, g, b, glow]. card: giant-storm.js stormCard for the card's storms (the system map's face), null for the processor's.
  */
 export function unlitAt(GF, FR, bx, by, bz, kmPx, fw, out, card = null) {
+  if (card && FR.card) FR = FR.card; // (the card's storms: their lives, storm-life.js)
   cornerAt(GF, FR, bx, by, bz, kmPx, CA, 0);
   if (CA[8] > 0) { vortexAt(FR.vs[CA[8] - 1], CA, 9, VX); CA[11] = VX[0]; CA[12] = VX[1]; CA[13] = VX[2]; CA[14] = VX[3]; CA[15] = VX[4]; }
   if (card) card.corner(GF, FR, CA, bx, by, bz, kmPx); // (the card's storms, giant-storm.js stormCard: the system map's face)

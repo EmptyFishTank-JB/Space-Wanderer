@@ -61,9 +61,9 @@ const K_WHITE = 0, K_RED = 1, K_DARK = 2, K_CYC = 3;
  * (the width, rad: giantflow.js's vortex width), and which storms they are on a gas giant and on an ice giant.
  */
 export const TIERS = [
-  { id: 'small', E: DAY, life: [3 * DAY, 10 * DAY], gas: { anti: 0.5, cyc: 0.25, out: 0.35 }, ice: { anti: 0.3, cyc: 0, out: 0.2 }, w: [0.02, 0.032] },
-  { id: 'medium', E: 6 * DAY, life: [20 * DAY, 80 * DAY], gas: { anti: 0.045, cyc: 0.03, out: 0 }, ice: { anti: 0.02, cyc: 0, out: 0 }, w: [0.035, 0.06] },
-  { id: 'long', E: 20 * DAY, life: [60 * DAY, 200 * DAY], gas: { anti: 0, cyc: 0, out: 0 }, ice: { anti: 0.008, cyc: 0, out: 0 }, w: [0.05, 0.085] },
+  { id: 'small', E: DAY, life: [3 * DAY, 10 * DAY], gas: { anti: 0.5, cyc: 0.25, out: 0.35 }, ice: { anti: 0.3, cyc: 0, out: 0.2 }, w: [0.026, 0.042] },
+  { id: 'medium', E: 6 * DAY, life: [20 * DAY, 80 * DAY], gas: { anti: 0.045, cyc: 0.03, out: 0 }, ice: { anti: 0.02, cyc: 0, out: 0 }, w: [0.045, 0.075] },
+  { id: 'long', E: 20 * DAY, life: [60 * DAY, 200 * DAY], gas: { anti: 0, cyc: 0, out: 0 }, ice: { anti: 0.008, cyc: 0, out: 0 }, w: [0.06, 0.1] },
 ];
 /** An outbreak's life (s): a convective plume that never becomes a vortex. */
 export const OUTBREAK_LIFE = [1.5 * DAY, 4 * DAY];
@@ -185,7 +185,7 @@ export function birthsIn(W, ti, e0, e1) {
           const lat = P.sub[c * SUB + s].lat + (f(3) - 0.5) * (CELL_LAT / SUB);
           const K = kindOf(cfg, T, sort, f(4));
           const [l0, l1] = K.outbreak ? OUTBREAK_LIFE : T.life, L = l0 * Math.pow(l1 / l0, f(5));
-          const wMax = K.outbreak ? 0.015 + 0.015 * f(6) : T.w[0] + (T.w[1] - T.w[0]) * f(6);
+          const wMax = K.outbreak ? 0.022 + 0.018 * f(6) : T.w[0] + (T.w[1] - T.w[0]) * f(6);
           if (clear.some((q) => Math.abs(q.lat - lat) < 1.6 * (q.w + wMax))) continue; // (none forms in a permanent storm's lane: it would be swallowed)
           const b = (e + f(7)) * T.E, dev = (f(8) - 0.5) * 20;
           out.push({ id: `${T.id[0]}${e.toString(36)}${key.toString(36)}${j}`, tier: ti, b, L, d: b + L, lat, lon0: f(9) * TAU, om: driftAt(W, lat, dev), wMax, ...K, hash: f(10) });
@@ -204,12 +204,12 @@ export function eruption(W, c) {
   // (1876, 1933 and 1990 near the equator; 1903, 1960 and 2010 in the north's middle latitudes)
   const eq = f(2) < 0.45, lat = eq ? (f(3) < 0.5 ? 1 : -1) * (3 + 5 * f(4)) * DEG : (f(3) < 0.8 ? 1 : -1) * (30 + 15 * f(4)) * DEG;
   const lon = f(5) * TAU, om = driftAt(W, lat, (f(6) - 0.5) * 10), out = [];
-  out.push({ id: `g${c.toString(36)}h`, tier: 3, b: t0, L: GWS.head, d: t0 + GWS.head, lat, lon0: lon, om, wMax: 0.07, kind: K_WHITE, name: 'GREAT WHITE STORM', sign: 0, merge: false, gws: true, hash: f(7) });
+  out.push({ id: `g${c.toString(36)}h`, tier: 3, b: t0, L: GWS.head, d: t0 + GWS.head, lat, lon0: lon, om, wMax: 0.09, kind: K_WHITE, name: 'GREAT WHITE STORM', sign: 0, merge: false, gws: true, hash: f(7) });
   for (let i = 1; i <= GWS.n; i++) {
     const g = (q) => bit(c, 977 + i, cfg.seed, q), b = t0 + i * 1.2 * DAY, L = GWS.tail[0] + (GWS.tail[1] - GWS.tail[0]) * g(1);
-    const la = lat + (g(2) - 0.5) * 4 * DEG, omi = driftAt(W, la, (g(3) - 0.5) * 30);
+    const la = lat + (g(2) - 0.5) * 4 * DEG, omi = driftAt(W, la, (g(3) - 0.5) * 80);
     // (each cloud of the tail breaks off the head where it is then, a little behind, and drifts at its own latitude's speed: the tail spreads round the planet)
-    out.push({ id: `g${c.toString(36)}t${i}`, tier: 3, b, L, d: b + L, lat: la, lon0: wrap0(lon + om * (b - t0) - 0.08 * i), om: omi, wMax: 0.035 + 0.02 * g(4), kind: K_WHITE, name: 'WHITE STORM TAIL', sign: 0, merge: false, gws: true, tail: true, hash: g(5) });
+    out.push({ id: `g${c.toString(36)}t${i}`, tier: 3, b, L, d: b + L, lat: la, lon0: wrap0(lon + om * (b - t0) - 0.08 * i), om: omi, wMax: 0.045 + 0.025 * g(4), kind: K_WHITE, name: 'WHITE STORM TAIL', sign: 0, merge: false, gws: true, tail: true, hash: g(5) });
   }
   return out;
 }
@@ -302,6 +302,8 @@ export function stormState(s, t) {
   return { lat, lon, w: w * c.wK, k: c.k, ob: c.ob, age };
 }
 
+/** How stormy a storm's air is at its middle (0..1, the atmosphere's storm value): an outbreak in full, a grown oval's tops calmer, a dying one fading (storm-finder.js reads the same). */
+export const stormy = (s) => clamp01(Math.max(s.ob, s.act, (0.2 + 0.2 * s.k) * Math.min(1, 4 * Math.max(s.k, s.ob))));
 /** What a storm's lightning is against a full storm's (0..1.2): a newborn outbreak a hotspot, a cyclone some, a grown anticyclone little (their tops calm). */
 export const stormActivity = (s, st) => clamp01(st.ob * 1.1 + st.k * (s.sign < 0 ? 0.45 : s.gws ? 0.6 : 0.1));
 
@@ -358,8 +360,8 @@ export function lifeAt(W, lat, lon, mt) {
     if (dy * dy > 9) continue;
     const dx = (wrap(lon - s.lon) * Math.cos(lat)) / (1.5 * s.w), r2 = dx * dx + dy * dy;
     if (r2 > 9) continue;
-    const e = Math.exp(-r2), v = e * Math.max(s.ob, 0.6 * s.k);
-    if (v > storm) { storm = v; wall = (Math.sqrt(r2) * e / 0.4289) * Math.max(s.ob, 0.6 * s.k); act = e * s.act; }
+    const m = stormy(s), e = Math.exp(-r2), v = e * m; // (an outbreak towering in full, a grown oval's tops calmer: storm-finder.js reads the same)
+    if (v > storm) { storm = v; wall = (Math.sqrt(r2) * e / 0.4289) * m; act = e * s.act; }
   }
   return { storm: clamp01(storm), wall: clamp01(wall), act: clamp01(act) };
 }

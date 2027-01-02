@@ -24,7 +24,7 @@ const ang = (a, b) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI
 
 test('the ice giant has its one dark storm, Mavis 1102 its storm and its great storm, each where the weather has it at the mission time', () => {
   const ice = scene(ICE), mv = scene(MAVIS);
-  const si = giantStorms(ice.b, ice.sc.mt), sm = giantStorms(mv.b, mv.sc.mt);
+  const si = giantStorms(ice.b, ice.sc.mt).filter((s) => !s.life), sm = giantStorms(mv.b, mv.sc.mt).filter((s) => !s.life); // (the lifecycle's storms come and go: tests/storm-life.test.mjs; 2027-01-02)
   assert.deepEqual(si.map((s) => s.which), ['storm']);
   assert.deepEqual(sm.map((s) => s.which), ['storm', 'great']);
   const W = weatherOf(mv.b), G = greatOf(W);
@@ -43,7 +43,7 @@ test('the ice giant has its one dark storm, Mavis 1102 its storm and its great s
 test('a storm target is where the flight\'s air is stormiest: at its cloud tops, turning with the world, its lightning many times the clear air\'s', () => {
   for (const at of [ICE, MAVIS]) {
     const { sc, b } = scene(at);
-    for (const s of giantStorms(b, sc.mt)) {
+    for (const s of giantStorms(b, sc.mt).filter((x) => !x.life)) { // (the weather's own storms: a lifecycle storm's air is its life's, tests/storm-life.test.mjs; 2027-01-02)
       const ti = stormTarget(sc, s.id);
       assert.ok(ti && ti.kind === 'storm' && ti.name === s.name, s.id);
       assert.ok(Math.abs(v3.len(v3.sub(ti.p, b.c)) - b.R) < 1e-6, 'at the 1 bar level');
@@ -103,7 +103,7 @@ test('the world view lists a giant\'s storms to pick (each a storm item, its sto
   const map = { scene: sc, texSeed: sc.texSeed, t: 0, marks: [], ship: null, bookmarked: new Set(), describe: (it) => [String(it.name || it.id)], charted: {} };
   const things = drawWorldFocus(fakeCtx(), map, { focus: F }, null, { w: 640, h: 360 });
   const storms = things.filter((th) => th.kind === 'storm');
-  assert.deepEqual(storms.map((th) => th.id).sort(), [`storm:${b.id}:great`, `storm:${b.id}:storm`]);
+  assert.deepEqual(storms.map((th) => th.id).filter((id) => !/:L[0-9a-z]+$/.test(id)).sort(), [`storm:${b.id}:great`, `storm:${b.id}:storm`]); // (and the lifecycle's storms alive then: storm-life.js; 2027-01-02)
   for (const th of storms) { assert.equal(th.item.kind, 'storm'); assert.equal(th.item.bodyId, b.id); assert.ok(th.item.storm.perMin > 0 && th.r >= 4); }
   // (picked: the pick holds, the panel says what it is)
   F.pick = storms[0].id;
