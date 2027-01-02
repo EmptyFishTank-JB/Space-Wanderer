@@ -2,7 +2,7 @@
 // (docs/engine/d3d-outputs.md). On Direct3D 11 a draw whose output layout differs from the link's builds another pixel shader with FXC inside the draw: the draw's time shows it, and the
 // FXC proxy's log (fxc-log-proxy.c, fxclog.txt) counts it.
 // usage: draw-time.exe list.txt    list: lines "label<TAB>vs_path<TAB>fs_path<TAB>formats"   formats: comma-separated color attachments, e.g. rgba16f,r32f  or  rgba32ui  (none: no color)
-// prints: label<TAB>link ms<TAB>first draw ms<TAB>second draw ms<TAB>ok|FAIL<TAB>gl error
+// prints: label<TAB>link ms<TAB>first draw ms<TAB>second draw ms<TAB>ok|FAIL<TAB>gl error<TAB>fxc-in-draw <compiles> <ms> (from the FXC proxy's log, fxclog.txt)
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +33,11 @@ static void (__stdcall *glRenderbufferStorage)(GLenum, GLenum, GLsizei, GLsizei)
 static void (__stdcall *glGenBuffers)(GLsizei, GLuint*); static void (__stdcall *glBindBuffer)(GLenum, GLuint); static void (__stdcall *glBufferData)(GLenum, GLsizeiptr, const void*, GLenum);
 static void (__stdcall *glBindBufferBase)(GLenum, GLuint, GLuint); static void (__stdcall *glViewport)(GLint, GLint, GLsizei, GLsizei);
 static void (__stdcall *glGenVertexArrays)(GLsizei, GLuint*); static void (__stdcall *glBindVertexArray)(GLuint);
+static void (__stdcall *glGetActiveUniform)(GLuint, GLuint, GLsizei, GLsizei*, GLint*, GLenum*, GLchar*); static GLint (__stdcall *glGetUniformLocation)(GLuint, const GLchar*);
+static void (__stdcall *glUniform1i)(GLint, GLint);
+// (the FXC proxy's log: the ms of the compiles after line `from`, and how many)
+static int fxcLines(double *ms, int from) { FILE *f = fopen("fxclog.txt", "r"); int n = 0; char b[512]; *ms = 0; if (!f) return 0; while (fgets(b, sizeof b, f)) { if (n++ >= from) { int k; char t[32], e[32]; unsigned fl; unsigned long len; double m; if (sscanf(b, "%d\t%31s\t%31s\t%x\t%lu\t%lf", &k, t, e, &fl, &len, &m) == 6) *ms += m; } } fclose(f); return n; }
+static int isSampler(GLenum t) { return (t >= 0x8B5D && t <= 0x8B62) || t == 0x8DC1 || t == 0x8DC4 || t == 0x8DC5 || (t >= 0x8DC9 && t <= 0x8DD8) || t == 0x9108 || t == 0x910B; }
 static char *slurp(const char *p) { FILE *f = fopen(p, "rb"); if (!f) return 0; fseek(f, 0, 2); long n = ftell(f); fseek(f, 0, 0); char *b = malloc(n + 1); fread(b, 1, n, f); b[n] = 0; fclose(f); return b; }
 static double now(void) { LARGE_INTEGER c, q; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&q); return (double)c.QuadPart * 1000.0 / q.QuadPart; }
 #define L(h, n) *(void**)&n = (void*)GetProcAddress(h, #n); if (!n) { fprintf(stderr, "no %s\n", #n); return 2; }
@@ -48,7 +53,7 @@ int main(int argc, char **argv) {
   L(g, glCreateShader) L(g, glShaderSource) L(g, glCompileShader) L(g, glCreateProgram) L(g, glAttachShader) L(g, glLinkProgram) L(g, glGetProgramiv) L(g, glGetShaderiv)
   L(g, glGetProgramInfoLog) L(g, glGetShaderInfoLog) L(g, glUseProgram) L(g, glDrawArrays) L(g, glFinish) L(g, glGenFramebuffers) L(g, glBindFramebuffer) L(g, glGenTextures)
   L(g, glBindTexture) L(g, glTexStorage2D) L(g, glFramebufferTexture2D) L(g, glDrawBuffers) L(g, glGetError) L(g, glGenRenderbuffers) L(g, glBindRenderbuffer) L(g, glRenderbufferStorage)
-  L(g, glFramebufferRenderbuffer) L(g, glGenBuffers) L(g, glBindBuffer) L(g, glBufferData) L(g, glBindBufferBase) L(g, glViewport) L(g, glGenVertexArrays) L(g, glBindVertexArray)
+  L(g, glFramebufferRenderbuffer) L(g, glGenBuffers) L(g, glBindBuffer) L(g, glBufferData) L(g, glBindBufferBase) L(g, glViewport) L(g, glGenVertexArrays) L(g, glBindVertexArray) L(g, glGetActiveUniform) L(g, glGetUniformLocation) L(g, glUniform1i)
   const char *dt = getenv("ANGLE_DEVICE"); int warp = dt && !strcmp(dt, "warp");
   EGLint da[] = { 0x3203, 0x3208, 0x3209, warp ? 0x320B : 0x320A, 0x3038 };
   EGLDisplay d = eglGetPlatformDisplayEXT(0x3202, (void*)0, da); EGLint ma, mi;
@@ -78,9 +83,12 @@ int main(int argc, char **argv) {
     glShaderSource(v, 1, &pv, 0); glShaderSource(f, 1, &pf, 0); glCompileShader(v); glCompileShader(f);
     GLuint p = glCreateProgram(); glAttachShader(p, v); glAttachShader(p, f); double t0 = now(); glLinkProgram(p); GLint ok = 0; glGetProgramiv(p, 0x8B82, &ok); double tl = now();
     if (!ok) { char log[4096]; glGetProgramInfoLog(p, sizeof log, 0, log); fprintf(stderr, "[%s] %s\n", line, log); glGetShaderInfoLog(f, sizeof log, 0, log); fprintf(stderr, "fs: %s\n", log); printf("%s\t%.0f\t0\t0\tFAIL\t0\n", line, tl - t0); fflush(stdout); continue; }
-    glUseProgram(p); double d0 = now(); glDrawArrays(4, 0, 3); glFinish(); double d1 = now(); glDrawArrays(4, 0, 3); glFinish(); double d2 = now();
-    GLenum err = glGetError();
-    printf("%s\t%.0f\t%.0f\t%.0f\tok\t0x%x\n", line, tl - t0, d1 - d0, d2 - d1, err); fflush(stdout);
+    glUseProgram(p);
+    { GLint nu = 0, unit = 0; glGetProgramiv(p, 0x8B86, &nu); for (GLint i = 0; i < nu; i++) { char nm[256]; GLint sz; GLenum ty; glGetActiveUniform(p, i, 255, 0, &sz, &ty, nm); if (isSampler(ty)) { GLint l = glGetUniformLocation(p, nm); for (GLint k = 0; k < sz; k++) glUniform1i(l + k, unit++); } } } // (each sampler a unit of its own: two types on one unit fail the draw)
+    double m0; int n0 = fxcLines(&m0, 0);
+    double d0 = now(); glDrawArrays(4, 0, 3); glFinish(); double d1 = now(); glDrawArrays(4, 0, 3); glFinish(); double d2 = now();
+    GLenum err = glGetError(); double fm; int n1 = fxcLines(&fm, n0);
+    printf("%s\t%.0f\t%.0f\t%.0f\tok\t0x%x\tfxc-in-draw %d %.0f ms\n", line, tl - t0, d1 - d0, d2 - d1, err, n1 - n0, fm); fflush(stdout);
     free(vs); free(fs);
   }
   return 0;

@@ -185,6 +185,7 @@ export class GpuFrame {
     if (this.slots) for (const s of this.slots) { gl.deleteTexture(s.color); gl.deleteTexture(s.z); gl.deleteFramebuffer(s.fb); }
     if (this.depth) gl.deleteRenderbuffer(this.depth);
     if (this.stage) gl.deleteTexture(this.stage);
+    if (this.pack) { gl.deleteTexture(this.pack.tex); gl.deleteFramebuffer(this.pack.fb); this.pack = null; } // (the packed passes' target: frame-pack.js)
     this.stage = null; this.slots = null; this.depth = null; this.w = 0; this.h = 0;
   }
   /**

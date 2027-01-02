@@ -10,6 +10,7 @@ import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuAerialWanted, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, SH, packRock, packPlant, ShapeTable } from './gpu-ground.js';
@@ -36,8 +37,9 @@ export class GpuGround {
     if (dev.zMode !== 'float') throw new Error('the near ground wants float render targets');
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
     if (!(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= LAYERS)) throw new Error('the card\'s texture arrays are too short for the near ground');
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
     const make = (vs, fs, what) => {
-      const p = buildProgram(gl, withZ(vs, dev.zMode), withZ(fs, dev.zMode), `the near ground's ${what} program`); // (the warm-up's kicked program where it kicked one: shader-build.js)
+      const p = buildProgram(gl, withZ(vs, dev.zMode), withZ(framePassFs(fs, this.packed), dev.zMode), `the near ground's ${what} program`); // (the warm-up's kicked program where it kicked one: shader-build.js)
       gl.useProgram(p);
       for (const [name, unit] of Object.entries(GROUND_SAMPLERS)) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const b = gl.getUniformBlockIndex(p, 'Ground');
@@ -258,6 +260,7 @@ export class GpuGround {
     const box = [0, 0, W - 1, H - 1];
     Fr.begin(box, { z: GROUND_SAMPLERS.uBaseZ }, R);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    if (this.packed) packBegin(Fr); // (every draw of the pass opaque: the flora's too, packed as the ground's)
     gl.bindVertexArray(this.vao);
     let draws = 0;
     // (rocks and plants on the unified surface stand in the terrain's long shadows: run.shade { map, eye (m, body-fixed), R (m), air })
@@ -281,6 +284,7 @@ export class GpuGround {
     if (np && !flora) { gl.useProgram(this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
     if (flora) draws += flora.draw(shade);
     gl.bindVertexArray(null);
+    if (this.packed) packEnd(Fr);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
     this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, pool: pp ? { rocks: pr.length, rows: pp.rows.length, lods: pp.lods, fading: pp.fading, tris: pp.runs.reduce((a, r) => a + (runVerts(r.lod) / 3) * r.count, 0) } : null, fx: flags, crisp: !!maps, layers: this.layerOwner.filter(Boolean).length, flora: flora ? flora.last : null };

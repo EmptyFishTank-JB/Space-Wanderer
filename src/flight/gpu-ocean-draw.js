@@ -14,6 +14,7 @@ import { onSystemLeft } from '../render/resource-life.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { OCEAN_VS, OCEAN_FS } from './gpu-ocean-glsl.js';
 import { packOcean, packOceanAux, packDepth, packDetail, packTables, stormOf, OCEAN_FLOATS, COST_OCEAN, TAB, DETAIL_N, OFLAG } from './gpu-ocean.js';
@@ -38,7 +39,8 @@ export class GpuOcean {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST_OCEAN.software : COST_OCEAN.card;
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= OCEAN_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a water world');
-    const p = (this.prog = buildProgram(gl, withZ(OCEAN_VS, dev.zMode), withZ(OCEAN_FS, dev.zMode), `the ocean's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = buildProgram(gl, withZ(OCEAN_VS, dev.zMode), withZ(framePassFs(OCEAN_FS, this.packed), dev.zMode), `the ocean's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     this.locHiK = gl.getUniformLocation(p, 'uHiK');
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
@@ -157,7 +159,9 @@ export class GpuOcean {
     if (this.locHiK) { const hk = run.warm ? null : this.hiK(run.S); gl.uniform4f(this.locHiK, hk ? 1 : 0, hk ? hk[0] : 0, hk ? hk[1] : 1, hk ? hk[2] : 0); }
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.ubo);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     F.commit();
     if (!F.end(R, run.box)) return false;
     const err = glError(this, gl, `${F.w}x${F.h}`);

@@ -10,6 +10,7 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { GIANT_VS, GIANT_FS } from './gpu-giant-glsl.js';
 import { packGiant, packField, packPaint, GIANT_FLOATS, COST_GIANT } from './gpu-giant.js';
@@ -30,7 +31,8 @@ export class GpuGiant {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST_GIANT.software : COST_GIANT.card;
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GIANT_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a giant');
-    const p = (this.prog = buildProgram(gl, withZ(GIANT_VS, dev.zMode), withZ(GIANT_FS, dev.zMode), `the giant's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = buildProgram(gl, withZ(GIANT_VS, dev.zMode), withZ(framePassFs(GIANT_FS, this.packed), dev.zMode), `the giant's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Giant'), 2);
@@ -114,7 +116,9 @@ export class GpuGiant {
     gl.useProgram(this.prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, this.ubo);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     F.commit();
     // (a ringed giant's rings over its ball, in this trip: drawn over what the pass just left on the card; gpu-rings-draw.js)
     const RG = run.ring ? gpuRings() : null;

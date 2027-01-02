@@ -15,6 +15,7 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../r
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
@@ -40,10 +41,17 @@ export class GpuModels {
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST.software : COST.card;
     /** Texels read by the whole texel (the look); true: bilinear, for textures with more texels than the pixels they cover. */
     this.filtered = false;
-    const p = (this.prog = buildProgram(gl, withZ(MODELS_VS, dev.zMode), withZ(MODELS_FS, dev.zMode), `the models' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
-    gl.useProgram(p);
-    for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP', 'uPs', 'uPsOn'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    // (Direct3D: the opaque draws' program has one output, the frame's color and depth packed, frame-pack.js; the creatures fading in are blended onto the frame, which an integer target
+    // cannot be, so they keep the program as it is: drawn into the color alone, its link's own layout, no second build either)
+    this.packed = packOn();
+    const made = (fs) => {
+      const p = buildProgram(gl, withZ(MODELS_VS, dev.zMode), withZ(fs, dev.zMode), `the models' shader`); // (the warm-up's kicked program where it kicked one: shader-build.js)
+      gl.useProgram(p);
+      for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+      return [p, Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP', 'uPs', 'uPsOn'].map((n) => [n, gl.getUniformLocation(p, n)]))];
+    };
+    [this.prog, this.u] = made(framePassFs(MODELS_FS, this.packed));
+    [this.progFade, this.uFade] = this.packed ? made(MODELS_FS) : [this.prog, this.u];
     // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     let size = atlasSizeFor(gl.getParameter(gl.MAX_TEXTURE_SIZE), nav.deviceMemory || 0, typeof location !== 'undefined' ? location.search : '');
@@ -346,55 +354,62 @@ export class GpuModels {
       }
     }
     F.begin(plan.box, null, R); // (the raster up first if the processor drew since; what the other passes left on the card is read where it is)
-    gl.useProgram(this.prog);
-    gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);
-    gl.uniform4f(u.uPhA, plan.phases.ph[0], plan.phases.ph[1], plan.phases.ph[2], plan.phases.ph[3]);
-    gl.uniform4f(u.uPhB, plan.phases.ph[4], plan.phases.ph[5], plan.phases.ph[6], plan.phases.ph[7]);
-    gl.uniform4f(u.uMod, plan.phases.mod[0], plan.phases.mod[1], plan.phases.mod[2], plan.phases.mod[3]);
-    gl.uniform1f(u.uT, plan.phases.t);
-    gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
-    { const g = glassWxNow(); gl.uniform4f(u.uGlass, g[0], g[1], g[2], g[3]); } // (the weather's drops on glass: gpu-wx-ground-glsl.js; zeros in clear dry weather)
-    { const hdr = F.colorMode === 'hdr' && !this.warming; gl.uniform4f(u.uEm, emissiveFor('lamp', hdr), emissiveFor('beacon', hdr), emissiveFor('screen', hdr), emissiveFor('station', hdr)); }
-    { const P = plan.ps || PS_NONE; gl.uniform4fv(u.uPs, P); gl.uniform1f(u.uPsOn, P[7] > 0.5 || P[15] > 0.5 ? 1 : 0); } // (planetshine: render-post.js planetshineOf, planetshine.js psUniforms; none: all 0)
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
-    bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
-    if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
-    { const fp = this.feedNow && this.feedNow.pic; bind(SAMPLERS.uFeed, fp ? fp.tex : this.atlas); gl.uniform2i(u.uFeedP, fp ? fp.w : 0, fp ? fp.h : 0); if (fp) this.last.feeds = 1; } // (no feed: a texture bound all the same, never read; before uXf's: the poses' rows below go up to the texture on the unit left active)
-    bind(SAMPLERS.uXf, this.xfTex);
-    if (plan.xf) {
-      // (a row an instance, each as wide as what it holds: the Beetle's whole row, an animal's few dozen texels)
-      plan.xf.slice(0, XF_ROWS).forEach((r, i) => { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i, r.length / 4, 1, gl.RGBA, gl.FLOAT, r); this.last.bytes += r.byteLength; });
-    }
-    // a giant's air (plan.airLight, render-post.js airLightOf): the frame's block, the eye's place and the bolts as uniforms, the air's tables on their units (bound, not sent)
-    const AL = plan.airLight;
-    if (AL) {
-      gl.uniform4fv(u.uU, AL.frame); gl.uniform4fv(u.uQE, AL.qe); gl.uniform4fv(u.uAL, AL.al);
-      gl.activeTexture(gl.TEXTURE0 + AIR_SAMPLERS.uNT); gl.bindTexture(gl.TEXTURE_3D, AL.GA.nt); bind(AIR_SAMPLERS.uTab, AL.GA.tab.t); bind(AIR_SAMPLERS.uColD, AL.GA.colD.t);
+    // (the frame's uniforms on each program the pass draws with: the packed one's, and the fading creatures' where packing is on)
+    for (const [prog, u, first] of this.packed ? [[this.progFade, this.uFade, false], [this.prog, this.u, true]] : [[this.prog, this.u, true]]) {
+      gl.useProgram(prog);
+      gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);
+      gl.uniform4f(u.uPhA, plan.phases.ph[0], plan.phases.ph[1], plan.phases.ph[2], plan.phases.ph[3]);
+      gl.uniform4f(u.uPhB, plan.phases.ph[4], plan.phases.ph[5], plan.phases.ph[6], plan.phases.ph[7]);
+      gl.uniform4f(u.uMod, plan.phases.mod[0], plan.phases.mod[1], plan.phases.mod[2], plan.phases.mod[3]);
+      gl.uniform1f(u.uT, plan.phases.t);
+      gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
+      { const g = glassWxNow(); gl.uniform4f(u.uGlass, g[0], g[1], g[2], g[3]); } // (the weather's drops on glass: gpu-wx-ground-glsl.js; zeros in clear dry weather)
+      { const hdr = F.colorMode === 'hdr' && !this.warming; gl.uniform4f(u.uEm, emissiveFor('lamp', hdr), emissiveFor('beacon', hdr), emissiveFor('screen', hdr), emissiveFor('station', hdr)); }
+      { const P = plan.ps || PS_NONE; gl.uniform4fv(u.uPs, P); gl.uniform1f(u.uPsOn, P[7] > 0.5 || P[15] > 0.5 ? 1 : 0); } // (planetshine: render-post.js planetshineOf, planetshine.js psUniforms; none: all 0)
+      bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
+      if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
+      { const fp = this.feedNow && this.feedNow.pic; bind(SAMPLERS.uFeed, fp ? fp.tex : this.atlas); gl.uniform2i(u.uFeedP, fp ? fp.w : 0, fp ? fp.h : 0); if (fp && first) this.last.feeds = 1; } // (no feed: a texture bound all the same, never read; before uXf's: the poses' rows below go up to the texture on the unit left active)
+      bind(SAMPLERS.uXf, this.xfTex);
+      if (plan.xf && first) {
+        // (a row an instance, each as wide as what it holds: the Beetle's whole row, an animal's few dozen texels)
+        plan.xf.slice(0, XF_ROWS).forEach((r, i) => { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i, r.length / 4, 1, gl.RGBA, gl.FLOAT, r); this.last.bytes += r.byteLength; });
+      }
+      // a giant's air (plan.airLight, render-post.js airLightOf): the frame's block, the eye's place and the bolts as uniforms, the air's tables on their units (bound, not sent)
+      const AL = plan.airLight;
+      if (AL) {
+        gl.uniform4fv(u.uU, AL.frame); gl.uniform4fv(u.uQE, AL.qe); gl.uniform4fv(u.uAL, AL.al);
+        gl.activeTexture(gl.TEXTURE0 + AIR_SAMPLERS.uNT); gl.bindTexture(gl.TEXTURE_3D, AL.GA.nt); bind(AIR_SAMPLERS.uTab, AL.GA.tab.t); bind(AIR_SAMPLERS.uColD, AL.GA.colD.t);
+      }
     }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-    gl.uniform1i(u.uDyn, 0);
-    let faded = false;
+    let faded = false, uu = this.u;
+    if (this.packed) { gl.useProgram(this.progFade); gl.uniform1i(this.uFade.uDyn, 0); gl.useProgram(this.prog); packBegin(F); }
+    gl.uniform1i(uu.uDyn, 0);
     plan.draws.forEach((d, i) => {
       const g = gm[i];
       if (d.faded && !faded) {
         // (the creatures coming out of the haze, after the rest: mixed in by their share, the frame's depth left as it was)
         faded = true;
+        if (this.packed) { packEnd(F); gl.useProgram(this.progFade); uu = this.uFade; } // (the opaque ones into the slot first, then these blended onto it)
         gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       }
       bind(SAMPLERS.uPoly, g.tex);
       if (g.corner) bind(SAMPLERS.uCorner, g.corner);
       gl.bindVertexArray(g.vao);
-      gl.uniform1i(u.uBase, d.first);
+      gl.uniform1i(uu.uBase, d.first);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, d.count);
     });
     if (faded) { gl.disable(gl.BLEND); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); }
     if (this.dyn) {
+      if (this.packed && faded) { gl.useProgram(this.prog); uu = this.u; packBegin(F); }
       bind(SAMPLERS.uPoly, this.dyn.tex);
       gl.bindVertexArray(this.dyn.vao);
-      gl.uniform1i(u.uDyn, 1); gl.uniform1i(u.uBase, 0);
+      gl.uniform1i(uu.uDyn, 1); gl.uniform1i(uu.uBase, 0);
       gl.drawArrays(gl.TRIANGLES, 0, this.dyn.n);
     }
+    if (this.packed && (!faded || this.dyn)) packEnd(F);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     bind(SAMPLERS.uBaseZ, null); // (the frame's depth let go of: the next pass draws into it)

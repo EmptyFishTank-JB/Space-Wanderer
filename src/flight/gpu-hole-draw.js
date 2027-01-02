@@ -10,6 +10,7 @@
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { HOLE_VS, HOLE_FS, HOLE_FLOATS } from './gpu-hole-glsl.js';
 import { packHole } from './gpu-hole.js';
@@ -28,7 +29,8 @@ export class GpuHole {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= HOLE_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a black hole');
     if (!(gl.getParameter(gl.MAX_TEXTURE_SIZE) >= NPHI)) throw new Error('the card\'s textures are too small for the photon paths');
-    const p = (this.prog = buildProgram(gl, withZ(HOLE_VS, dev.zMode), withZ(HOLE_FS, dev.zMode), `the hole's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = buildProgram(gl, withZ(HOLE_VS, dev.zMode), withZ(framePassFs(HOLE_FS, this.packed), dev.zMode), `the hole's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Hole'), 1);
@@ -104,7 +106,9 @@ export class GpuHole {
     gl.useProgram(this.prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, this.ubo);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     F.commit();
     if (!F.end(R, plan.draw)) return false;
     const err = glError(this, gl, `${F.w}x${F.h}`);
