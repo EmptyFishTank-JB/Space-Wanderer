@@ -3,7 +3,11 @@
 // and once packed (RGBA32UI) and unpacked (the two one-output programs), then both read back and compared bit for bit: the color slot as RGBA16F (the float frame) and as RGBA8 (the byte
 // frame), the depth as R32F. And the clouds' march's fourth number, written as the depth (times 2^-27) into a 32-bit float depth texture and read back: exact.
 //   node tools/d3d-pack-exact.mjs [--realgpu]            (on the owner's PC: SW_ANGLE=d3d11 node tools/d3d-pack-exact.mjs --realgpu, the Direct3D 11 backend the packing is for)
-// Prints each check's mismatches (0 expected) and the first few; colors past the half float's top (65520 and up, an infinity in the slot) apart: SwiftShader's slot stores some of the unpack's as NaNs.
+// Prints each check's mismatches (0 expected) and the first few, with two kinds apart, judged by the color the program wrote (drawn a third time into an RGBA32F target):
+//   overflow   the color past the half float's top (over 65504, where packHalf2x16 is not defined): one way 65504, the other an infinity (the owner's card) or an infinity against a NaN
+//              (SwiftShader). No frame color comes near it.
+//   one level  the byte slot one level apart where the color times 255 sits next to a rounding point (x.5): Direct3D converts a float to a byte within a tolerance (0.6 of a level) rather than
+//              exactly to the nearest, the pack rounds exactly; printed with how far from x.5 the farthest was. A level's difference in the byte frame, on a color on the edge.
 // A tool: it reads back, the game never does.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -55,24 +59,28 @@ void main() {
   const fbo = (cols, depth = null) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); cols.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0); return f; };
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.viewport(0, 0, W, H);
   const read = (f, i, float) => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); const a = float ? new Float32Array(W * H * 4) : new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, a); return a; };
-  const same = (a, b, n, pick = null) => { const ua = a instanceof Float32Array ? new Uint32Array(a.buffer) : a, ub = b instanceof Float32Array ? new Uint32Array(b.buffer) : b; let bad = 0; const first = [];
-    let over = 0;
+  // (src: the colors as written, float32, for sorting the mismatches: past the half float's top, or a byte one level off beside a rounding point)
+  const same = (a, b, n, pick = null, src = null) => { const ua = a instanceof Float32Array ? new Uint32Array(a.buffer) : a, ub = b instanceof Float32Array ? new Uint32Array(b.buffer) : b; let bad = 0; const first = [];
+    let over = 0, level = 0, edge = 0;
     for (let i = 0; i < ua.length; i++) { if (pick && (i & 3) !== pick) continue; const na = a instanceof Float32Array && Number.isNaN(a[i]) && Number.isNaN(b[i]); if (ua[i] !== ub[i] && !na) {
       if (a instanceof Float32Array && !Number.isFinite(a[i]) && !Number.isFinite(b[i])) { over++; continue; } // (past the half float's top: an infinity one way, a NaN the other)
-      bad++; if (first.length < 4) first.push([i >> 2, i & 3, a[i], b[i]]); } } return { n, bad, first, over }; };
+      if (src && Math.abs(src[i]) > 65504) { over++; continue; } // (past the half float's top: 65504 one way, an infinity the other)
+      if (src && a instanceof Uint8Array && Math.abs(a[i] - b[i]) === 1) { const f = Math.min(1, Math.max(0, src[i])) * 255; level++; edge = Math.max(edge, Math.abs(f - Math.floor(f) - 0.5)); continue; }
+      bad++; if (first.length < 4) first.push([i >> 2, i & 3, a[i], b[i], src ? src[i] : null]); } } return { n, bad, first, over, level, edge: +edge.toFixed(4) }; };
   const res = {};
   for (const mode of ['hdr', 'ldr']) {
     const cf = mode === 'hdr' ? gl.RGBA16F : gl.RGBA8, float = mode === 'hdr';
-    const A = fbo([tex(cf), tex(gl.R32F)]), B = fbo([tex(cf), tex(gl.R32F)]), pk = tex(gl.RGBA32UI), P = fbo([pk]);
+    const A = fbo([tex(cf), tex(gl.R32F)]), B = fbo([tex(cf), tex(gl.R32F)]), pk = tex(gl.RGBA32UI), P = fbo([pk]), S = fbo([tex(gl.RGBA32F), tex(gl.R32F)]);
     const pa = prog(VS, withZ(FS, 'float')), pp = prog(VS, withZ(FP.packFrameOut(FS), 'float')), [[uvc, ufc], [uvz, ufz]] = FP.unpackSources('float'), uc = prog(uvc, ufc), uz = prog(uvz, ufz);
     for (const p of [pa, pp]) { gl.useProgram(p); gl.uniform1f(gl.getUniformLocation(p, 'uSpread'), 1); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, A); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.useProgram(pa); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.drawArrays(gl.TRIANGLES, 0, 3); // (the colors as written)
     gl.bindFramebuffer(gl.FRAMEBUFFER, P); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.clearBufferuiv(gl.COLOR, 0, new Uint32Array([0, 0, FP.PACK_EMPTY, 0])); gl.useProgram(pp); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, B); gl.activeTexture(gl.TEXTURE0 + 31); gl.bindTexture(gl.TEXTURE_2D, pk);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.useProgram(uc); gl.uniform1i(gl.getUniformLocation(uc, 'uPack'), 31); gl.uniform1i(gl.getUniformLocation(uc, 'uHdr'), float ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]); gl.useProgram(uz); gl.uniform1i(gl.getUniformLocation(uz, 'uPack'), 31); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    res[`${mode} color`] = same(read(A, 0, float), read(B, 0, float), W * H * 4);
+    res[`${mode} color`] = same(read(A, 0, float), read(B, 0, float), W * H * 4, null, read(S, 0, true));
     res[`${mode} depth`] = same(read(A, 1, true), read(B, 1, true), W * H, 0);
   }
   { // the march's fourth number through a depth texture (gpu-sea-draw.js marchPacked): dh in [0, 1e8] times 2^-27, written as the depth, read back times 2^27
@@ -97,6 +105,11 @@ await browser.close(); srv.close();
 if (out.error) { console.log(out.error); process.exit(1); }
 console.log(`${out.renderer}${REAL ? '' : ' (SwiftShader)'}`);
 let all = 0;
-for (const [k, r] of Object.entries(out.res)) { all += r.bad; console.log(`  ${k.padEnd(20)} ${r.bad} of ${r.n} differ${r.over ? ` (and ${r.over} past the half float's top, 65520 and up: an infinity against a NaN)` : ''}${r.first.length ? '  first: ' + r.first.map((f) => `px ${f[0]} ch ${f[1]}: ${f[2]} vs ${f[3]}`).join('; ') : ''}`); }
-console.log(all ? `NOT EXACT: ${all} values differ` : 'exact: every value the same, bit for bit', out.glError ? `(GL error ${out.glError})` : '');
+let overs = 0, levels = 0;
+for (const [k, r] of Object.entries(out.res)) {
+  all += r.bad; overs += r.over || 0; levels += r.level || 0;
+  console.log(`  ${k.padEnd(20)} ${r.bad} of ${r.n} differ${r.over ? ` (and ${r.over} overflow: colors past the half float's top, over 65504, 65504 or a NaN one way and an infinity the other)` : ''}${r.level ? ` (and ${r.level} one level apart in the byte slot, the color times 255 at most ${r.edge} from x.5: Direct3D's float-to-byte tolerance)` : ''}${r.first.length ? '  first: ' + r.first.map((f) => `px ${f[0]} ch ${f[1]}: ${f[2]} vs ${f[3]}${f[4] != null ? ` (written ${f[4]})` : ''}`).join('; ') : ''}`);
+}
+const notes = [overs ? `${overs} overflow` : '', levels ? `${levels} one level beside a rounding point` : ''].filter(Boolean).join(', ');
+console.log(all ? `NOT EXACT: ${all} values differ` : `exact: every value the same, bit for bit${notes ? `, apart from ${notes} (explained above)` : ''}`, out.glError ? `(GL error ${out.glError})` : '');
 process.exit(all ? 1 : 0);
