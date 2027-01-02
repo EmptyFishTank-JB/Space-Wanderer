@@ -16,7 +16,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Z_PLACEHOLDER, zGlsl, noUnroll, setLoopRule } from '../src/render/gpu/frame.js';
-import { packFrameOut, packTwoFs, keepOnly, zOnlyFs, colorOnlyFs, framePassFs, unpackSources, packOn, PACK_OUT, UNPACK_FS } from '../src/render/gpu/frame-pack.js';
+import { packFrameOut, packTwoFs, keepOnly, zOnlyFs, colorOnlyFs, framePassFs, unpackSources, packOn, setPackRule, PACK_OUT, UNPACK_FS } from '../src/render/gpu/frame-pack.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let GLSLANG = null;
@@ -52,12 +52,14 @@ test('one output of two: the other made a variable, the kept one at its own loca
   assert.ok(/t\.z == 4294967295u\) discard/.test(c), 'a texel the pass did not write is left alone');
 });
 
-test('the packing follows the loop rule (Direct3D) unless the page asks (?outpack=)', () => {
-  setLoopRule('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)');
+test('the packing follows the loop rule (Direct3D) as the context is made, unless the page asks (?outpack=)', () => {
+  assert.equal(packOn(), false, 'no context made: off (a test\'s stand-in draws the passes as they were)');
+  setLoopRule('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)'); setPackRule();
   assert.equal(packOn(), true);
-  setLoopRule('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti/PCIe/SSE2, OpenGL 4.5.0)');
+  setLoopRule('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti/PCIe/SSE2, OpenGL 4.5.0)'); setPackRule();
   assert.equal(packOn(), false, 'the OpenGL backend draws both targets as before');
-  setLoopRule(null);
+  setLoopRule(null); setPackRule(null);
+  assert.ok(/setLoopRule\(d\.rendererTrue\);[^]*setPackRule\(\);/.test(fs.readFileSync(path.join(ROOT, 'src/render/gpu/context.js'), 'utf8')), 'context.js sets it after the loop rule');
 });
 
 function compileAll(items) {
@@ -96,7 +98,7 @@ test('every frame shader packed, the halves, the unpacks and the near sea as bui
   assert.ok(packed >= 30, `frame shaders packed: ${packed}`);
   for (const mode of ['float', 'bytes']) for (const [vs, fs_] of unpackSources(mode)) items.push({ name: `unpack [${mode}]`, src: fs_ }, { name: `unpack vs [${mode}]`, src: vs });
   const { seaSources, withDepthProgs, SEA_GROUPS } = await import('../src/flight/gpu-sea-draw.js');
-  setLoopRule('ANGLE (NVIDIA, Direct3D11)');
+  setLoopRule('ANGLE (NVIDIA, Direct3D11)'); setPackRule();
   const names = withDepthProgs([...SEA_GROUPS.core, ...SEA_GROUPS.clouds]);
   assert.ok(names.includes('nodes far') && names.includes('cloud unpack depth') && names.includes('top depth'), 'the sea\'s one-output programs go with their groups');
   const sea = seaSources(names);
@@ -105,7 +107,7 @@ test('every frame shader packed, the halves, the unpacks and the near sea as bui
   // into its own two targets, drawn in the loading screen)
   const TWO_OK = new Set(['shade px', 'top', 'cloud3d', 'cloud upsample', 'cockpit veil', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble']);
   for (let i = 1; i < sea.length; i += 2) if (!TWO_OK.has(names[i >> 1])) assert.ok(outs(sea[i]).length <= 1, `sea ${names[i >> 1]}: one output on Direct3D`);
-  setLoopRule(null);
+  setLoopRule(null); setPackRule(null);
   const bad = compileAll(items);
   assert.deepEqual(bad, [], bad.join('\n'));
 });

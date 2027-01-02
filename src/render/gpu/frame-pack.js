@@ -12,7 +12,8 @@
 // there (the blended draws after, which stay on the slot). A texel the pass did not write keeps the clear's marker (z all ones, a NaN no depth is) and the slot keeps what begin copied there.
 // The color is rounded once, as the slot itself would round it (a half float to the nearest even, a byte to the nearest): the picture is the same.
 //
-// On by the loop rule (frame.js setLoopRule: 'd3d' for a Direct3D renderer, or one whose name is not known); ?outpack=1 / ?outpack=0 force it either way (SwiftShader's comparisons, the tests).
+// On by the loop rule (frame.js setLoopRule: 'd3d' for a Direct3D renderer, or one whose name is not known), set as the card's context is made (setPackRule, context.js); ?outpack=1 / ?outpack=0
+// force it either way (SwiftShader's comparisons). Off where no context set it (a test's stand-in).
 // Everywhere else (the OpenGL backend, the Electron build's default) the passes draw both targets as before. Importable in Node: nothing runs on load.
 import { buildProgram, kickAll } from './shader-build.js';
 import { withZ, loopRuleNow, UPLOAD_UNIT } from './frame.js';
@@ -22,11 +23,14 @@ export const PACK_OUT = 'oFramePack';
 /** The clear's marker in the pack target's z channel: no depth's bits (all ones: a NaN). */
 export const PACK_EMPTY = 0xffffffff;
 
-/** Whether frame passes build packed programs now (the loop rule, ?outpack= over it). */
+let rule = null; // (set as a context is made, context.js: its loop rule is Direct3D's; null before any: off, so a test's stand-in context draws the passes as they were)
+/** The packing's rule as the card's context is made (context.js, after setLoopRule: on where the loop rule in force is 'd3d'); null forgets it (the tests). */
+export function setPackRule(on = loopRuleNow() === 'd3d') { rule = on === null ? null : !!on; }
+/** Whether frame passes build packed programs now (the rule set with the context, ?outpack= over it). */
 export function packOn() {
   const q = typeof location !== 'undefined' && /[?&]outpack=([01])\b/.exec(location.search || '');
   if (q) return q[1] === '1';
-  return loopRuleNow() === 'd3d';
+  return rule === true;
 }
 
 const OUT_RE = (loc) => new RegExp(`layout\\s*\\(\\s*location\\s*=\\s*${loc}\\s*\\)\\s*out\\s+(?:highp\\s+|mediump\\s+|lowp\\s+)?vec4\\s+(\\w+)\\s*;`);
