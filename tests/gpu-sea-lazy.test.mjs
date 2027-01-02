@@ -32,10 +32,10 @@ function drawer(state) {
 const reset = () => { C.resetGpuForTest(); ls.clear(); C.setWarmLimitsForTest(150000, 45000, 60000); };
 
 test('the sea has three groups: the water and the sheet, the clouds, and two programs built when wanted', () => {
-  assert.deepEqual(SEA_GROUPS.core, ['mesh', 'far', 'nodes', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble']); // (the wind's FFT moved to the card: four programs more, gpu-sea-fft-glsl.js)
-  assert.deepEqual(SEA_GROUPS.clouds, ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil']);
+  assert.deepEqual(SEA_GROUPS.core, ['mesh', 'far', 'nodes', 'shade px', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble']); // (the wind's FFT moved to the card: four programs more, gpu-sea-fft-glsl.js) (changed by the D3D work: the shade pass, docs/engine/d3d-shaders.md)
+  assert.deepEqual(SEA_GROUPS.clouds, ['cloud3d', 'cloud layers', 'cloud fog', 'cloud upsample', 'cockpit veil']); // (the fogs' own pass, built with the march: docs/engine/d3d-shaders.md)
   assert.deepEqual(SEA_GROUPS.lazy, ['cloud shadow', 'storm']);
-  assert.equal(SEA_GROUPS.core.length + SEA_GROUPS.clouds.length + SEA_GROUPS.lazy.length, 15, 'all fifteen programs, once'); // (with the FFT's four)
+  assert.equal(SEA_GROUPS.core.length + SEA_GROUPS.clouds.length + SEA_GROUPS.lazy.length, 17, 'all seventeen programs, once'); // (with the FFT's four) (changed by the D3D work: the shade pass, the fogs' pass)
   const all = S.seaSources(SEA_GROUPS.core.concat(SEA_GROUPS.clouds, SEA_GROUPS.lazy));
   const boot = S.seaSources(SEA_GROUPS.core.concat(SEA_GROUPS.clouds)).join('').length;
   assert.ok(boot < all.join('').length * 0.9, 'what the start builds is less than the whole');
@@ -55,17 +55,18 @@ test('a lazy program is kicked on first use, polled while it builds, and there w
   assert.equal(gl.progs.length, 1);
 });
 
-test('a lazy program not there within the pass\'s time is deleted, its pass skipped and kept', () => {
+test('a lazy program not there within the pass\'s time is deleted, its pass skipped and kept', async () => { // (async: round 3's sweep is imported in it)
   reset(); C.setWarmLimitsForTest(150000, 45000, -1);
   const state = { ready: false, link: true }, { g, gl } = drawer(state);
   assert.equal(g.lazy('storm'), null); // (kicked)
   assert.equal(g.lazy('storm'), null); // (polled: past its time)
-  assert.equal(gl.progs[0].deleted, true, 'the program was let go');
+  assert.notEqual(gl.progs[0].deleted, true, 'let go, but not deleted while it builds'); // (round 3: deleting a program mid-build makes ANGLE wait for it on the GPU thread: shader-build.js retireProgram)
   assert.equal(C.gpuFeatureOn('sea storm'), false);
   const s = C.gpuSkippedList().find((x) => x.feature === 'sea storm');
   assert.equal(s.why, 'slow'); assert.equal(s.kept, true);
   assert.equal(Object.values(readSkips().cards)[0]['sea storm'].why, 'slow');
   state.ready = true;
+  (await import('../src/render/gpu/shader-build.js')).sweepRetired(); assert.equal(gl.progs[0].deleted, true, 'deleted once built'); // (round 3: the retired program swept once the card says it is built)
   assert.equal(g.lazy('storm'), null, 'and it stays off');
   assert.equal(gl.progs.length, 1);
 });

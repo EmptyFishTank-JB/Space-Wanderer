@@ -9,6 +9,7 @@
 // it, or whose compiler won't build it, only loses the holes (the processor draws those) and keeps the worlds.
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { HOLE_VS, HOLE_FS, HOLE_FLOATS } from './gpu-hole-glsl.js';
 import { packHole } from './gpu-hole.js';
@@ -20,14 +21,6 @@ export const SAMPLERS = { uBase: 8, uBaseZ: 9, uBend: 10, uBs: 11, uRD: 12, uPat
 /** Three failures running and the card's holes are the processor's until a reload (the worlds' count is its own). */
 const MAX_FAILS = 3;
 
-function shader(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the hole's shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 export class GpuHole {
   /** On a card (context.js gpuDevice's): its program, block and tables. Throws where they can't be made. */
   constructor(dev) {
@@ -35,11 +28,7 @@ export class GpuHole {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= HOLE_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a black hole');
     if (!(gl.getParameter(gl.MAX_TEXTURE_SIZE) >= NPHI)) throw new Error('the card\'s textures are too small for the photon paths');
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, HOLE_VS, dev.zMode));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, HOLE_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the hole's shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(HOLE_VS, dev.zMode), withZ(HOLE_FS, dev.zMode), `the hole's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Hole'), 1);

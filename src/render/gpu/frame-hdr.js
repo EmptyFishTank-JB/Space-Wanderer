@@ -1,6 +1,7 @@
 // The float frame's color (frame.js colorMode): whether the card can hold the shared frame's color as RGBA16F, and the one program that copies the processor's bytes into
 // such a slot (WebGL2 has no byte upload into a float texture). The probe asks the card once a context (gl.getError included: one time, not a frame's). Importable in
 // Node: nothing runs on load.
+import { buildProgram } from './shader-build.js';
 
 /** The texture unit the upload goes through (frame.js UPLOAD_UNIT). */
 const UNIT = 31;
@@ -20,12 +21,8 @@ const copiers = new WeakMap();
 export function copierOf(gl, gen = 0) {
   let c = copiers.get(gl);
   if (c && c.gen === gen) return c;
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-  const p = gl.createProgram();
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, COPY_VS));
-  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, COPY_FS));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+  let p;
+  try { p = buildProgram(gl, COPY_VS, COPY_FS, 'the staging copy'); } catch { return null; }
   c = { gen, p, loc: gl.getUniformLocation(p, 'uSrc'), vao: gl.createVertexArray() };
   copiers.set(gl, c);
   return c;

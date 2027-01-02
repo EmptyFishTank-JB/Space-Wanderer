@@ -14,6 +14,7 @@ import { emissiveFor } from '../render/emissive.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
@@ -34,14 +35,6 @@ const RECT_W = 4096; // (two texels an atlas entry)
 /** The ms a frame may spend baking the meshes wanted ahead (prefetchTick). */
 export const PREFETCH_MS = 1.5;
 
-function shader(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the models' shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 export class GpuModels {
   /** On a card (context.js gpuDevice's): its program, its atlas, its frame. Throws where they can't be made. */
   constructor(dev) {
@@ -50,11 +43,7 @@ export class GpuModels {
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST.software : COST.card;
     /** Texels read by the whole texel (the look); true: bilinear, for textures with more texels than the pixels they cover. */
     this.filtered = false;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, MODELS_VS, dev.zMode));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, MODELS_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(MODELS_VS, dev.zMode), withZ(MODELS_FS, dev.zMode), `the models' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS, ...SKY_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniform1i(gl.getUniformLocation(p, 'uSkyCube'), SKY_CUBE_UNIT);

@@ -5,6 +5,7 @@
 // Kinds (7: a rain streak, thin and tall, at least a pixel wide): 0 a lit box (its glow dimmed by day), 1000+ a text panel (a street name, a stall's sign), 2 a light, 3 a lamp pool, 4 a dashed line, 5 a zebra, 6 a puddle.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { NEAR } from '../walk/raster.js';
 import { boxVerts } from './gpu-city-draw.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
@@ -129,20 +130,11 @@ void main() {
   gl_FragDepth = iz / (1.0 + iz);
 }
 `;
-function compile(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode)); gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the streets' shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
 export class GpuStreet {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, STREET_VS, dev.zMode)); gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, STREET_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the streets' shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(STREET_VS, dev.zMode), withZ(STREET_FS, dev.zMode), `the streets' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uAds'), 5);
     this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uNight', 'uAtlas', 'uSlot', 'uNeon'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));
