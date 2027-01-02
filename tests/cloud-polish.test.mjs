@@ -50,7 +50,7 @@ test('the genera\'s own noise is a hash on the lattice (the table noise correlat
 
 test('the lightning: a flash every 5 to 14 s a cell, two strokes, a few percent of the time; the card reads the same timing', () => {
   assert.ok(/float wxFlash\(/.test(WX_LIB) && /5\.0 \+ 9\.0 \* fract\(q\.cbid \* 7\.31\)/.test(WX_LIB) && /exp\(-max\(u, 0\.0\) \* 11\.0\)/.test(WX_LIB));
-  assert.ok(/wxFlash\(q, w, h - w\.zt, uS\[SH_CCOL\]\.w\)/.test(SEA_FS_CLOUDL), 'the march adds it, the clock from the block');
+  assert.ok(/wxFlash\(sQ, w, sH - w\.zt, uS\[SH_CCOL\]\.w\)/.test(SEA_FS_CLOUDL), 'the march adds it, the clock from the block'); // (changed by the D3D work, docs/engine/d3d-shaders.md: the sample's values kept while its light taps run)
   let on = 0, n = 0, peak = 0;
   for (const id of [0.1, 0.37, 0.62, 0.9]) for (let t = 0; t < 600; t += 0.05) { const f = flashOf(id, t); n++; if (f > 0.25) on++; peak = Math.max(peak, f); }
   assert.ok(on / n > 0.01 && on / n < 0.12, `flash duty ${on / n}`);

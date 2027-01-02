@@ -7,6 +7,7 @@ import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { residency, texBytes } from '../render/gpu/residency.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, HEIGHTW_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
 import { TerrainShadow } from './gpu-terrain-shadow.js';
 import { airOf } from './gpu-terrain-light.js';
@@ -43,14 +44,6 @@ const RIV_UNIT = 13;
 const DECAL_UNIT = 14;
 const MAX_FAILS = 3;
 
-function shader(gl, type, src, mode, what) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the unified terrain's ${what} shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 /** The wind of the dry region nearest the eye (its ripples lie square to it), body-fixed; none far from any. */
 export function windAtEye(dry, eye) {
   let best = 0, d = [0, 0, 0];
@@ -79,11 +72,7 @@ export class GpuTerrain {
     if (!(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 13) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 4) || !(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= 256)) throw new Error('the card\'s limits are too small for the unified terrain');
     this.layers = Math.min(LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS));
     const make = (vs, fs, what, samplers) => {
-      const p = gl.createProgram();
-      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
-      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the unified terrain's ${what} program: ${gl.getProgramInfoLog(p)}`);
+      const p = buildProgram(gl, withZ(vs, dev.zMode), withZ(fs, dev.zMode), `the unified terrain's ${what} program`); // (the warm-up's kicked program where it kicked one: shader-build.js)
       gl.useProgram(p);
       for (const [name, unit] of Object.entries(samplers)) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const b = gl.getUniformBlockIndex(p, 'Ground');

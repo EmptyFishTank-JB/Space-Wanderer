@@ -151,7 +151,7 @@ test('the library\'s numbers are the model\'s, and the nodes\' shade, the mesh a
   for (const [k, v] of [['C3_TAUK', CL3.tauK], ['C3_ERODE', CL3.erode], ['C3_STRATMIN', CL3.stratMin], ['C3_CUTOP', CL3.cuTop], ['C3_STORMTH', CL3.stormThick], ['C3_SHADOWK', CL3.shadowK]]) assert.ok(CLOUD3D_LIB.includes(`${k} = ${Number.isInteger(v) ? v + '.0' : v}`), k);
   assert.ok(CLOUD3D_LIB.includes(`float[4](${CL3.tapZ.map((x) => x + '.0').join(', ')})`));
   assert.ok(CLOUD3D_LIB.includes(`float[4](${CL3.tapDz.map((x) => x + '.0').join(', ')})`));
-  assert.match(SEA_FS_NODES, /\(fl & SF_C3D\) != 0 \? c3SunLitX\(q, L, max\(foot0, SHADE_FOOT\)\) : 1\.0 - 0\.72 \* cloudAt\(/); // (c3SunLitX: the layered weather's or the old deck's shade by CLV3.x, gpu-cloud3d-lib-glsl.js)
+  assert.match(SEA_FS_NODES, /\(fl & SF_C3D\) != 0 \? s3 : 1\.0 - 0\.72 \* cloudAt\(/); assert.match(SEA_FS_NODES, /\? c3SunLitX\(q, L, max\(foot0, SHADE_FOOT\)\) : 1\.0;/); // (c3SunLitX: the layered weather's or the old deck's shade by CLV3.x, gpu-cloud3d-lib-glsl.js) (changed by the D3D work: worked out in shade3dAt, passed in as s3)
   for (const src of [SEA_FS_NODES, SEA_FS_MESH, SEA_FS_TOP, SEA_FS_SKY, SEA_FS_CLOUD3D]) assert.ok(src.includes('struct C3Col'), 'one library everywhere');
   // the old sheet pass and underside are untouched (the fallback is the exact old picture)
   assert.match(SEA_FS_TOP, /cloudAt\(fuv\.x, fuv\.y, tm, dist \/ FOC, 5\)/);

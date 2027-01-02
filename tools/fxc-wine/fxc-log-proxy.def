@@ -1,0 +1,10 @@
+LIBRARY d3dcompiler_47
+EXPORTS
+  D3DCompile
+  D3DCompile2=d3dcompiler_real.D3DCompile2
+  D3DDisassemble=d3dcompiler_real.D3DDisassemble
+  D3DReflect=d3dcompiler_real.D3DReflect
+  D3DGetBlobPart=d3dcompiler_real.D3DGetBlobPart
+  D3DCreateBlob=d3dcompiler_real.D3DCreateBlob
+  D3DStripShader=d3dcompiler_real.D3DStripShader
+  D3DPreprocess=d3dcompiler_real.D3DPreprocess

@@ -180,5 +180,151 @@
    },
    "sun": 0.6141319203122062
   }
+ },
+ "earth2": {
+  "cumulus": {
+   "score": 0.6264328956604004,
+   "lat": -46.25,
+   "lon": 111.25,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0.6264328956604004,
+    "cumulonimbus": 0.0000025930567062459886,
+    "altocumulus": 0.708445131778717,
+    "altostratus": 0,
+    "nimbostratus": 0,
+    "cirrus": 0.25511059165000916,
+    "cirrocumulus": 0.04220878705382347,
+    "cirrostratus": 0
+   },
+   "sun": 0.5845322516057689
+  },
+  "cumulonimbus": {
+   "score": -0.7839504718780517,
+   "lat": -46.25,
+   "lon": 121.25000000000001,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0.17392723262310028,
+    "cumulonimbus": 0.6160495281219482,
+    "altocumulus": 0.04802297055721283,
+    "altostratus": 1,
+    "nimbostratus": 0,
+    "cirrus": 0.8353168368339539,
+    "cirrocumulus": 0.034582242369651794,
+    "cirrostratus": 0.2353018969297409
+   },
+   "sun": 0.5588601989480668
+  },
+  "altocumulus": {
+   "score": -0.05734902024269095,
+   "lat": -43.75,
+   "lon": 113.75,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0.458585262298584,
+    "cumulonimbus": 0.000004829000317840837,
+    "altocumulus": 0.6071316003799438,
+    "altostratus": 0,
+    "nimbostratus": 0,
+    "cirrus": 0.4746290147304535,
+    "cirrocumulus": 0.08918074518442154,
+    "cirrostratus": 0.044729266315698624
+   },
+   "sun": 0.6142232937362792
+  },
+  "altostratus": {
+   "score": 1.001,
+   "lat": -13.75,
+   "lon": 48.75,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0,
+    "cumulonimbus": 0,
+    "altocumulus": 0,
+    "altostratus": 1,
+    "nimbostratus": 0,
+    "cirrus": 0.5670310854911804,
+    "cirrocumulus": 0,
+    "cirrostratus": 0
+   },
+   "sun": 0.5196611648961962
+  },
+  "nimbostratus": {
+   "score": 0.6531418790845009,
+   "lat": -48.75,
+   "lon": 118.75,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0.20328104496002197,
+    "cumulonimbus": 0.000001090592718355765,
+    "altocumulus": 0,
+    "altostratus": 1,
+    "nimbostratus": 0.6531434059143066,
+    "cirrus": 0.593203604221344,
+    "cirrocumulus": 0,
+    "cirrostratus": 0
+   },
+   "sun": 0.5324833957818553
+  },
+  "cirrus": {
+   "score": 0.3906578779220581,
+   "lat": 56.25,
+   "lon": 123.75,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0,
+    "cumulonimbus": 9.557839852902816e-9,
+    "altocumulus": 0,
+    "altostratus": 0,
+    "nimbostratus": 0,
+    "cirrus": 0.47909581661224365,
+    "cirrocumulus": 0.09425555914640427,
+    "cirrostratus": 0.06316995620727539
+   },
+   "sun": 0.6274235359236631
+  },
+  "cirrocumulus": {
+   "score": -0.7123810609579085,
+   "lat": 51.25,
+   "lon": 108.75,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0,
+    "cumulonimbus": 4.733407554802227e-10,
+    "altocumulus": 0,
+    "altostratus": 0,
+    "nimbostratus": 0,
+    "cirrus": 0.5955735445022583,
+    "cirrocumulus": 0.12042190134525299,
+    "cirrostratus": 0.1928824782371521
+   },
+   "sun": 0.7209957495062106
+  },
+  "cirrostratus": {
+   "score": 0.950999988079071,
+   "lat": 41.25,
+   "lon": 161.25,
+   "cv": {
+    "stratus": 0,
+    "stratocumulus": 0,
+    "cumulus": 0,
+    "cumulonimbus": 0,
+    "altocumulus": 0,
+    "altostratus": 0,
+    "nimbostratus": 0,
+    "cirrus": 1,
+    "cirrocumulus": 0.24105118215084076,
+    "cirrostratus": 0.949999988079071
+   },
+   "sun": 0.4883774035687998
+  }
  }
 }

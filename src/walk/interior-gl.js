@@ -15,6 +15,8 @@
 // Importable in Node: nothing runs on load but the warm-up's registration.
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { residency } from '../render/gpu/residency.js';
+import { noUnroll } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 
 const MAX_FAILS = 3;
 /** Whether the pass times itself on the card (the check tool turns it on). */
@@ -295,19 +297,7 @@ export function planes(V, o, A, B, C, hull, W, H) {
 }
 
 function program(gl, vs, fs, what) {
-  const sh = (type, src) => {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the interior's ${what} shader: ${gl.getShaderInfoLog(s)}`);
-    return s;
-  };
-  const p = gl.createProgram();
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the interior's ${what} shader: ${gl.getProgramInfoLog(p)}`);
-  return p;
+  return buildProgram(gl, noUnroll(vs), noUnroll(fs), `the interior's ${what} shader`, { lostOk: true }); // (loops FXC cannot count: the sum's 8192-step walk and 16 x 16 grid were written out on Direct3D: docs/engine/d3d-shaders.md)
 }
 
 /** An FNV-1a hash of a texture's texels and size (the small ones: known by their picture). */

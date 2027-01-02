@@ -179,7 +179,8 @@ export async function install() {
         if (i >= 0) ms.push(performance.now() - t0);
       }
       ms.sort((a, b) => a - b);
-      return { ms: +ms[ms.length >> 1].toFixed(2), sea: gp.stats.gpuSea && gp.stats.gpuSea.ms, syncs: (gp.stats.gpuFrame || {}).syncs, readbacks: (gp.stats.gpuFrame || {}).readbacks };
+      const at = (q) => +ms[Math.min(ms.length - 1, Math.floor(q * ms.length))].toFixed(2); // (the pacing: p90, p99, the worst, frames over 16.7 ms)
+      return { ms: +ms[ms.length >> 1].toFixed(2), p90: at(0.9), p99: at(0.99), worst: +ms[ms.length - 1].toFixed(2), over16: ms.filter((x) => x > 16.7).length, n: ms.length, sea: gp.stats.gpuSea && gp.stats.gpuSea.ms, syncs: (gp.stats.gpuFrame || {}).syncs, readbacks: (gp.stats.gpuFrame || {}).readbacks };
     });
   }
   window.oceanPack = { look, lookTime, views: views.map((v) => ({ name: v.name, why: v.why, strip: v.strip || null })), floating, splash, shoreShot, beetle, render, time, waves, names: list.map((s) => s.name), seaTakesFrame };
