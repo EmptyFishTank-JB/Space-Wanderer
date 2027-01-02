@@ -13,6 +13,7 @@ import { weatherOf, greatOf, airAt } from '../src/flight/atmosphere.js';
 import { giantStorms, stormTarget, stormPlace, stormsIn, flashesPerMin, hasWeather } from '../src/flight/storm-finder.js';
 import { giantMapFaceNow, weatherClock } from '../src/flight/giant-mapface.js';
 import { giantField, flowFrame, unlitAt } from '../src/flight/giantflow.js';
+import { stormCard } from '../src/flight/giant-storm.js'; // (the map's storms are the card's, 2026-12-31)
 import { bodyTexture, TEX_W, TEX_H } from '../src/render/celestial.js';
 import { drawWorldFocus, worldFocus } from '../src/flight/sysmap.js';
 import { glideToFor } from '../src/flight/craft.js';
@@ -76,7 +77,7 @@ test('the map\'s giant is the flight\'s own clouds at the same clock: the storm 
     for (const s of giantStorms(b, sc.mt)) {
       const i = texel(s.lat, s.lon), fv = Math.round((s.lat / Math.PI + 0.5) * (TEX_H - 1)), fu = Math.floor((((s.lon / (2 * Math.PI)) * TEX_W) % TEX_W + TEX_W) % TEX_W);
       const lat = (fv / (TEX_H - 1) - 0.5) * Math.PI, lon = ((fu + 0.5) / TEX_W) * Math.PI * 2, cl = Math.cos(lat);
-      unlitAt(GF, FR, cl * Math.cos(lon), cl * Math.sin(lon), Math.sin(lat), Math.max(1, (2 * Math.PI * b.R * cl) / TEX_W), Math.max(1, (2 * Math.PI * b.R * cl) / TEX_W) * 16 * GF.cr[Math.round((lat / Math.PI + 0.5) * (GF.cr.length - 1))], q);
+      unlitAt(GF, FR, cl * Math.cos(lon), cl * Math.sin(lon), Math.sin(lat), Math.max(1, (2 * Math.PI * b.R * cl) / TEX_W), Math.max(1, (2 * Math.PI * b.R * cl) / TEX_W) * 16 * GF.cr[Math.round((lat / Math.PI + 0.5) * (GF.cr.length - 1))], q, stormCard); // (with the card's storms, as the map paints them: giant-storm.js, 2026-12-31)
       for (let k = 0; k < 3; k++) assert.ok(Math.abs(F.data[i + k] - Math.min(255, Math.max(0, Math.round(q[k])))) <= 1, `${s.id} channel ${k}: ${F.data[i + k]} against ${q[k]}`);
       // (the storm stands out of its row: its eye darker, or its wall paler, than the row's mean by a clear step)
       let sum = 0;
