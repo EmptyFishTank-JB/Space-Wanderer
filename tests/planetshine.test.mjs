@@ -183,7 +183,7 @@ test('the shader: two lights as uniforms turned into each instance\'s frame by i
   assert.ok(MODELS_VS.includes('uniform vec4 uPs[4];'));
   assert.ok(MODELS_VS.includes('float psWrap(float x, float s2)'));
   assert.ok(MODELS_VS.includes('a.x * rowR + a.y * rowU + a.z * rowF'), 'the eye\'s axes into the model\'s frame');
-  assert.ok(/pow\(vec3\(pow\(l, 2\.2\)\) \+ add \* psK, vec3\(1\.0 \/ 2\.2\)\) \/ l/.test(MODELS_VS), 'added to the face\'s light as linear light');
+  assert.ok(/pow\(vec3\(pow\(l, 2\.2\)\) \+ add \* psK( \+ skA)?, vec3\(1\.0 \/ 2\.2\)\) \/ l/.test(MODELS_VS), 'added to the face\'s light as linear light'); // (( + skA)?: the sky light's irradiance is added there too, skylight.js)
   assert.ok(MODELS_VS.includes('!(airLit && airB != 0)'), 'not where a giant\'s air lights the face per pixel');
   assert.ok(MODELS_FS.includes('uniform float uPsOn;') && MODELS_FS.includes(': vec3(1.0); // (planetshine'), 'off: the factor is 1, exactly');
   assert.ok(MODELS_FS.includes('(sh * grain) / 256.0 * ps)') && MODELS_FS.includes('vCol.rgb) * ps * vBk.a'), 'on the textured and the plain faces');

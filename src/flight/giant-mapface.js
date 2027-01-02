@@ -4,9 +4,10 @@
 // weather's storm where the weather has it at mission time, the great storm, the seeded ovals). Here the field is sampled once over the texture's
 // latitude-longitude grid (the same grid the ball reads), at the weather clock and mission time, as a job a few milliseconds a frame (the whole is
 // ~0.4 s: 131 thousand samples), kept and made again every FACE_S of mission time (a storm drifts a twentieth of a degree in that). Until the first is
-// made the ball keeps its texture.
+// made the ball keeps its texture. Its storms are the card's (giant-storm.js stormCard: ovals the bands flow round, their wakes; 2026-12-31), whichever draws the flight.
 import { giantField, giantFieldJob, hasGiantField, flowFrame, unlitAt } from './giantflow.js';
 import { bodyTextureLater, TEX_W, TEX_H } from '../render/celestial.js';
+import { stormCard } from './giant-storm.js';
 
 /** s of mission time a face holds for. */
 export const FACE_S = 600;
@@ -28,7 +29,7 @@ function* faceJob(b, tex, sysSeed, wt, mt, out) {
     const kmPx = Math.max(1, (2 * Math.PI * R * Math.max(0.05, cl)) / TEX_W), cr = GF.cr[Math.round((lat / Math.PI + 0.5) * (GF.cr.length - 1))];
     for (let i = 0; i < TEX_W; i++) {
       const lon = ((i + 0.5) / TEX_W) * Math.PI * 2;
-      unlitAt(GF, FR, cl * Math.cos(lon), cl * Math.sin(lon), sl, kmPx, kmPx * 16 * cr, q);
+      unlitAt(GF, FR, cl * Math.cos(lon), cl * Math.sin(lon), sl, kmPx, kmPx * 16 * cr, q, stormCard); // (its storms the card's: giant-storm.js)
       const o = (j * TEX_W + i) * 3;
       out[o] = q[0]; out[o + 1] = q[1]; out[o + 2] = q[2];
     }

@@ -40,7 +40,24 @@ export function terrainFor(b, sysSeed, pg = pgDefault(b)) {
 /** A world's plates if they're made already, else null (never builds them). */
 export const peekTerrain = (b, sysSeed, pg = pgDefault(b)) => cache.get(`${sysSeed}:${b.id}${pg ? ':pg' : ''}`) || null;
 trackCache('plates (terrain.js)', () => { let bytes = 0; for (const P of cache.values()) bytes += bytesDeep(P, 2); return { n: cache.size, cap: 24, bytes }; });
-const keep = (key, P) => { if (cache.size >= 24) cache.delete(cache.keys().next().value); cache.set(key, P); };
+let CAP = 24; // (the plates kept; a job worker keeps fewer: src/jobs/world-jobs.js)
+const keep = (key, P) => { while (cache.size >= CAP) cache.delete(cache.keys().next().value); cache.set(key, P); };
+/** How many worlds' plates are kept (a job worker holds only the few it works on). */
+export const capTerrainCache = (n) => { CAP = Math.max(1, n | 0); while (cache.size > CAP) cache.delete(cache.keys().next().value); };
+/**
+ * A world's plates made by a job worker (src/jobs/world-jobs.js worldBase: the same planetGen, facesGen and drainage on the same inputs, so the same numbers) taken in.
+ * Where this thread has none, Q is kept as they are, its drainage set to fade in (as the sliced job leaves it). Where it has them already (made here meanwhile:
+ * others hold them), only what this thread hasn't made yet is copied in: the faces not built, the drainage not landed, the climate. Returns the plates kept.
+ */
+export function adoptTerrain(b, sysSeed, Q) {
+  if (!Q || !hasPlates(b)) return null;
+  const key = `${sysSeed}:${b.id}${Q.pg ? ':pg' : ''}`, P = cache.get(key);
+  if (!P) { if (Q.living && Q.riv) { Q.rivJob = null; Q.rivK = 0; } keep(key, Q); return Q; }
+  if (Q.grid && Q.built) for (let f = 0; f < 6; f++) if (!P.built[f] && Q.built[f]) { const n = M * M * CH; P.grid.set(Q.grid.subarray(f * n, (f + 1) * n), f * n); P.built[f] = 1; }
+  if (Q.clim && !P.clim) P.clim = Q.clim;
+  if (P.living && Q.riv && (P.riv === undefined || P.rivJob)) { P.riv = Q.riv; P.rivJob = null; P.rivK = 0; }
+  return P;
+}
 const runWhole = (g) => { let r; while (!(r = g.next()).done); return r.value; };
 /** A world's plates made as a job in slices (a generator, its value the plates); null where it has none or already has them. world-prep.js drives it between frames. */
 export function terrainJob(b, sysSeed, pg = pgDefault(b)) {

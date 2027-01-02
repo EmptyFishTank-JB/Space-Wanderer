@@ -44,16 +44,45 @@ export function mipsOf(tex, minSize = 8) {
   return out;
 }
 
+/**
+ * A texture kept as its palette indices (idx: w*h bytes; pal: RGB triples, up to 256) with its RGBA words made only when something reads `data` (the processor's
+ * raster; then kept): the card puts idx in its index atlas and pal in its palette table and reads the same colors (gpu-models.js TexAtlas, docs/engine/memory.md), a
+ * quarter of the card's memory and none of the 64 MB of words in the page for the built drum's 4096 atlas while only the card draws it.
+ */
+export function indexedTexture(w, h, idx, pal, extra = {}) {
+  const t = { w, h, idx, pal, wrap: false, ...extra };
+  let words = null;
+  Object.defineProperty(t, 'data', {
+    enumerable: false, configurable: true,
+    get() {
+      if (!words) { words = new Uint32Array(w * h); for (let i = 0; i < words.length; i++) { const k = idx[i] * 3; words[i] = (255 << 24) | (pal[k + 2] << 16) | (pal[k + 1] << 8) | pal[k]; } }
+      return words;
+    },
+    set(v) { words = v; },
+  });
+  return t;
+}
+/** mipsOf for an indexed texture: the first smaller copy averaged straight from the indices' colors (the same sums, the same bytes as from its words), the rest from it. */
+export function mipsOfIndexed(tex, minSize = 8) {
+  const { w, h, idx, pal } = tex;
+  if (!(w > minSize && h > minSize)) return [tex];
+  const nw = w >> 1, nh = h >> 1, d = new Uint32Array(nw * nh);
+  for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+    let r = 0, g = 0, b = 0;
+    for (let k = 0; k < 4; k++) { const c = idx[(y * 2 + (k >> 1)) * w + x * 2 + (k & 1)] * 3; r += pal[c]; g += pal[c + 1]; b += pal[c + 2]; }
+    d[y * nw + x] = (255 << 24) | ((b >> 2) << 16) | ((g >> 2) << 8) | (r >> 2);
+  }
+  return [tex, ...mipsOf({ w: nw, h: nh, data: d, wrap: false }, minSize)];
+}
+
 /** A model from its manifest and its bytes: { id, manifest, lods: [{ tris, verts, pos, nrm, uv, idx, mat, part, color, atlas: { w, h, data (RGBA words), wrap } }], bounds, attach, materials, parts }. */
 export function decodeModel(manifest, bytes) {
   if (!manifest || manifest.assetType !== 'hd-model' || manifest.schema !== 1) throw new Error('not an hd-model, schema 1');
   const lods = manifest.lods.map((L) => {
     const S = L.sections, res = L.atlas;
     const pal = view(Uint8Array, bytes, S.palette), ix = view(Uint8Array, bytes, S.atlas);
-    const data = new Uint32Array(res * res);
-    for (let i = 0; i < data.length; i++) { const k = ix[i] * 3; data[i] = (255 << 24) | (pal[k + 2] << 16) | (pal[k + 1] << 8) | pal[k]; }
-    const atlas = { w: res, h: res, data, wrap: false, texM: L.texM || 0 };
-    atlas.mips = mipsOf(atlas); // (the atlas and its smaller copies: the card reads the level a pixel's footprint asks for, so detail fades by texel size, and does not alias)
+    const atlas = indexedTexture(res, res, ix, pal, { texM: L.texM || 0 });
+    atlas.mips = mipsOfIndexed(atlas); // (the atlas and its smaller copies: the card reads the level a pixel's footprint asks for, so detail fades by texel size, and does not alias)
     return {
       tris: L.tris, verts: L.verts,
       pos: view(Float32Array, bytes, S.pos), nrm: view(Int8Array, bytes, S.nrm), uv: view(Uint16Array, bytes, S.uv), idx: view(L.idx32 ? Uint32Array : Uint16Array, bytes, S.idx), // (idx32: a LOD of more than 65,535 vertices, as a station's)

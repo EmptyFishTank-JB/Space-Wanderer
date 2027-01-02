@@ -9,9 +9,12 @@ import { TRAIL } from './engine-trail.js';
 import { FX, GLOW_HDR } from './gpu-fx.js';
 import { SMOKE, sortBack, obscure } from './race-smoke.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { ENGINE } from '../render/gpu/state-cache.js';
 import { sizedPair } from '../render/gpu/size-pair.js';
 
 const MAX_FAILS = 3;
+/** The units the air's fog map is read from (gpu-fx-glsl.js AIR_FOG: what is drawn into it, gpu-air-draw.js fogMap): apart from the frame's depth (0); the smoke's haze pass binds its own 1..3 before it draws. */
+export const AIR_UNITS = { L: 2, T: 3 };
 export class GpuFx {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
@@ -22,7 +25,8 @@ export class GpuFx {
       const p = build(gl, vs, fs, dev.zMode, `fx ${n}`);
       gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 0);
       if (n === 'haze') for (const [k, v] of [['uBg', 1], ['uD0', 2], ['uD1', 3]]) gl.uniform1i(gl.getUniformLocation(p, k), v);
-      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU'), amb: gl.getUniformLocation(p, 'uAmb'), ps: gl.getUniformLocation(p, 'uPs'), fog: gl.getUniformLocation(p, 'uFog') } };
+      for (const [k, v] of [['uAirL', AIR_UNITS.L], ['uAirT', AIR_UNITS.T]]) { const l = gl.getUniformLocation(p, k); if (l) gl.uniform1i(l, v); } // (the air's fog map: gpu-fx-glsl.js AIR_FOG)
+      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU'), amb: gl.getUniformLocation(p, 'uAmb'), ps: gl.getUniformLocation(p, 'uPs'), fog: gl.getUniformLocation(p, 'uFog'), airG: gl.getUniformLocation(p, 'uAirG'), airS: gl.getUniformLocation(p, 'uAirS') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -88,10 +92,16 @@ export class GpuFx {
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     let draws = 0, bytes = 0;
-    const set = (P) => { gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale ?? v.W / 320); gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u); };
+    // (in a giant's air: the air's fog map this frame, list.air (render-post.js flushLayers), its two textures bound for the discs, lines and ribbons to read; none: their uAirG says off)
+    const A = list.air && list.air.tL ? list.air : null;
+    if (A) { gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.L); gl.bindTexture(gl.TEXTURE_2D, A.tL); gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.T); gl.bindTexture(gl.TEXTURE_2D, A.tT); }
+    const set = (P) => {
+      gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale ?? v.W / 320); gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);
+      if (P.u.airG) { if (A) { gl.uniform4f(P.u.airG, A.nbx, A.nby, A.step, 1); gl.uniform4f(P.u.airS, A.s0, A.lr, A.n, A.off || 0); } else gl.uniform4f(P.u.airG, 1, 1, 1, 0); }
+    };
     if (list.nr) {
       // (the rings first: the orbit lines and the wells' shells are mixed in under the light the rest adds)
-      const data = new Float32Array(list.Rg.subarray(0, list.nr * FX.ringFloats));
+      const data = this.f32(list.Rg, list.nr * FX.ringFloats);
       let top = 8;
       for (let i = 0; i < list.nr; i++) top = Math.max(top, list.Rg[i * FX.ringFloats + 11]);
       gl.bindVertexArray(this.ringVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ringBuf);
@@ -101,7 +111,7 @@ export class GpuFx {
     }
     if (list.nsm) { bytes += this.ribbons(list, 1, set); draws++; } // (the trails' smoke under the burns' light)
     if (list.nd) {
-      const data = new Float32Array(list.D.subarray(0, list.nd * FX.floats));
+      const data = this.f32(list.D, list.nd * FX.floats);
       set(this.prog.disc); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       const screen = Fr.colorMode === 'hdr' && GLOW_HDR.screen; // (the float frame: the discs as light that saturates at white, dst + src (1 - dst): gpu-fx.js GLOW_HDR)
       if (screen) gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
@@ -115,18 +125,30 @@ export class GpuFx {
       if (screen) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     }
     if (list.nl) {
-      const data = new Float32Array(list.L.subarray(0, list.nl * FX.floats));
+      const data = this.f32(list.L, list.nl * FX.floats);
       set(this.prog.line); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       gl.drawArraysInstanced(gl.LINES, 0, 2, list.nl); draws++;
     }
     gl.disable(gl.BLEND);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindVertexArray(null);
+    if (A) for (const u of [AIR_UNITS.L, AIR_UNITS.T]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); } // (the fog map let go: the next frame's map is drawn into these textures)
     Fr.counts.uploads++; Fr.counts.px += list.nd + list.nl + list.nr + (list.ngl || 0) + (list.nsm || 0);
     Fr.commit();
     this.last = { rings: list.nr, discs: list.nd, lines: list.nl, draws, bytes, ribbons: (list.ngl || 0) + (list.nsm || 0) };
     const err = glError(this, gl, `fx|${Fr.w}x${Fr.h}|${list.nr > 0}${list.nd > 0 || (list.ngl || 0) + (list.nsm || 0) > 0}${list.nl > 0}`); // (the trails' ribbons with the discs in the key: a trail lingering after its burn is no new key of eight more asks; warm() draws both kinds once)
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the effects`);
+  }
+  /**
+   * A list's first n numbers as float32 for bufferData: a new array each time (as it was), or with ENGINE.streams (state-cache.js) a view of one scratch array kept from frame to frame (bufferData copies
+   * at the call, so the next list may reuse it): the same floats, no garbage a frame.
+   */
+  f32(list, n) {
+    if (!ENGINE.streams) return new Float32Array(list.subarray(0, n));
+    if (!this.scratch || this.scratch.length < n) this.scratch = new Float32Array(Math.max(1024, 1 << Math.ceil(Math.log2(Math.max(1, n)))));
+    const a = this.scratch.subarray(0, n);
+    a.set(list.subarray(0, n));
+    return a;
   }
   /** The density target (two half-float textures, the picture's size in retro pixels over the render scale), made for this size. */
   densityTarget(w, h) {

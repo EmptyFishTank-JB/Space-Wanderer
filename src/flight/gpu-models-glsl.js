@@ -14,6 +14,7 @@ import { AIR_DEFS, AIR_SAMPLE, AIR_LIGHT } from './gpu-air-glsl.js';
 import { BK } from '../vehicles/beetle-bake.js';
 import { FEED_GLSL } from './feed-tiles.js';
 import { GLSL_PS } from './planetshine.js';
+import { SKY } from './skylight.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -41,12 +42,14 @@ export const HEAD = [
   `#define C_GLASS_DARK ${v3(LIGHT.glassDark)}`, `#define C_GLASS_LIT ${v3(LIGHT.glassLit)}`,
   `#define C_PAD_ON ${v3(LIGHT.padOn)}`, `#define C_PAD_OFF ${v3(LIGHT.padOff)}`, `#define C_PAD_LIGHT ${v3(LIGHT.padLight)}`, `#define C_PAD_DIM ${v3(LIGHT.padDim)}`,
   `#define C_DERELICT_BEACON ${v3(LIGHT.derelictBeacon)}`, `#define C_DERELICT_DEAD ${v3(LIGHT.derelictDead)}`,
+  `#define SKY_ROUGH_HULL ${f(SKY.rough.hull)}`, `#define SKY_ROUGH_GLASS ${f(SKY.rough.glass)}`, `#define SKY_ROUGH_STATION ${f(SKY.rough.station)}`, `#define SKY_ROUGH_BUILT ${f(SKY.rough.built)}`, `#define SKY_ROCK_AMB ${f(SKY.rockAmb)}`,
 ].join('\n');
 
 export const MODELS_VS = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+precision highp samplerCube;
 ${HEAD}
 ${GLSL_LIGHT}
 ${GLSL_GLASS}
@@ -87,6 +90,14 @@ out vec4 vBk;             // the Beetle's baked light, per corner (rgb: light ad
 out vec2 vSm;              // a smooth-shaded face (F_SMOOTH): its light at this corner (interpolated) and 1; 0, 0 otherwise
 out vec3 vGl;              // glass (the weather's drops on it, unified terrain stage 4): its point in meters across and down the way the water runs on it, and 1; 0 on every other face
 uniform vec4 uGlass;       // the rain on the glass (0..1), the glass's wet (0..1), the clock (s, 0..600), the air's push up the glass (0..1: the speed's share)
+// the sky light (skylight.js, gpu-skylight.js): the surroundings' diffuse light by a face's normal (nine SH numbers a color) and their reflection by its roughness (a blurred cube)
+uniform int uSkyOn;        // 0 none, 1 the diffuse light, 2 and the reflections
+uniform vec3 uSkyR, uSkyU, uSkyF; // the eye's axes in the scene's frame (the cube's): a vector in the eye's axes into it
+uniform sampler2D uSkySH;  // the nine coefficients (RGBA32F, 9 x 1), of the display radiance
+uniform samplerCube uSkyCube; // the reflections' cube, its levels blurred (SKY.cone)
+uniform float uSkyLod;     // its last level
+flat out vec3 vSky;        // the reflection a face adds (linear light, relative to the star's): a flat face's
+out vec3 vSkyS;            // and a smooth face's, per corner
 uniform vec4 uClipM;       // the water reflection's clip (src/render/gpu/clip-plane.js): the water's up in the eye's axes and offset; all 0 (nothing clipped) but in the reflected view
 out float vClipD;          // the point's height over the water's plane (m; clipped under 0)
 
@@ -118,6 +129,14 @@ vec3 octDecode(vec2 e) {
   return normalize(v);
 }
 vec3 rot(vec3 v, vec3 ax, float a) { float c = cos(a), s = sin(a); return v * c + cross(ax, v) * s + ax * dot(ax, v) * (1.0 - c); }
+// the sky light's irradiance on a face of normal n (the scene's frame): (1/pi) * integral(D max(0, cos)) from the nine (Ramamoorthi and Hanrahan; skylight.js shIrradiance)
+vec3 skySH(int k) { return texelFetch(uSkySH, ivec2(k, 0), 0).rgb; }
+vec3 skyIrr(vec3 n) {
+  vec3 e = 3.141593 * 0.282095 * skySH(0)
+    + 2.094395 * 0.488603 * (skySH(1) * n.y + skySH(2) * n.z + skySH(3) * n.x)
+    + 0.785398 * (1.092548 * (skySH(4) * n.x * n.y + skySH(5) * n.y * n.z + skySH(7) * n.x * n.z) + 0.315392 * (3.0 * n.z * n.z - 1.0) * skySH(6) + 0.546274 * (n.x * n.x - n.y * n.y) * skySH(8));
+  return max(e * 0.3183099, vec3(0.0));
+}
 
 void main() {
   int poly = int(aPoly + 0.5);
@@ -223,15 +242,18 @@ void main() {
   float shade = 1.0, tex = -1.0, lvl = 0.0, smK = 0.0, mipN = 0.0;
   vec2 uv = aUV - org; vec2 uvOrg = org;
   vec3 nn = hasN ? n : vec3(0.0, 0.0, 1.0);
+  // the sky light: the share of its diffuse light a face takes (as psK is planetshine's), whether it reflects the surroundings, how rough it is, its reflectance square on (a dielectric's 0.04, a metal's its color)
+  float skK = 0.0, rough = SKY_ROUGH_HULL; bool skG = false; vec3 F0 = vec3(0.04);
 
   if (mode == MODE_ROCK) {
-    psLam = L_ROCK_AMB + L_ROCK_LIT * max(0.0, dot(n, L)) * sun; psN = n; psK = L_ROCK_LIT; // (sun: a world's shadow, 1 out of it)
+    psLam = (uSkyOn > 0 ? SKY_ROCK_AMB : L_ROCK_AMB) + L_ROCK_LIT * max(0.0, dot(n, L)) * sun; psN = n; psK = L_ROCK_LIT; skK = L_ROCK_LIT; // (sun: a world's shadow, 1 out of it; with the sky light the least light is the sky's own, darker)
     col = tint * psLam;
   } else if (mode == MODE_HERD) {
     col = tint * (c / 255.0) * (0.12 + 0.95 * abs(dot(n, L))); // (a beast's face: the hide's color, its own share of it, either face lit by |n . L|)
   } else if (mode == MODE_SHIP) {
     float lam = max(0.0, dot(n, L)) * sun * (1.0 - amb) + amb + (top != 0.0 ? top * max(0.0, dot(n, U)) : 0.0);
-    if (kind != KIND_WINDOW && kind != KIND_GLASS && !(kind == KIND_NOZZLE && thrust > L_NOZZLE_ON)) { psN = n; psLam = lam; psK = (1.0 - amb) * sunP; }
+    if (kind != KIND_WINDOW && kind != KIND_GLASS && !(kind == KIND_NOZZLE && thrust > L_NOZZLE_ON)) { psN = n; psLam = lam; psK = (1.0 - amb) * sunP; skK = 1.0 - amb; skG = true; }
+    if (kind == KIND_GLASS) { skG = true; rough = SKY_ROUGH_GLASS; }
     if (kind == KIND_WINDOW) col = C_WINDOW;
     else if (kind == KIND_GLASS) col = mix(C_GLASS_DARK, C_GLASS_LIT, lam * 0.5);
     else if (kind == KIND_NOZZLE) { col = thrust > L_NOZZLE_ON ? mix(c * L_NOZZLE_COLD, C_NOZZLE_HOT, min(1.0, thrust)) : c * lam; if (thrust <= L_NOZZLE_ON) { airLit = true; airNrm = n; } }
@@ -247,10 +269,11 @@ void main() {
       else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
     } else if (kind == KIND_EXT) {
       k = (cullP.x > ST_HALF_L - 1.0 ? L_ST_FRONT : L_ST_SIDE) + L_ST_FLOOD * max(0.0, dot(hasN ? n : vec3(1.0, 0.0, 0.0), L)) * sun;
-      if (!inside) { psN = hasN ? n : vec3(1.0, 0.0, 0.0); psLam = k; psK = L_ST_FLOOD; }
+      if (!inside) { psN = hasN ? n : vec3(1.0, 0.0, 0.0); psLam = k; psK = L_ST_FLOOD; skK = L_ST_FLOOD; skG = true; rough = SKY_ROUGH_STATION; }
       col = c * k;
     } else if (kind == KIND_GLASS) {
       col = c * L_ST_GLASS;
+      if (!inside) { skG = true; rough = SKY_ROUGH_GLASS; }
     } else {
       float nx = hasN ? abs(n.x) : 0.0;
       k = nx > L_HG_NX ? L_HG_WALL : L_HG_FLOOR;
@@ -275,7 +298,7 @@ void main() {
       // a flat plate, turned either way, is lit from whichever side the star is
       float lam = hasN ? max(0.0, dot(lnS, L)) : abs(dot(lnS, L));
       float k = (amb + (1.0 - amb) * lam * sun + (top != 0.0 ? top * (hasN ? max(0.0, dot(lnS, U)) : abs(dot(lnS, U))) : 0.0)) * sh;
-      if (tag != TAG_SCREEN) { psN = lnS; psTwo = !hasN; psLam = k / max(sh, 1e-4); psK = (1.0 - amb) * sunP; }
+      if (tag != TAG_SCREEN) { psN = lnS; psTwo = !hasN; psLam = k / max(sh, 1e-4); psK = (1.0 - amb) * sunP; skK = 1.0 - amb; skG = true; rough = SKY_ROUGH_BUILT; }
       if (tag == TAG_SCREEN) k = sh; // (a cockpit's screen glows: its own light, whatever the star does; render.js model())
       if (dark) k *= L_DARK_HULL;
       // (lit by the air per pixel: the lamp's number, not this one, times what is left of k: the plate's own shade, and a derelict's dark)
@@ -295,7 +318,12 @@ void main() {
         else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
         else if (tag == TAG_BEACON || tag == TAG_NAV) col = c * (0.3 + 0.7 * lsSoftOn(sin3, -0.25, 0.25));
       } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env + lsGlassGloss(nn, L, normalize(q - cullP * sc), sun, env); // (the gloss: GLASS_SPEC, lighting.js; from the face's own point, as render.js model() has it)
-      else { psLam = amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0); col = c * psLam; airLit = true; airNrm = nn; airK = dark ? L_DARK_HULL : 1.0; psN = nn; psK = (1.0 - amb) * sunP; }
+      else {
+        psLam = amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0); col = c * psLam; airLit = true; airNrm = nn; airK = dark ? L_DARK_HULL : 1.0; psN = nn; psK = (1.0 - amb) * sunP;
+        skK = 1.0 - amb; skG = kind != KIND_INT;
+        if (has(fl, F_GLB) && p10.z > 0.5) { rough = clamp(p10.z - 1.0, 0.02, 1.0); F0 = mix(vec3(0.04), pow(c / 255.0, vec3(2.2)), clamp(p10.w, 0.0, 1.0)); } // (a .glb's material: its own roughness and metalness, record.js writeGlbRecord)
+      }
+      if (kind == KIND_GLASS) { skG = true; rough = SKY_ROUGH_GLASS; } // (glass: the surroundings' reflection, the sky light's, below)
       // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
       if (dark) col = kind == KIND_LAMP ? (tag == TAG_BEACON && sin11 > 0.85 ? C_DERELICT_BEACON : C_DERELICT_DEAD) : col * L_DARK_HULL;
     }
@@ -331,19 +359,40 @@ void main() {
   vCol.w = kind == KIND_LAMP ? (tag == TAG_BEACON || tag == TAG_NAV ? 2.0 : mode == MODE_STATION ? 4.0 : 1.0) : tag == TAG_SCREEN ? 3.0 : 0.0;
   vAir = airLit && airB != 0 ? vec4(float(airB + (airTwo ? 4 : 0)), airK, amb0, sun0) : vec4(0.0);
   // planetshine (planetshine.js): each light a sphere light on the face (psWrap, by its angular radius), added to the light the face has as linear light (the face's light read as a gamma value), as a factor on its lit color
+  // the sky light (skylight.js) the same way, its irradiance by the face's normal in the scene's frame: not in the hangar (no planetshine: i11.w -1), the cockpit (its own depth range, bit 8) or inside a station's drum,
+  // whose own lamps light them; nor where the giant's air lights the hull pixel by pixel (its sky is its ambient already)
+  bool skyHere = uSkyOn > 0 && i11.w > -0.5 && (airBits & 8) == 0 && !(mode == MODE_STATION && inside);
   vec3 psR = vec3(1.0);
-  if (psK > 0.0 && !(airLit && airB != 0) && (uPs[1].w > 0.5 || uPs[3].w > 0.5)) {
-    vec3 add = vec3(0.0), pn = normalize(psN);
-    for (int k = 0; k < 2; k++) {
-      vec4 a = uPs[k * 2], b = uPs[k * 2 + 1];
-      if (b.w < 0.5) continue;
-      float x = dot(pn, a.x * rowR + a.y * rowU + a.z * rowF);
-      add += b.rgb * psWrap(psTwo ? abs(x) : x, a.w);
+  bool psOn = psK > 0.0 && !(airLit && airB != 0) && (uPs[1].w > 0.5 || uPs[3].w > 0.5), skOn = skyHere && skK > 0.0 && !(airLit && airB != 0);
+  if (psOn || skOn) {
+    vec3 add = vec3(0.0), skA = vec3(0.0), pn = normalize(psN);
+    if (psOn) {
+      for (int k = 0; k < 2; k++) {
+        vec4 a = uPs[k * 2], b = uPs[k * 2 + 1];
+        if (b.w < 0.5) continue;
+        float x = dot(pn, a.x * rowR + a.y * rowU + a.z * rowF);
+        add += b.rgb * psWrap(psTwo ? abs(x) : x, a.w);
+      }
+    }
+    if (skOn) {
+      vec3 sn = (psTwo && dot(q - cullP * sc, pn) < 0.0) ? -pn : pn; // (a plate lit from either side: the side the eye sees)
+      skA = skyIrr(dot(rowR, sn) * uSkyR + dot(rowU, sn) * uSkyU + dot(rowF, sn) * uSkyF) * skK;
     }
     float l = max(psLam, 0.02);
-    psR = min(vec3(8.0), pow(vec3(pow(l, 2.2)) + add * psK, vec3(1.0 / 2.2)) / l);
+    psR = min(vec3(max(8.0, 2.0 / l)), pow(vec3(pow(l, 2.2)) + add * psK + skA, vec3(1.0 / 2.2)) / l); // (at most twice the star's full light: with the sky light's darker ambient a face's light can be far under the 8 times planetshine had)
   }
   vPsF = psR; vPsS = psR;
+  // the surroundings' reflection: the blurred cube's level by the face's roughness, along the eye's ray turned about its normal (a smooth face's, per corner), by Schlick's Fresnel with the roughness's cap
+  vec3 skS = vec3(0.0);
+  if (uSkyOn > 1 && skyHere && skG) {
+    vec3 sn = smoothF ? normalize(lnS) : nn, V = normalize(q - (smoothF ? pos : cullP) * sc);
+    if (dot(sn, V) < 0.0) sn = -sn; // (a face seen from behind: a plate's other side)
+    float nv = max(dot(sn, V), 0.0), fm = pow(1.0 - nv, 5.0);
+    vec3 Rm = reflect(-V, sn), Rw = dot(rowR, Rm) * uSkyR + dot(rowU, Rm) * uSkyU + dot(rowF, Rm) * uSkyF;
+    vec3 Fr = F0 + (max(vec3(1.0 - rough), F0) - F0) * fm;
+    skS = textureLod(uSkyCube, Rw, rough * uSkyLod).rgb * Fr * (dark ? L_DARK_HULL : 1.0);
+  }
+  vSky = skS; vSkyS = skS;
   vAirN = vec3(dot(rowR, airNrm), dot(rowU, airNrm), dot(rowF, airNrm));
   vAirL = vec3(dot(rowR, L), dot(rowU, L), dot(rowF, L));
   vUV = uv; vOrg = uvOrg; vFade = fade; vNear = (airBits & 8) != 0 ? 1.0 : 0.0;
@@ -375,6 +424,8 @@ flat in vec3 vAirN;
 flat in vec3 vAirL;
 flat in vec3 vPsF;
 in vec3 vPsS;
+flat in vec3 vSky;          // the sky light's reflection (linear light, relative to the star's): a flat face's, a smooth one's
+in vec3 vSkyS;
 uniform float uPsOn;        // 1: planetshine this frame (the VS's uPs has a light)
 in vec2 vUV;
 in vec3 vGl;
@@ -384,7 +435,9 @@ layout(location = 1) out vec4 oZ;
 uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (the shared frame's: frame.js)
 /*Z_GLSL*/
 uniform sampler2D uAtlas;   // every texture's texels, side by side
-uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap
+uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap, the feed's mark, an indexed texture's palette row + 1
+uniform highp usampler2D uIdx; // the index atlas: a texture kept as palette indices, a byte a texel (gpu-models.js TexAtlas, docs/engine/memory.md)
+uniform sampler2D uPal;     // the palettes, a row each: the index's color
 ${FEED_GLSL}
 uniform float uFilter;      // 0: nearest (the look); 1: bilinear
 uniform vec4 uEm;           // the float frame's light sources as factors on the gamma value: a lit lamp, a beacon, a screen, a station's lamp (emissive.js; all 1 on a byte frame)
@@ -439,6 +492,7 @@ vec4 texel(int e, ivec2 t) {
   ivec2 size = ivec2(r.zw);
   if (x.x > 0.5) { t = ivec2(((t.x % size.x) + size.x) % size.x, ((t.y % size.y) + size.y) % size.y); }
   else { t = clamp(t, ivec2(0), size - 1); }
+  if (x.z > 0.5) return feedTexel(texelFetch(uPal, ivec2(int(texelFetch(uIdx, ivec2(r.xy) + t, 0).r), int(x.z) - 1), 0), x, t, size); // (indexed: its palette's color, the same bytes as its words would be)
   return feedTexel(texelFetch(uAtlas, ivec2(r.xy) + t, 0), x, t, size);
 }
 
@@ -489,6 +543,10 @@ void main() {
     }
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0 * ps));
   } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * ps * vBk.a + vBk.rgb, 0.0, 255.0));
+  { // (the sky light's reflection, added as linear light; none: the color exactly as it was)
+    vec3 sk = vSm.y > 0.5 ? vSkyS : vSky;
+    if (sk.r + sk.g + sk.b > 1e-6) c = floor(clamp(pow(pow(c / 255.0, vec3(2.2)) + sk, vec3(1.0 / 2.2)) * 255.0, 0.0, 255.0));
+  }
   if (glW > 0.0) { // (a drop: the view behind it turned over and drawn small, the sky in its lower half and the ground in its upper, a darker rim, its glint up toward the light)
     vec3 d = mix(mix(vec3(96.0, 96.0, 94.0), vec3(150.0, 156.0, 166.0), smoothstep(-0.8, 0.6, glD.y)), c, 0.3) * (1.0 - 0.25 * glD.z) + vec3(56.0, 58.0, 62.0) * glD.x;
     c = floor(clamp(mix(c, d, min(glW, 1.0)), 0.0, 255.0));

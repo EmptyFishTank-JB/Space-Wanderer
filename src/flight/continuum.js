@@ -28,7 +28,8 @@ import { ortho, HYPER_S, dirToWorld } from './craft.js';
 import { getSystem, sysDir } from '../space/system.js';
 import { arrivalDistance, ARRIVE_THROTTLE } from './arrival.js';
 import { skyJob } from '../render/sky.js';
-import { prepTick } from './world-prep.js';
+import { prepTick, prefetchPlates } from './world-prep.js';
+import { strHash } from '../render/gfx.js';
 import { loseRover } from './rover-parked.js';
 
 export const JUMP_V = 1;
@@ -46,7 +47,7 @@ export const JUMP_V = 1;
  * worldTicks how many frames at most the destination's worlds are warmed before arrival (past it they go on after).
  */
 export { ARRIVE_THROTTLE, ARRIVE, R_SUN_KM, arrivalRadii, arrivalDistance, coolSeconds, heatSafeRadii } from './arrival.js'; // (the arrival's distance: arrival.js)
-export const CONTINUUM = { tunnelS: HYPER_S, budgetMs: 1.5, holdU: 0.9, departS: 1.3, arriveS: 1.6, abortBefore: 0.5, refundOnAbort: false, maxDt: 0.1, retries: 3, worldTicks: 240 };
+export const CONTINUUM = { tunnelS: HYPER_S, budgetMs: 1.5, holdU: 0.9, departS: 1.3, arriveS: 1.6, abortBefore: 0.5, refundOnAbort: false, maxDt: 0.1, retries: 3, worldTicks: 240, platesWaitMs: 3000 };
 /** Kilometers in a light-year (the galaxy's positions are in ly, a system's in km). */
 export const KM_PER_LY = 9.4607304725808e12;
 
@@ -198,6 +199,10 @@ export function* destinationJob(session, dest, ctx) {
   dest.sys = getSystem(seed, J.toSystemId, ctx.space);
   if (!dest.sys) throw Object.assign(new Error(`no system ${J.toSystemId}`), { code: 'no-system' });
   yield 'system';
+  // (with job workers: its plate worlds' plates and faces made there first, waited for a little (a frame handed back each time: 'wait'), since the scene reads
+  // some of their heights and would build them whole here; world-prep.js prefetchPlates. Without, or past CONTINUUM.platesWaitMs, the scene goes on as before)
+  const platesIn = prefetchPlates(dest.sys.bodies, strHash(dest.sys.id));
+  if (platesIn) { const w0 = clockMs(); while (!platesIn() && clockMs() - w0 < CONTINUUM.platesWaitMs) yield 'wait'; }
   dest.scene = systemScene(seed, J.toSystemId, ctx.space, ctx.mt);
   yield 'scene';
   dest.sky = yield* skyJob(seed, dest.sys, ctx.space);
@@ -238,6 +243,7 @@ export function jumpTick(session, dt, ctx = {}) {
         if (took > d.stats.worst) { d.stats.worst = took; d.stats.worstAt = `${d.stats.at || 'start'}>${r.value || ''}`; } // (the slowest slice, and between which steps: the report)
         d.stats.at = r.value || d.stats.at;
         if (r.done) { J.destinationStatus = 'ready'; d.job = null; break; }
+        if (r.value === 'wait') break; // (waiting on the job workers: the frame handed back)
       }
     } catch (e) {
       J.tries++; J.errorCode = (e && e.code) || 'prep-failed'; d.job = null;

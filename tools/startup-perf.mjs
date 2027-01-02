@@ -8,7 +8,7 @@
 // --profile each long task's hot functions (the DevTools sampling profiler over the whole run, its samples put on the page's clock by the navigation's start).
 //
 //   node tools/startup-perf.mjs [--realgpu] [--electron] [--gpu|--cpu] [--runs 2] [--warm] [--no-jump] [--no-flight] [--profile] [--stable 20]
-//                               [--root <checkout>] [--query 'a=1&b=2'] [--json out.json] [--top 6]
+//                               [--root <checkout>] [--query 'a=1&b=2'] [--json out.json] [--top 6] [--away DAYS]
 //   --realgpu   the machine's Chrome on its real card (tools/browser-launch.mjs: SW_BROWSER, SW_ANGLE)
 //   --electron  the desktop shell (electron/main.js through Playwright's _electron; needs `cd electron && npm install`), its app:// protocol and its own flags
 //   --gpu       on SwiftShader: the card's path (?renderer=gpu&gpureal=1; its shader warm-up is SwiftShader's, minutes). Default: what the game picks itself
@@ -16,6 +16,7 @@
 //   --runs N    N starts; the first is cold (no HTTP cache, no V8 code cache, no save), the others warm (--warm: the files served cacheable, as a web host or
 //               the installed app serves them, so the browser keeps their compiled code), the save the first made kept
 //   --root      another checkout served (a worktree of main: the before numbers)
+//   --away DAYS the later runs (--runs 2 or more) find the save DAYS old: the start catches the ship's life up (on a job worker beside the loading screen; ?jobs=0 on the main thread first)
 // Every run is under ~8 minutes on SwiftShader with the default renderer; on SwiftShader the frame times are the software card's.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -35,6 +36,7 @@ const TRACE = flag('--trace');
 const JUMP = !flag('--no-jump'), FLIGHT = !flag('--no-flight'), STABLE = Number(opt('--stable', 20)), TOP = Number(opt('--top', 6)), JSON_OUT = opt('--json', '');
 const RENDER = flag('--cpu') ? '&renderer=cpu' : flag('--gpu') ? `&renderer=gpu${REAL ? '' : '&gpureal=1'}` : '';
 const QUERY = opt('--query', '');
+const AWAY = Number(opt('--away', 0)); // (--away DAYS: the later runs find the save DAYS old, so the start catches the ship's life up: src/sim/catchup.js, on a job worker or here)
 const TIMEOUT = Number(opt('--timeout', 420)) * 1000;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
 const r1 = (x) => (x == null ? null : +x.toFixed(1));
@@ -113,6 +115,8 @@ if (!ELECTRON) {
   ctx = await L0.browser.newContext({ viewport: { width: 960, height: 540 } });
   await ctx.addInitScript(() => { try { if (sessionStorage.getItem('spCleared')) return; sessionStorage.setItem('spCleared', '1'); localStorage.clear(); localStorage.setItem('space-wanderer.uiSize', '1'); } catch { /* fine */ } });
   await ctx.addInitScript(arrivalProbe); await ctx.addInitScript(startupProbe);
+  // (--away: before the page's own code, the save's clock moved back; done as the next page loads, since the page going away saves first)
+  await ctx.addInitScript(() => { try { const d = +sessionStorage.getItem('spAway'); if (!d) return; sessionStorage.removeItem('spAway'); for (const k of ['deep-space-terrarium.snapshot', 'deep-space-terrarium.snapshot.prev']) { const t = localStorage.getItem(k); if (!t) continue; const o = JSON.parse(t); if (o.state && o.state.wallMs != null) o.state.wallMs -= d * 864e5; if (o.savedAtMs != null) o.savedAtMs -= d * 864e5; localStorage.setItem(k, JSON.stringify(o)); } } catch { /* fine */ } });
 }
 
 async function pageOf(run) {
@@ -144,7 +148,7 @@ async function oneRun(run) {
     tracer.cdp.on('Tracing.dataCollected', (e) => { for (const x of e.value) tracer.events.push(x); });
     await tracer.cdp.send('Tracing.start', { categories: CATS.join(','), transferMode: 'ReportEvents' });
   }
-  if (ELECTRON) { /* the shell loads its own page */ } else if (run === 0) await p.goto(url); else await p.reload();
+  if (ELECTRON) { /* the shell loads its own page */ } else if (run === 0) await p.goto(url); else { if (AWAY) await p.evaluate((d) => sessionStorage.setItem('spAway', String(d)), AWAY); await p.reload(); }
   const out = { run, cold: run === 0, phases: {} };
   // launch -> menu interactive
   await p.waitForFunction(() => window.__sp && window.__sp.at.menu, null, { timeout: TIMEOUT, polling: 100 });

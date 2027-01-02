@@ -441,8 +441,8 @@ test('the shaders: GLSL ES 3.00, balanced, the samplers the draw code binds, a f
     assert.ok(/precision highp float;/.test(src) && /precision highp int;/.test(src));
     for (const [o, c] of [['(', ')'], ['{', '}'], ['[', ']']]) assert.equal(src.split(o).length, src.split(c).length, `${name}: ${o}${c} balanced`);
   }
-  for (const name of Object.keys(SAMPLERS)) assert.ok(MODELS_VS.includes(`uniform sampler2D ${name};`) || MODELS_FS.includes(`uniform sampler2D ${name};`), name);
-  assert.deepEqual(Object.values(SAMPLERS).sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8]); // (edited: 8 added, the aft feed's picture now read by the models' shader, feed-tiles.js) (5 and 6: the posed creatures' corner table and skin blocks, gpu-skin.js; 7: the Beetle's parts' poses, F_XF: docs/perf/rover-drive/)
+  for (const name of Object.keys(SAMPLERS)) assert.ok(MODELS_VS.includes(`uniform sampler2D ${name};`) || MODELS_FS.includes(`uniform sampler2D ${name};`) || MODELS_FS.includes(`uniform highp usampler2D ${name};`), name); // (edited: the index atlas uIdx is an unsigned integer sampler, docs/engine/memory.md)
+  assert.deepEqual(Object.values(SAMPLERS).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 14]); // (edited a third time, merging the sky light (units 9, 10) and the ring rocks (11, 12): the index atlas and its palettes moved to 13 and 14) (edited again: 9 and 10, the index atlas and its palettes, docs/engine/memory.md; sorted as numbers) (edited: 8 added, the aft feed's picture now read by the models' shader, feed-tiles.js) (5 and 6: the posed creatures' corner table and skin blocks, gpu-skin.js; 7: the Beetle's parts' poses, F_XF: docs/perf/rover-drive/)
   assert.match(MODELS_VS, /flat out vec4 vCol;/); assert.match(MODELS_FS, /layout\(location = 1\) out vec4 oZ;/);
   assert.match(MODELS_VS, /gl_Position = vec4\(v\.x \* 2\.0 \* uView\.z \/ uView\.x, -v\.y \* 2\.0 \* uView\.z \/ uView\.y, v\.z - 2\.0 \* NEAR, v\.z\);/);
   // the draw code declares every uniform it sets
