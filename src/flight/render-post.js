@@ -25,6 +25,9 @@ import { W as TAA_W0 } from '../render/gfx.js';
 import { drawDevice } from '../render/gpu/device-canvas.js';
 import { bloomOptions, bloomHdrOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { HDR_LOOK, glareOptions } from '../render/hdr-look.js';
+import { gradeTarget, gradeUniform, GRADE_MIX, GRADE_STRENGTH } from '../render/grade.js';
+import { eyeDtNow } from './grade-end.js';
+import { gradeState } from './grade-context.js';
 import { v3, fromBody } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
 import { planRun, starIz, worthSending } from './gpu-worlds.js';
@@ -128,6 +131,7 @@ const V3_SLOPE = { split: 0.3, cull: 0.3 }, V3_SLOPE_RIV = { ...V3_SLOPE, own: t
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
+import { reflectBefore, reflectBind } from './water-reflect-view.js';
 import { gpuRingRocks, RING_ROCKS } from './gpu-ring-rocks-draw.js';
 /** For the tools (tools/ring-rocks-shots.mjs): extra(cam, focal) rows laid in with the field's (a catalog of shapes and materials up close), field false: the field left out. */
 export const RING_ROCKS_DEBUG = { extra: null, field: true };
@@ -200,6 +204,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     return C ? { F: frameOf(dev), C, dev, X: gpuPost() } : null; // (X: the post effects' passes, null where the card can't run them: the processor does them)
   }
   render(ctx, o, scale = null) {
+    reflectBefore(this, GraphicsRenderer, ctx, o, scale); // (water reflections: the reflected view drawn ahead of the frame, water-reflect-view.js)
     const G = this.frameFor(o);
     forgetCardPicture(); // (the frame is drawn on again)
     this.herdPend = null; this.herdArgs = null; this.herdSink = null; this.cockpitDone = false; this.cabinDrawn = false; this.PT = null; // (GPU stage 5g: what the last frame left; a frame the processor draws itself has none of it)
@@ -432,6 +437,12 @@ export class GraphicsRenderer extends SpaceRenderer {
     }
     // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
     const tu = toneUniform(P.tone, P.exposure), quant = fx ? fx.quant : P.quant, hdr = !!X && F.colorMode === 'hdr';
+    // (the eye, graphics setting AUTO EXPOSURE (on unless a view says off) with TONE MAPPING FILMIC: a float frame's boundary takes its exposure; where a cover is laid over the view after
+    // the boundary (the walk's interior) or the frame is bytes, the eye meters the picture just before the grade pass, which takes the exposure: eyeLate)
+    const ae = !!X && !!tu && HDR_LOOK.eye && P.autoExposure !== false && !P.feed, eyeLate = ae && (!hdr || !!(X && o.cover && o.cover.width === F.w && o.cover.height === F.h));
+    this.eyeDt = P.feed ? 0 : eyeDtNow(); // (the eye's clock, shared with the walk's own end (grade-end.js); the aft camera's frames, drawn between the main view's, neither meter the eye nor step its clock)
+    this.eyeInBoundary = ae && !eyeLate;
+    this.gradeSt = gradeState(o, this.stats.gpuUnder && this.stats.gpuUnder.ok ? this.stats.gpuUnder.depth : null); // (where the camera is: the grade's contexts and the eye's light key)
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
     // The view outside ends first as it would alone (its tone curve; a float frame's boundary, glare and eye), the cover is laid over it, then the picture's own effects run on the two as one:
     // the order the app's effects on the processor had (they read the canvas the interior was drawn on), now on the card)
@@ -461,6 +472,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (a second view for a texture, card-feed.js (P.feed: the Beetle's aft camera): its picture stays in its own frame for the main view to sample; nothing put on a page canvas, and the main
     // frame's notes (the effects done, the palette, the card's picture on the canvas) left alone)
     if (P.feed) { merge(); this.shown = null; this.tailOnCard = true; return; }
+    this.colorGradeOnCard(o, C, X, G2, eyeLate, quant);
     if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
     frameState.fxDone = fx ? done : null;
     const cv = C.present(G2);
@@ -566,14 +578,27 @@ export class GraphicsRenderer extends SpaceRenderer {
    * when OFF) and the eye's exposure (TONE MAPPING FILMIC; its clock is the page's, so a still clock holds it). Small passes only, nothing read back. ?hdrlook=1: neither.
    */
   hdrLook(X, G, fx, tu, P) {
-    const now = performance.now(), dt = this.eyeT == null ? 0 : (now - this.eyeT) / 1000;
-    this.eyeT = now;
     if (!HDR_LOOK.look) { this.stats.hdrLook = null; return null; }
     // (the BLOOM row: the app's effects' own (fx) where the card ends the picture's effects, else the flight's options (P.bloom: a view whose bloom the app does after, on bytes))
-    const lvl = fx ? fx.bloom : (P && P.bloom) | 0, go = lvl ? glareOptions(lvl, fx ? fx.scale : this.scale || 1) : null, eye = tu && HDR_LOOK.eye ? X.eye(G, Math.max(0, dt)) : null;
+    // (the eye here only where the boundary takes its exposure (gpuTail's eyeInBoundary: AUTO EXPOSURE on, no cover laid after); its clock gpuTail's)
+    const lvl = fx ? fx.bloom : (P && P.bloom) | 0, go = lvl ? glareOptions(lvl, fx ? fx.scale : this.scale || 1) : null, eye = tu && this.eyeInBoundary ? X.eye(G, this.eyeDt || 0, false, this.gradeSt ? this.gradeSt.key : 1) : null;
     const look = { glare: go ? X.glare(G, go, eye) : null, eye };
     this.stats.hdrLook = { glare: go ? go.levels : 0, cross: !!(go && go.cross), eye: !!look.eye };
     return look;
+  }
+  /**
+   * The color grade (src/render/grade.js, graphics setting COLOR GRADING; P.grade, none where a view does not say) for where the camera is (grade-context.js), eased over time, and the
+   * eye's exposure where the float frame's boundary did not take it (eyeLate: the eye metered here, on the picture with the walk's cover in it, or a byte frame's): one pass of the
+   * frame, after the tone curve and before the palette. None at all where the grade is neutral and the eye not taken here. stats.colorGrade: what it did. (Not gradeOnCard: that is the alien air's light grade, render.js.)
+   */
+  colorGradeOnCard(o, C, X, G, eyeLate, quant) {
+    const P = o.post, k = GRADE_STRENGTH[P.grade] ?? 0;
+    this.stats.colorGrade = null;
+    const st = this.gradeSt || gradeState(o), eye = eyeLate ? X.eye(G, this.eyeDt || 0, true, st.key) : null;
+    if (!(k > 0) && !eye) return;
+    const v = GRADE_MIX.step(gradeTarget(st), performance.now()), u = gradeUniform(v, k, !!eye, this.gradeU || (this.gradeU = new Float32Array(16)));
+    if (u) C.grade(G, u, eye ? eye.tex : null, !quant);
+    this.stats.colorGrade = { k, eye: !!eye, pass: !!u, ctx: { night: +st.night.toFixed(2), sunset: +st.sunset.toFixed(2), giant: st.giant ? `${st.giant.kind}:${st.giant.k.toFixed(2)}:${st.giant.deep.toFixed(2)}` : null, under: st.under ? +st.under.deep.toFixed(2) : null, walk: st.walk, jump: +st.jump.toFixed(2), alert: +st.alert.toFixed(2), hangar: !!st.hangar, key: +st.key.toFixed(3) } };
   }
   /**
    * The weather at the eye this frame (unified terrain stage 4, wx-here.js): the world under the eye with an air, its column's rain and snow and the ground's wet and snow from the column's history,
@@ -909,10 +934,10 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.flashSegs = 0; this.stats.tleSegs = 0;
     if (b3 && E) {
       try {
-        const P = (this.flashPack = packFlashes(this.bolts, E, this.flashPack ? this.flashPack.data : undefined));
+        const R = this.R, P = (this.flashPack = packFlashes(this.bolts, { ...E, focal: R.focal, tx: R.w / 2 / R.focal, ty: R.h / 2 / R.focal }, this.flashPack ? this.flashPack.data : undefined)); // (the focal and the picture's extent: the ribbon's kinks sized to the pixels, lightning3d.js RIBBON)
         P.nT = packTles(this.bolts, E, P.data, P.n); // (the sprites and elves over the big ones, after them in the same rows: tle3d.js)
         this.stats.tleSegs = P.nT;
-        if (P.n + P.nT) { const R = this.R; this.stats.flashSegs = drawFlashes(C.GA, this.forCard(), P, { focal: R.focal, cx: R.w / 2, cy: R.h / 2, scale: R.w / 320 }); this.leftovers.bolts = (this.leftovers.bolts || 0) + P.n + P.nT; }
+        if (P.n + P.nT) { this.stats.flashSegs = drawFlashes(C.GA, this.forCard(), P, { focal: R.focal, cx: R.w / 2, cy: R.h / 2, scale: R.w / 320 }); this.leftovers.bolts = (this.leftovers.bolts || 0) + P.n + P.nT; }
       } catch (e) { C.GA.failed(e); this.gpuProblem(e); }
     }
     const segs = boltSegments(this.bolts, 4096, this.boltSegData || (this.boltSegData = new Float32Array(4096 * 8))); // (its buffer kept: was 128 KB made each frame, bolts or none)
@@ -980,6 +1005,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     pass.setup(R, { ...f, gpu: true }); // (this frame's numbers only: none of the processor's grids is worked out)
     const P = canDrawSea(pass.F, f, view);
     if (!P.ok) { this.stats.gpuSea = { ok: false, reason: P.reason }; return false; }
+    reflectBind(this, R, this.F); // (water reflections: the resolve, and its texture on the water's unit)
     const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view, seaD: f.seaD ?? 0, hand: this.handK ?? 1 }, o);
     this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), levels: P.plan.levels, quads: P.plan.quads, issued: P.plan.issued, patches: P.anchors.length, px: R.w * R.h };
     // (a ship's shadow on the water takes only the share the water's own sunlight makes: the processor's per-pixel share is not on the card; the open sea's usual one stands for it)
@@ -1168,6 +1194,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const P = planLakes(f, { W: R.w, H: R.h, focal: R.focal }, this.lakesBlock);
     if (!P) return false;
     const t0 = performance.now();
+    reflectBind(this, R, this.F);
     try { G.over(this.forCard(), this.lakesBlock, this.handK ?? 1); G.ok(); this.stats.gpuLakes = { ok: true, ms: +(performance.now() - t0).toFixed(2), regions: P.regions }; return true; } catch (e) { G.failed(e); this.gpuProblem(e); return false; }
   }
   /** The processor's sea pass reads the picture: the frame the card holds is brought back first (a ground the card drew). */

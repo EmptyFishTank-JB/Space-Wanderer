@@ -1,0 +1,38 @@
+ice: every 30 game days from mission time 958022642 s (storm-life.js)
+day 0: the weather's storm permanent; 1 lifecycle storms
+  DARK SPOT            15.5 lat  90 lon  w 0.095  k 1.00 ob 0.00  mature   51.2 of 199 days  lightning 0.10
+day 30: the weather's storm permanent; 1 lifecycle storms
+  DARK SPOT            15.5 lat 267 lon  w 0.095  k 1.00 ob 0.00  mature   81.2 of 199 days  lightning 0.10
+day 60: the weather's storm permanent; 1 lifecycle storms
+  DARK SPOT            15.5 lat  84 lon  w 0.095  k 1.00 ob 0.00  mature   111.2 of 199 days  lightning 0.10
+day 90: the weather's storm permanent; 3 lifecycle storms
+  DARK SPOT            15.5 lat 261 lon  w 0.095  k 1.00 ob 0.00  mature   141.2 of 199 days  lightning 0.10
+  BRIGHT OVAL         -35.0 lat 328 lon  w 0.038  k 1.00 ob 0.00  mature   3.6 of 7 days  lightning 0.10
+  BRIGHT OVAL          50.9 lat  66 lon  w 0.030  k 0.37 ob 0.00  decaying 3.3 of 4 days  lightning 0.04
+day 120: the weather's storm permanent; 1 lifecycle storms
+  DARK SPOT            15.5 lat  77 lon  w 0.077  k 0.58 ob 0.00  decaying 171.2 of 199 days  lightning 0.06
+day 150: the weather's storm permanent; 1 lifecycle storms
+  BRIGHT OVAL          43.3 lat 278 lon  w 0.038  k 1.00 ob 0.00  mature   1.7 of 7 days  lightning 0.10
+day 180: the weather's storm permanent; 1 lifecycle storms
+  DARK SPOT            43.2 lat  11 lon  w 0.061  k 1.00 ob 0.00  growing  21.1 of 148 days  lightning 0.10
+day 210: the weather's storm permanent; 4 lifecycle storms
+  DARK SPOT            43.2 lat  83 lon  w 0.070  k 1.00 ob 0.00  mature   51.1 of 148 days  lightning 0.10
+  DARK SPOT            44.7 lat 147 lon  w 0.036  k 1.00 ob 0.00  growing  2.6 of 119 days  lightning 0.10
+  BRIGHT OVAL         -48.2 lat  97 lon  w 0.026  k 1.00 ob 0.00  mature   4.0 of 6 days  lightning 0.10
+  BRIGHT CLOUDS         3.2 lat 355 lon  w 0.026  k 0.80 ob 0.76  outbreak 2.3 of 3 days  lightning 0.92
+day 240: the weather's storm permanent; 3 lifecycle storms
+  DARK SPOT            44.7 lat 243 lon  w 0.097  k 1.00 ob 0.00  mature   32.6 of 119 days  lightning 0.10
+  DARK SPOT            43.2 lat 154 lon  w 0.070  k 1.00 ob 0.00  mature   81.1 of 148 days  lightning 0.10
+  BRIGHT OVAL         -54.5 lat 155 lon  w 0.012  k 0.24 ob 1.00  outbreak 0.1 of 6 days  lightning 1.00
+day 270: the weather's storm permanent; 3 lifecycle storms
+  DARK SPOT            44.7 lat 338 lon  w 0.097  k 1.00 ob 0.00  mature   62.6 of 119 days  lightning 0.10
+  DARK SPOT            43.2 lat 225 lon  w 0.070  k 1.00 ob 0.00  decaying 111.1 of 148 days  lightning 0.10
+  BRIGHT OVAL         -44.8 lat  97 lon  w 0.035  k 1.00 ob 0.00  mature   2.3 of 6 days  lightning 0.10
+day 300: the weather's storm permanent; 2 lifecycle storms
+  DARK SPOT            44.7 lat  74 lon  w 0.096  k 0.97 ob 0.00  decaying 92.6 of 119 days  lightning 0.10
+  DARK SPOT            43.2 lat 297 lon  w 0.042  k 0.09 ob 0.00  decaying 141.1 of 148 days  lightning 0.01
+day 330: the weather's storm permanent; 1 lifecycle storms
+  BRIGHT OVAL          35.3 lat 346 lon  w 0.035  k 1.00 ob 0.00  mature   1.7 of 6 days  lightning 0.10
+day 360: the weather's storm permanent; 2 lifecycle storms
+  DARK SPOT            10.4 lat  60 lon  w 0.066  k 1.00 ob 0.00  growing  9.3 of 62 days  lightning 0.10
+  BRIGHT OVAL         -47.7 lat 164 lon  w 0.030  k 1.00 ob 0.00  mature   3.6 of 7 days  lightning 0.10

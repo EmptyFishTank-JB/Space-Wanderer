@@ -8,6 +8,7 @@
 //
 // Pure and seeded, planned from the parent flash's own seed when it is made (lightning3d.js newFlash); timed by its clock (its F.ph.dt: s after its first stroke), so the
 // same at any frame rate. The pieces are laid in the parent's own local frame (km along its e and s, height over the 1 bar level), so they stay over the storm as you fly.
+import { setRowExt, linkRows } from './ribbon-rows.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -148,7 +149,7 @@ export function eachTle(F, fn) {
 
 /**
  * The flashes' sprites and elves for the card (gpu-lightning-draw.js), packed as lightning3d.js packFlashes packs its stretches (8 floats: a (camera m), half-width (m), b,
- * light), from row `from` on; the half-width negative for a pink piece. view { OB, f, r, u }. Returns how many it wrote.
+ * light), from row `from` on; the half-width negative for a pink piece; their side rows too (ribbon-rows.js). view { OB, f, r, u }. Returns how many it wrote.
  */
 export function packTles(flashes, view, out, from = 0, cap = 4096) {
   let n = from;
@@ -166,8 +167,10 @@ export function packTles(flashes, view, out, from = 0, cap = 4096) {
         out[w + 4 + i] = (c0[i] + ce[i] * b[0] + cs[i] * b[1] + cn[i] * b[2]) * 1000;
       }
       out[w + 3] = hw * 1000 * (hue > 0.5 ? -1 : 1); out[w + 7] = L;
+      setRowExt(out, n, L, 0, hw * 1000); // (ribbon-rows.js: the same light and width at both ends, no warmth)
       n++;
     });
   }
+  linkRows(out, from, n); // (an elf's ring and a sprite's pieces laid end to end: their joints mitered, not doubled)
   return n - from;
 }

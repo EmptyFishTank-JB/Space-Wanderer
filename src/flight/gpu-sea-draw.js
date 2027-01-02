@@ -36,6 +36,7 @@ import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocea
 import { glError } from '../render/gpu/gl-check.js';
 import { sizedPair } from '../render/gpu/size-pair.js';
 import { makeWxNoiseTexture } from './wx-noise.js';
+import { REFLECT_UNIT } from './water-reflect-glsl.js';
 
 export const WIND_FAR_KM = 1.5, WIND_FAR_EVERY = 4, WIND_STILL_KM = 8; // (water nearer than 1.5 km: every frame; farther: one grid in four a frame; farther than 8 km, or none: kept as it is)
 /** (The processor-FFT days' cadence for far water; the card works every grid every frame now. Kept: tests/rover-drive-perf.test.mjs holds it.)
@@ -46,7 +47,7 @@ export function windDue(seaD, tick, layer, kept) {
   return (tick + layer) % WIND_FAR_EVERY === 0;
 }
 /** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them; uHi is the fine map of the ball's shelf, the one texture gpu-fine-map.js keeps, here on a unit the ocean's own 8 is not). */
-export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14, uShadePx: 15 }; // (uShadePx: the shade pass's texture, read by the mesh and the far sea; the clouds' upsample binds its own to 15 later in the frame)
+export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14, uShadePx: 15, uRefl: REFLECT_UNIT }; // (uShadePx: the shade pass's texture, read by the mesh and the far sea; the clouds' upsample binds its own to 15 later in the frame. uRefl: the water's reflection, bound by water-reflect-view.js before the sea is drawn)
 const MAX_FAILS = 3;
 /** The FFT's atlas, texels: its grids side by side (sea-gfft.js ATLAS). */
 const AW = ATLAS.cols * FFT_N, AH = ATLAS.rows * FFT_N, LEVELS_N = Math.log2(FFT_N) + 1;

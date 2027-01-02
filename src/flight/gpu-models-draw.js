@@ -19,6 +19,7 @@ import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pac
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, PAL_ROWS, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
+import { applyClip } from '../render/gpu/clip-plane.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { queueOf, uploadFrameNo } from '../render/gpu/upload-queue.js';
 import { residency } from '../render/gpu/residency.js';
@@ -423,7 +424,7 @@ export class GpuModels {
     this.last.sky = skyOn;
     // (the frame's uniforms on each program the pass draws with: the packed one's, and the fading creatures' where packing is on)
     for (const [prog, u, first] of this.packed ? [[this.progFade, this.uFade, false], [this.prog, this.u, true]] : [[this.prog, this.u, true]]) {
-      gl.useProgram(prog);
+      gl.useProgram(prog); applyClip(gl, prog, 'models'); // (the water reflection's clip: zeros but in the reflected view, clip-plane.js)
       gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);
       gl.uniform4f(u.uPhA, plan.phases.ph[0], plan.phases.ph[1], plan.phases.ph[2], plan.phases.ph[3]);
       gl.uniform4f(u.uPhB, plan.phases.ph[4], plan.phases.ph[5], plan.phases.ph[6], plan.phases.ph[7]);

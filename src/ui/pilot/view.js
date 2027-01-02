@@ -6,7 +6,7 @@
 // reach the pilot's live state and functions; every name read through it is listed in docs/engine/pilot-split.md.
 import { groundUnder, v3, stationFrame, walkInto, STATION, PADS, toBody, fromBody, relief, rotate as rotate3, octR, FACES, faceOf } from '../../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById } from '../../flight/aerostat.js';
-import { dirToWorld, fromWorld, toWorld, ortho } from '../../flight/craft.js';
+import { dirToWorld, fromWorld, toWorld, ortho, CHARGE_S } from '../../flight/craft.js';
 import { drawHyperspace, zoomBlur } from '../../render/celestial.js';
 import { fovRad } from '../../render/fov.js';
 import { hudStyle } from '../../render/ui.js';
@@ -46,6 +46,12 @@ import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
 import { gustShakeCam } from '../../flight/giant-gusts.js';
 import { emptyField, tintOf } from '../../flight/gpu-jump.js';
+import { GcFx, gcsOfMode, gcsOfTraffic } from '../../flight/gc-fx.js';
+
+const gcFx = new GcFx(); // (one for the pilot's view: its records are kept by the models' ids)
+/** The view's gravity drive records (the tools' pictures reset them between scenes: tools/gc-shots.mjs). */
+export const gcFxOf = () => gcFx;
+import { setGradePlace, setGradePlaceSource } from '../../flight/grade-context.js';
 
 export function viewOps(pl) {
   const { data, walk, renderer, profile } = pl; // (the pilot's own objects, fixed for its life)
@@ -223,6 +229,7 @@ export function viewOps(pl) {
       // (its burn: only in normal space, as hard as its drives push)
       const burning = c.mode === 'normal' && kind !== 'rover';
       out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...pl.W(c), fr: c.fr, gearDown: !!c.gear || c.mode === 'landed' || c.mode === 'docked', thrust: c.mode === 'gravity' ? 1 : c.mode === 'glide' ? 0 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0, boost: burning && c.boostT > 0, redline: burning && c.redline && c.redline.on ? Math.min(1, 0.5 + (c.heat || 0) * 0.5) : 0, // (the Redline Burn's glow on the plume: the card's, render.js plumes)
+        ...(kind === 'ship' ? { gcs: gcsOfMode(c.mode, (c.charge || 0) / CHARGE_S), gcLen: typeOf(c.type).len } : {}), // (the gravity drive's engage and drop, seen from outside: src/flight/gc-fx.js, the card's)
         ...(kind === 'rover' ? { roverUtility: c.roverUtility, roverKit: c.roverKit, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights, ...(beetleOn() ? { ...(eyeCab ? { amb: 0.62 } : {}), /* (the cabin's own lamps light the inside, not the star through the glass) */ bt: { ...btOf(c, pl.session.t, { eye: eyeCab ? 'cab' : null, night: nightAt(c) }), ...(eyeCab ? { screens: roverScreens(c) } : {}) } } : {}) } : {}), // (bt: the Trailglass Beetle model's state: its doors, steps, kneeling, wheels, lamps; src/flight/roverbody.js)
         ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0, roll: c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0 } } : {}) });
     }
@@ -230,7 +237,7 @@ export function viewOps(pl) {
       const jump = f.arrive != null && pl.session.t - f.arrive < 0.8 ? 1 - (pl.session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (pl.session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
       out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...pl.W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, pl.session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
-    for (const n of pl.session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: { kind: 'spin', id: n.host }, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
+    for (const n of pl.session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, gcs: gcsOfTraffic(n), ...(n.spire ? { fr: { kind: 'spin', id: n.host }, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
     // the drum's pad lifts, hatches and the bay of the pad in use (src/flight/bays.js): the pads are models now, each going down with its ship
     if (sc.station) for (const m of liftModels(sc, sc.t, { traffic: pl.session.traffic, ship: pl.session.ship, eye: from })) out.push(m);
     // the surface waypoints near you: a marker post on the ground with its column of light (src/flight/wpbeacon.js)
@@ -312,6 +319,7 @@ export function viewOps(pl) {
       if (m.kind === 'salvage') { const t = pl.session.t * 0.2; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.3], [0, 0, 1]) }); }
       else { const body = sc.byId[m.target.bodyId], up = v3.norm(v3.sub(p, body.c)); out.push({ mesh: 'marker', p, ...ortho(v3.cross(up, [0, 0, 1]), up) }); }
     }
+    gcFx.dress(out, pl.session.t, gfx('bloom') | 0); // (the gravity drive's look, m.gc: gc-fx.js; its tier the preset's bloom, LOW none of the field shell)
     return out;
   }
   /** The lights each craft throws on the ground: the rover's headlights, the landing lights with the gear down. */
@@ -384,7 +392,7 @@ export function viewOps(pl) {
    */
   function postOpts(c, cam) {
     const chase = !!pl.flying && pl.session[pl.flying] === c && (pl.session.views[pl.flying] === 'chase' || pl.session.views[pl.flying] === 'free'); // (the free camera too: in focus at your craft)
-    return { tone: gfx('tone'), bloom: gfx('bloom') | 0, baked: gfx('bakedLight'), planetshine: gfx('planetshine'), skyLight: gfx('skyLight'), fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(pl.W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), seabed: gpuSeabedWanted(gfxLive.renderer), fill: gpuFillWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
+    return { tone: gfx('tone'), grade: gfx('grade'), autoExposure: gfx('autoExposure'), bloom: gfx('bloom') | 0, baked: gfx('bakedLight'), planetshine: gfx('planetshine'), skyLight: gfx('skyLight'), fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(pl.W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), seabed: gpuSeabedWanted(gfxLive.renderer), fill: gpuFillWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
   }
   /**
    * The one GPU frame (src/flight/render-post.js: every pass of the card in one frame, nothing read back): with RENDERER on GPU and a
@@ -409,12 +417,13 @@ export function viewOps(pl) {
    */
   function outside(ctx, eye, R, quiet = false, cover = null) {
     if (!pl.session) return false;
+    setGradePlace(pl.flying ? null : walk.place); // (the walk's place, for the color grade where the walk ends its own picture: grade-end.js)
     const st = pl.session.scene.station;
     // (cover: the interior and the hull the walk drew, a canvas of the picture's size with its alpha, src/walk/render.js: laid over the view inside the card's frame, with the picture's own
     // effects after it there as the flight view has them (frameState.fx); true is returned where the card did, else the walk draws it on the canvas itself, as before)
     // (not while spaceView draws on the canvas after the frame: a jump's way in by the old tunnel and the way out of one, which go over the view and under the interior; Continuum's jump is the card's, inside the frame)
     const after = (ro) => (pl.session.ship.mode === 'hyper' || (pl.session.arrivedAt != null && pl.now() - pl.session.arrivedAt < JUMP_OUT)) && !((pl.session.jump || pl.session.arrival) && renderer.jumpReady && renderer.jumpReady(ro));
-    const withCover = (ro) => (cover && ro.post && ro.post.frame && !after(ro) ? { ...ro, cover, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
+    const withCover = (ro) => (cover && ro.post && ro.post.frame && !after(ro) ? { ...ro, cover, gradeWalk: pl.flying ? null : walk.place, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
     // (the view from cam; its options asked for only when it's drawn)
     const show = (cam, opts) => { if (quiet) return renderer.stormTick({ scene: pl.session.scene, cam, t: pl.session.t }); renderer.coverDrawn = false; spaceView(ctx, withCover(opts())); return !!cover && !!renderer.coverDrawn; };
     if (walk.place.startsWith('concourse') && st) {
@@ -465,6 +474,7 @@ export function viewOps(pl) {
     return show(cam, () => ({ ...renderOpts(pl.session.ship, cam, models(pl.session.ship, cam.p)), cockpit: cockpitFor(pl.session.ship, eye) }));
   }
   outside.unseen = (eye, R) => outside(null, eye, R, true);
+  setGradePlaceSource(() => walk.place); // (the walk's place, for the color grade where the walk ends its own picture (no glass in view): grade-end.js)
   outside.cover = true; // (it takes a cover, the walk's interior to lie over the view inside the card's frame: src/walk/render.js)
   /** Where a station's concourse sits in it (m, station frame, from the concourse's own origin): its bay gallery's glass (x 68) just behind the hangar's back wall, half way up. */
   const CONCOURSE_AT = [STATION.hangar.x[0] - 69, -3, -40];

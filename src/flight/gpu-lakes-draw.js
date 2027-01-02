@@ -7,6 +7,7 @@ import { glError } from '../render/gpu/gl-check.js';
 import { LAKES_FS } from './gpu-lakes-glsl.js';
 import { LAKES_FLOATS } from './gpu-lakes.js';
 import { setHand } from './handoff-fade.js';
+import { REFLECT_UNIT } from './water-reflect-glsl.js';
 
 const U = { base: 0, baseZ: 1 };
 
@@ -19,6 +20,7 @@ export class GpuLakes {
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBase'), U.base);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), U.baseZ);
+    { const l = gl.getUniformLocation(p, 'uRefl'); if (l) gl.uniform1i(l, REFLECT_UNIT); } // (water reflections: bound by water-reflect-view.js)
     this.uL = gl.getUniformLocation(p, 'uL');
     this.vao = gl.createVertexArray();
     this.last = null;

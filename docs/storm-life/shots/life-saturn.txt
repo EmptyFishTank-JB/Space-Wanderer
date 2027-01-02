@@ -1,0 +1,55 @@
+saturn: every 30 game days from mission time 958022642 s (storm-life.js)
+day 0: the weather's storm permanent; 5 lifecycle storms
+  GREAT WHITE STORM     7.7 lat 100 lon  w 0.089  k 1.00 ob 0.80  outbreak 4.5 of 24 days  lightning 1.00
+  WHITE STORM TAIL      7.2 lat  98 lon  w 0.067  k 1.00 ob 0.00  growing  3.3 of 19 days  lightning 0.60
+  WHITE STORM TAIL      6.5 lat  89 lon  w 0.043  k 1.00 ob 0.00  growing  2.1 of 19 days  lightning 0.60
+  WHITE STORM TAIL      7.0 lat  85 lon  w 0.023  k 0.84 ob 0.89  outbreak 0.9 of 16 days  lightning 1.00
+  WHITE OVAL          -45.3 lat 215 lon  w 0.045  k 0.43 ob 0.00  decaying 32.0 of 36 days  lightning 0.04
+day 30: the weather's storm permanent; 3 lifecycle storms
+  WHITE OVAL           43.4 lat 197 lon  w 0.038  k 1.00 ob 0.00  mature   1.5 of 6 days  lightning 0.10
+  WHITE OVAL           46.4 lat  47 lon  w 0.025  k 1.00 ob 0.37  growing  0.5 of 6 days  lightning 0.50
+  CYCLONE             -17.4 lat 120 lon  w 0.024  k 1.00 ob 0.13  growing  0.7 of 7 days  lightning 0.60
+day 60: the weather's storm permanent; 1 lifecycle storms
+  CYCLONE              24.1 lat 334 lon  w 0.019  k 0.04 ob 0.00  decaying 4.0 of 4 days  lightning 0.02
+day 90: the weather's storm permanent; 1 lifecycle storms
+  WHITE OVAL          -42.2 lat  98 lon  w 0.022  k 0.10 ob 0.00  decaying 4.2 of 4 days  lightning 0.01
+day 120: the weather's storm permanent; 4 lifecycle storms
+  BROWN BARGE          37.2 lat  47 lon  w 0.069  k 1.00 ob 0.00  growing  6.3 of 34 days  lightning 0.45
+  WHITE OVAL           42.1 lat 267 lon  w 0.041  k 1.00 ob 0.00  mature   1.7 of 7 days  lightning 0.10
+  WHITE OVAL          -44.8 lat 180 lon  w 0.031  k 1.00 ob 0.00  mature   2.3 of 4 days  lightning 0.10
+  OUTBREAK             59.2 lat 157 lon  w 0.018  k 1.00 ob 1.00  outbreak 0.6 of 3 days  lightning 1.00
+day 150: the weather's storm permanent; 1 lifecycle storms
+  CYCLONE              50.9 lat 142 lon  w 0.026  k 0.77 ob 0.00  decaying 7.4 of 9 days  lightning 0.34
+day 180: the weather's storm permanent; 1 lifecycle storms
+  BROWN BARGE         -56.5 lat   1 lon  w 0.073  k 1.00 ob 0.00  mature   27.8 of 49 days  lightning 0.45
+day 210: the weather's storm permanent; 2 lifecycle storms
+  WHITE OVAL           42.9 lat 200 lon  w 0.037  k 0.84 ob 0.00  decaying 5.7 of 7 days  lightning 0.08
+  WHITE OVAL          -46.7 lat 297 lon  w 0.029  k 1.00 ob 0.00  mature   3.3 of 9 days  lightning 0.10
+day 240: the weather's storm permanent; 6 lifecycle storms
+  WHITE OVAL          -44.6 lat 206 lon  w 0.050  k 1.00 ob 0.00  mature   26.4 of 71 days  lightning 0.10
+  CYCLONE              -6.6 lat 208 lon  w 0.038  k 1.00 ob 0.00  mature   1.4 of 3 days  lightning 0.45
+  OUTBREAK            -28.8 lat 317 lon  w 0.036  k 0.90 ob 0.83  outbreak 2.3 of 3 days  lightning 1.00
+  WHITE OVAL           45.7 lat  25 lon  w 0.030  k 1.00 ob 0.00  mature   2.6 of 6 days  lightning 0.10
+  OUTBREAK            -32.9 lat 253 lon  w 0.039  k 0.69 ob 0.70  outbreak 2.3 of 3 days  lightning 0.84
+  CYCLONE             -23.1 lat 225 lon  w 0.027  k 0.30 ob 0.00  decaying 8.0 of 9 days  lightning 0.14
+day 270: the weather's storm permanent; 5 lifecycle storms
+  WHITE OVAL           45.0 lat  15 lon  w 0.062  k 1.00 ob 0.00  mature   13.3 of 48 days  lightning 0.10
+  WHITE OVAL          -44.6 lat 343 lon  w 0.047  k 0.90 ob 0.00  decaying 56.4 of 71 days  lightning 0.09
+  WHITE OVAL          -45.6 lat 129 lon  w 0.035  k 1.00 ob 0.00  growing  1.1 of 9 days  lightning 0.10
+  WHITE OVAL           42.8 lat 302 lon  w 0.034  k 1.00 ob 0.00  growing  0.7 of 5 days  lightning 0.10
+  WHITE OVAL          -41.7 lat  31 lon  w 0.028  k 1.00 ob 0.00  mature   4.0 of 8 days  lightning 0.10
+day 300: the weather's storm permanent; 7 lifecycle storms
+  WHITE OVAL          -46.5 lat 297 lon  w 0.037  k 1.00 ob 0.00  mature   1.8 of 6 days  lightning 0.10
+  WHITE OVAL          -41.5 lat 163 lon  w 0.030  k 1.00 ob 0.00  growing  0.7 of 5 days  lightning 0.10
+  CYCLONE              50.3 lat  64 lon  w 0.026  k 0.98 ob 0.00  decaying 6.1 of 8 days  lightning 0.44
+  WHITE OVAL           42.6 lat  44 lon  w 0.025  k 1.00 ob 0.00  growing  1.3 of 8 days  lightning 0.10
+  OUTBREAK             51.8 lat 158 lon  w 0.022  k 1.00 ob 1.00  outbreak 0.6 of 3 days  lightning 1.00
+  WHITE OVAL           45.0 lat 164 lon  w 0.044  k 0.37 ob 0.00  decaying 43.3 of 48 days  lightning 0.04
+  CYCLONE              50.1 lat 341 lon  w 0.010  k 0.24 ob 1.00  outbreak 0.2 of 7 days  lightning 1.00
+day 330: the weather's storm permanent; 1 lifecycle storms
+  CYCLONE             -34.3 lat 249 lon  w 0.027  k 1.00 ob 0.00  mature   2.1 of 8 days  lightning 0.45
+day 360: the weather's storm permanent; 4 lifecycle storms
+  WHITE OVAL          -42.7 lat 344 lon  w 0.048  k 1.00 ob 0.00  mature   2.9 of 5 days  lightning 0.10
+  WHITE OVAL          -42.7 lat 216 lon  w 0.032  k 1.00 ob 0.00  mature   2.8 of 5 days  lightning 0.10
+  WHITE OVAL          -43.1 lat 282 lon  w 0.027  k 1.00 ob 0.00  mature   6.7 of 10 days  lightning 0.10
+  WHITE OVAL           42.9 lat 301 lon  w 0.027  k 1.00 ob 0.00  mature   0.9 of 3 days  lightning 0.10

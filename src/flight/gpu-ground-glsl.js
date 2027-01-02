@@ -48,8 +48,11 @@ layout(std140) uniform Ground { vec4 uG[GR_N]; };
 
 /** The camera's projection of an eye-relative point (body frame, meters): clip coordinates, the view depth in w (the near plane at S_NEAR, as the processor clips). */
 export const PROJECT = `
+uniform vec4 uClipP[2]; // the water reflection's clip (src/render/gpu/clip-plane.js): the water's up (body frame) and offset, 1 / 2R; all 0 (nothing clipped) but in the reflected view
+out float vClipD;       // the point's height over the water's sphere there (m; clipped under 0 by the fragment shaders that read it)
 vec4 project(vec3 rel) {
-  float zf = dot(rel, uG[SH_CF].xyz);
+  float zf = dot(rel, uG[SH_CF].xyz), cn = dot(rel, uClipP[0].xyz);
+  vClipD = cn + uClipP[0].w + (dot(rel, rel) - cn * cn) * uClipP[1].x;
   return vec4(dot(rel, uG[SH_CR].xyz) * 2.0 * uG[SH_VIEW].z / uG[SH_VIEW].x, -dot(rel, uG[SH_CU].xyz) * 2.0 * uG[SH_VIEW].z / uG[SH_VIEW].y, zf - 2.0 * S_NEAR, zf);
 }
 const vec4 GONE = vec4(0.0, 0.0, -2.0, 1.0);
@@ -484,8 +487,10 @@ ${fx ? 'flat in vec3 vSunK;\nflat in vec3 vLampK;\nflat in vec3 vN;\nin vec3 vPo
 ${crispFn(fx)}
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
+in float vClipD;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
+  if (vClipD < 0.0) discard; // (under the water, in the water's reflected view: clip-plane.js)
   if (hoBall(P)) discard; // (the handoff's band: this pixel is the ball's, as it is for the sea and the sheet: handoff-fade.js)
   float iz = gl_FragCoord.w;
   // (the depth of the surface the corners' heights make, not of the flat triangle between them: a ring's triangle is a chord, under the sphere by its sagitta, up to tens of meters on the outer
@@ -604,8 +609,10 @@ flat in float vMode;
 in vec2 vUV;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
+in float vClipD;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
+  if (vClipD < 0.0) discard; // (under the water, in the water's reflected view: clip-plane.js)
   float iz = gl_FragCoord.w;
   if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
   vec3 c;
@@ -661,8 +668,10 @@ flat in float vMode;
 in vec2 vUV;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
+in float vClipD;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
+  if (vClipD < 0.0) discard; // (under the water, in the water's reflected view: clip-plane.js)
   float iz = gl_FragCoord.w;
   if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
   oColor = vec4(floor(clamp(vTint, 0.0, 255.0)) / 255.0, 1.0);

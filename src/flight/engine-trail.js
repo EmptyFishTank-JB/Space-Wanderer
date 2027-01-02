@@ -66,9 +66,10 @@ export function contrailK(atmo, alt, depth, giant) {
   const cold = giant ? 1 : smooth(0.15, 0.45, alt / depth);
   return thick * cold;
 }
-/** Whether a model is boosting, 0..1: its own word (m.boost, the pilot's ship and the cloud race's rivals), else a burn past full (a racer's boost, burnK over 1). The Redline Burn counts. */
+/** Whether a model is boosting, 0..1: its own word (m.boost, the pilot's ship and the cloud race's rivals), else a burn past full (a racer's boost, burnK over 1). The Redline Burn counts, and the gravity drive's spool (m.gc.boost). */
 export function boostOf(m, k) {
   if (m.redline > 0) return 1;
+  if (m.gc && m.gc.boost > 0) return Math.min(1, m.gc.boost); // (the gravity drive spooling the engines up, and their last burst as it engages: gc-fx.js)
   if (m.boost != null) return m.boost ? 1 : 0;
   return clamp01((k - 1) / 0.2);
 }

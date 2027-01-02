@@ -72,7 +72,7 @@ test('the lamps are lit by the mask on the instance; a tail lamp has two levels'
   const c = { wheelSteer: 0, speedRover: 0, lights: true };
   const I = modelInstance(rover(c), { cam: cam(10), t: 0, scene: {} }, { view });
   assert.ok(I.sw > 0, 'the headlights and the markers are on');
-  const out = new Float32Array(48); packInstance(I, out, 0);
+  const out = new Float32Array(52); packInstance(I, out, 0); // (52: thirteen texels since the gravity drive's, gc-fx.js)
   assert.equal(out[11], I.sw, 'in the instance\'s row for the shader');
   assert.ok(TAG.btsw > 0);
   const off = modelInstance(rover({ ...c, lights: false }), { cam: cam(10), t: 0, scene: {} }, { view });

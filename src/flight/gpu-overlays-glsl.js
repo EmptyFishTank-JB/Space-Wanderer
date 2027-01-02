@@ -2,6 +2,7 @@
 // camera's axes in uniforms and the view's size, focal length and render scale (no picture size in the text: a second eye is another set of uniforms); the fragment shaders add the light or blend the tint by the
 // numbers in gpu-overlays.js (STREAK, TINT: one set, the processor's own).
 import { STREAK, TINT } from './gpu-overlays.js';
+import { AIR_FOG } from './gpu-fx-glsl.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -46,9 +47,10 @@ layout(location = 2) in vec4 aC;
 flat out vec4 vH;   // the head's pixel, the tail's direction
 flat out vec4 vP;   // length, near, fast, depth (1 / z)
 flat out float vK;  // how much of it a giant's air lets through (aC.z: how much it hides)
+flat out float vS;  // its distance (km) for the air's fog map (aC.w), 0 for none
 void main() {
   ${STREAK_SETUP}
-  vK = 1.0 - aC.z;
+  vK = 1.0 - aC.z; vS = aC.w;
   if (!ok) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   vec2 n = vec2(-t.y, t.x);
   if (t == vec2(0.0)) { t = vec2(1.0, 0.0); n = vec2(0.0, 1.0); }
@@ -88,16 +90,20 @@ vec3 streakLight(vec2 pc, vec2 head, vec2 t, float len, float near, float b) {
   add += vec3(255.0) * ${f(STREAK.headA)} * b * max(0.0, 1.0 - length(d) / r);
   return add;
 }`;
-export const STREAK_FS = `${OV_HEAD}
+export const STREAK_FS = `${OV_HEAD}${AIR_FOG}
 ${STREAK_LIGHT}
 flat in vec4 vH;
 flat in vec4 vP;
 flat in float vK;
+flat in float vS;
 layout(location = 0) out vec4 oColor;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   if (zDecode(texelFetch(uBaseZ, P, 0)) > vP.w) discard; // (nothing nearer than the ship in the way)
   vec3 add = streakLight(vec2(float(P.x) + 0.5, float(P.y) + 0.5), vH.xy, vH.zw, vP.x, vP.y, 1.0) * vK;
+  // (in a giant's air on the card: dimmed by what the air between lets through to the ship's distance, read from the air's own fog map at this pixel, as the plumes and beams are: the card's march, not the processor's one ray)
+  vec3 aT, aL;
+  if (airFog(vS, aT, aL)) add *= aT;
   if (add.r + add.g + add.b <= 0.0) discard;
   oColor = vec4(add / 255.0, 0.0);
 }`;
@@ -146,9 +152,10 @@ layout(location = 2) in vec4 aC;
 flat out vec4 vA;   // the center's pixel, the radius in pixels, the level
 flat out vec4 vB;   // color, the depth to test (-1: none)
 flat out float vO;  // 1: laid over what is there (the smoke), not added
+flat out float vS;  // its distance (km) for the air's fog map (aC.z), 0 for none
 void main() {
   float z = dot(aA.xyz, uF);
-  vA = vec4(0.0); vB = vec4(0.0); vO = aC.y;
+  vA = vec4(0.0); vB = vec4(0.0); vO = aC.y; vS = aC.z;
   if (z <= 0.0) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   vec2 q = project(aA.xyz, z);
   float r = aA.w * uView.w;
@@ -157,10 +164,11 @@ void main() {
   gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
   vA = vec4(q, r, aB.w); vB = vec4(aB.rgb, aC.x);
 }`;
-export const GLOW_FS = `${OV_HEAD}
+export const GLOW_FS = `${OV_HEAD}${AIR_FOG}
 flat in vec4 vA;
 flat in vec4 vB;
 flat in float vO;
+flat in float vS;
 uniform float uGlare; // (the glare's core on a float frame: emissive.js glare, as a factor on the gamma value; 1 on a byte frame)
 layout(location = 0) out vec4 oColor;
 void main() {
@@ -172,7 +180,9 @@ void main() {
   float g = 1.0 - length(vec2(float(P.x) + 0.5, float(P.y) + 0.5) - vA.xy) / vA.z;
   if (g <= 0.0) discard;
   float core = vB.w >= 0.0 ? mix(1.0, uGlare, smoothstep(0.55, 1.0, g)) : 1.0; // (only the star's glare has a depth to test)
-  oColor = vO > 0.5 ? vec4(vB.rgb * vA.w * g / 255.0, vA.w * g) : vec4(vB.rgb * vA.w * g * core / 255.0, 0.0);
+  vec3 aT = vec3(1.0), aL;
+  if (vO < 0.5 && airFog(vS, aT, aL)) { if (aT.r + aT.g + aT.b <= 0.0) discard; } // (a flash or the star's glare in a giant's air on the card: dimmed by the air's fog map at this pixel, by its distance, as a streak is)
+  oColor = vO > 0.5 ? vec4(vB.rgb * vA.w * g / 255.0, vA.w * g) : vec4(vB.rgb * aT * vA.w * g * core / 255.0, 0.0);
 }`;
 
 /**

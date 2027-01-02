@@ -12,6 +12,24 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+
+## 2027-01-02: the realistic lightning is the default; gravity drive's altitude rule kept (the owner)
+
+- **Lightning:** the owner, on the two looks: "the lightning, whatever makes it more real". `BOLT.real` now defaults to true (kinks at every scale, smooth light
+  along the channel, diffuse inside cloud with its glow brightest where the channel enters, the cooling afterglow). `?bolt=classic` keeps the earlier look for
+  comparison. This overturns the classic default in the lightning entry of the same day. Its packing cost (0.1-0.3 ms a bolt on screen, 0.44 ms at the budget)
+  is accepted for now; the RTX run decides whether `RIBBON`'s budget needs trimming.
+- **Gravity drive altitude:** the owner keeps the climb rule as it is (`dropAltitude` in craft.js: a giant's floor is 0.06% of its radius, at least 60 km, plus
+  15%; Mavis about 99 km, the ice giant 69 km). Rejected: the top of each world's atmosphere as the limit.
+
+## 2027-01-02: water reflections: a planar reflected view clipped under the water, a march for far water, one texture the water reads (Claude)
+
+- The reflected view is the flight renderer itself (a subclass, as the aft camera), drawn from the mirrored eye into its own frame before the main view: every pass the ground and the models have is reused, the mirrored axes line the picture up with the main view, and no pass culls by winding. It draws the ground and the models only; the sky, its clouds and the star's glint stay the water's own terms (they know its roughness and Fresnel).
+- What is under the water is clipped by one zero-default uniform in the ground's projection and the models' vertex shader (not a depth trick: the passes test against the frame's depth the other way round). The ground's clip follows the water's sphere.
+- The water reads one premultiplied, mipmapped texture: the drawn waves move the lookup, the waves under a pixel pick the mip (a wind sea smears the mirror, a calm lake keeps it sharp). Its alpha is the sky's share, so a unit with nothing bound changes nothing.
+- The sea shaders carry four lines of it (the D3D rounds own the rest); the sampler is unit 26, the sea's programs hold 15 samplers.
+- WATER REFLECTIONS: OFF, LOW (a quarter size, no march), HIGH (half size, the march); presets LOW off, MEDIUM low, HIGH and ULTRA high; HIGH to start (the card leads).
+
 ## 2026-12-31: the rings' rocks are one field, drawn and solid; what is solid is versioned, the look is not (Claude)
 
 - **What:** the rings round (`docs/ring-rocks/README.md`, owner 2026-12-31: "same treatment that planets got with flora"). A pool of 64 space-rock shapes in five kinds (potato, elongated, contact binary, shard, rubble pile), made in code on the cube-face lattice as the ground's rock pool is, four LODs with the dithered crossfade; five materials (water ice, dirty ice, silicate, carbonaceous, iron-nickel) mixed by each ring's temperature and tint; a field streamed round the eye in twelve octave shells (0.5 m to 2 km) by a broken power law; a generated ring's structure as a band and gap table in Sol's form (Saturn-like or Uranus-like); sparkle, the layer's haze and a near carpet on the card's sheet. Card only; the processor keeps its rocks and sheet.
@@ -938,6 +956,20 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+
+## 2026-12-31: color grading by place and mood, and auto exposure (docs/color-grade/README.md)
+
+- **One grade pass, parametric, after the tone curve and before the palette** (`grade.js`, `compose-gl.js FS.grade`): white balance, contrast, a shadow tint, lift/gamma/gain by
+  channel, saturation; no 3D lookup tables (a dozen numbers a frame blend exactly and cost no uploads). Every step keeps black black. Neutral is no pass (OFF the same to the byte).
+- **The grades are data per context and laid in layers**: space under all, then the night side, a sunset, a giant's air (by depth), the water (by depth), an interior on foot
+  (by the walk's place), the jump; the combat alert added at half weight over whatever holds. Eased over 1.2 s. At the helm the ship's interior grade is not used.
+- **COLOR GRADING (OFF / SUBTLE / FULL) and AUTO EXPOSURE (OFF / ON) are GRAPHICS rows**, FULL and ON in every preset and by default; AUTO EXPOSURE needs TONE MAPPING FILMIC.
+- **The eye's meter is a downsample chain to 1 x 1** counting every pixel (80 x 45 blocks, at most 16 x 9, the eye), not sparse samples.
+- **The eye adapts to the light, not only to the picture**: a light key per place (1 sunlight and space, 0.12 interiors on foot and a station's hangar, dimmer at night, under
+  water and deep in a giant), because the art draws a lit hall and a sunlit plain at one brightness (measured L 0.139 and 0.101). The exposure taken is the light now against
+  the light adapted to (power 0.6, 0.3 to 2.5): 1 when settled, so the game's look is kept and only changes of light show (a dazzle that settles in about a second, a dark
+  that opens over a few). Frozen where little is lit, so space stays black.
+- **Where the walk's cover or a byte frame ends the picture, the grade pass carries the exposure** (metered on the finished picture). The aft camera's frames leave the eye alone.
 ## 2026-12-31: the card frame's architecture (docs/engine/gpu-frame-map.md)
 
 - **One state cache on each WebGL context** (`src/render/gpu/state-cache.js`, put on in `context.js` and `mapgl.js`): passes keep setting the state they need without knowing what came
@@ -1007,5 +1039,34 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   light is only dimmed. The single reach and color the trails had is kept only where there is no map.
 - **A streak of a ship in gravitational cruise is seen through the air** by the same ray the star's glare and the flashes take (`A.through`).
 - The processor's frame is unchanged (card only, per the owner's direction). `SpaceRenderer.oldAirFx` is the old order, for before and after pictures.
+- **On the card, what the air lets through to a far thing is read from the card's own air, never from a ray the processor marches.** The streaks of ships in gravitational cruise, the flashes and
+  the star's glare carry their distance, and the card's shaders dim each pixel by the fog map. The processor's one ray (`airProbe`) is its own air: in Mavis 1102's great storm it let 0.82 through to
+  a ship 300 km off where the card's air let 0.15, and the streak and its starburst sat on the decks (the owner's report). The processor's ray is kept only for what is still drawn on a canvas, and for
+  the processor's own frame. `SpaceRenderer.oldGcAir` is the old way, for before and after pictures.
+- **The fog map reaches past the end of every ray's way through a giant's air** (40,000 km, 14 distances): a grazing ray in Mavis's air runs about 26,000 km.
+
+## 2027-01-02: the gravity drive seen engaging (docs/gc-fx/README.md)
+
+- **GC is a field drive: it engages by handing over from thrust to the field.** The charge spools the engines up and builds a faint field shell on the hull. At the engage the
+  nozzles flash and the engines cut: the plumes go out in under half a second, the nozzles cool from white-blue to a dull red over a few seconds, and the trail is left behind. The
+  field flares, then shows as a faint steady shimmer for the whole cruise. Dropping out, the field collapses in a ripple nose to tail and the engines relight in a few stutters. In
+  GC a ship's nozzles are dark (they were drawn at full thrust before). NPC traffic does the same.
+- **One state machine for the picture and the sound** (`src/flight/gc-fx.js`): the card's plumes, nozzles, hull and the flight's audio read the same clocks. The processor keeps
+  what it drew before.
+- **The effect's tier is the preset's BLOOM**, with no setting of its own: LOW keeps the engines' part and drops the field shell and the ripple.
+- **The model instance record is 13 texels** (texel 12: the field, the ripple, the nozzles' heat, the hull's length).
+## 2027-01-02: the giants' storms as lives (docs/storm-life/README.md)
+
+- **Storms form where the physics lets them, chance picks among that** (the owner: "naturally form the storms or ... rng?"): birth rates by latitude from the band shear (anticyclones
+  in the anticyclonic shear, cyclones in the cyclonic, none at the equator), the water deck's moist convection (the outbreaks, the lightning) and the giant's internal heat.
+  `src/flight/storm-life.js`.
+- **Each storm lives**: born an outbreak (bright, a lightning hotspot), grows, drifts with its band, may merge, fades back into the band and dies. **Lifetimes are a twelfth of the
+  real ones** (a small oval 3-10 game days, a medium one 20-80, an ice giant's dark spot 60-200; Saturn's great white storm every game year), so weeks of play see change.
+- **A function of mission time, never stepped**: epochs and cells with their own seeds, each life a closed form, mergers settled by mutual earliest meeting (local, so any chunk
+  and any jump give the same storms). At most 12 lifecycle storms at once.
+- **Painted storms are permanent landmarks, the painting the base**: Mavis 1102's white spot and great storm, Jupiter's Great Red Spot, Saturn's polar storm, the ice giant's and
+  Uranus's spots. Neptune's Great Dark Spot and a generated giant's storm cycle (`storm.life: 'cycle'`). A great storm is permanent. A look can thin its storms (`life.rate`).
+- **Card only for the look**: the card's frame (`FR.card`) carries the lives; the processor's giant keeps its field's seeded ovals. The weather (air, lightning, storm finder) is
+  shared, so both renderers' air and lightning follow the lives.
 
 - **One color output a program on Direct3D 11** (*Claude, 2027-01-02, the owner approved restructuring the outputs; `docs/engine/d3d-outputs.md`*). Where the loop rule is Direct3D, a frame pass's program writes one RGBA32UI texel (the color as half floats and as bytes, the depth's float bits) into a target beside the frame's own depth buffer, and two one-output programs unpack it into the slot; a depth-alone draw and the sea's nodes use one-output halves. Not `gl_FragDepth` into a depth texture: the passes' own depth tests (the sea's mesh and far triangle, the models' sorting) and the early depth test stay as they were. The OpenGL backend and every other card draw both targets as before (`?outpack=1/0` forces it). Programs with more outputs than fit (the air's march) are drawn once in the warm-up instead.

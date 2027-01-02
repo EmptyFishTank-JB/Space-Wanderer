@@ -93,6 +93,11 @@ export const ENTRIES = [
 
   // ───────────── comms, alarms, menus ─────────────
   { id: 'beep', group: 'comms', title: 'beep: comms and confirmations', use: 'A message arrives, a target is set, a trade or a refuel goes through: the most-heard confirmation.', how: fa('beep'), dur: 0.5 },
+  // the gravity drive engaging and dropping out (src/flight/gc-fx.js, FlightAudio.gcNow)
+  { id: 'gcEngage', group: 'drive', title: 'gcEngage: the gravity drive engaged', use: 'The charge done: the engines\' last roar as the field takes hold, a deep thump and a rising shimmer, then the engines cut.', how: fa('gcEngage'), dur: 1.2 },
+  { id: 'gcCollapse', group: 'drive', title: 'gcCollapse: the field collapsing', use: 'Dropping out of gravitational cruise: the field\'s collapse, a falling sweep through a ripple (under the drop\'s own thump).', how: fa('gcCollapse'), dur: 1 },
+  { id: 'gcCatch', group: 'drive', title: 'gcCatch: the engines catching', use: 'Each stuttering catch of the engines relighting after the drop.', how: fa('gcCatch'), dur: 0.3 },
+  { id: 'gcLit', group: 'drive', title: 'gcLit: the engines lit', use: 'The engines catching for good after the drop: a steady burn.', how: fa('gcLit'), dur: 0.6 },
   // the Redline Burn (src/flight/redline.js, src/ui/pilot/redline.js)
   { id: 'redlineOn', group: 'drive', title: 'redlineOn: the Redline Burn lit', use: 'The main drive pushed past its limit deep in a gas giant: a hard bang and a rising howl.', how: fa('redlineOn'), dur: 1.5 },
   { id: 'redlineOff', group: 'drive', title: 'redlineOff: the burn cut', use: 'The Redline Burn cut by the pilot, or by the autopilot once clear of the depths.', how: fa('redlineOff'), dur: 1 },
