@@ -123,7 +123,7 @@ export function setGpuReflectForTest(s) { stand = s; }
 
 onWarm((dev) => {
   try { const g = new GpuReflect(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The water reflection\'s shader would not build here.', e); throw e; }
-}, 'water reflection', { heavy: true });
+}, 'water reflection'); // (one small program: never left out for the warm-up's time)
 
 /** The near ground's world for the reflected view: the main view's own rule (render.js groundBody), from the real eye (the mirrored one is under the water). */
 function nearOf(scene, cam) {

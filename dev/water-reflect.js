@@ -78,8 +78,8 @@ export async function install() {
   }
   const W = () => ({ damian: sc.byId.p4d, tamsin: sc.byId.pw, nyxar: sc.byId.pnm });
   const damianSite = (k = 0) => { const body = W().damian, s = diveSite(body), n = s.nb; return { body, n: k ? v3.norm(v3.add(n, v3.mul(v3.norm(v3.cross(n, [0, 0, 1])), k / (body.R * 1000)))) : n }; };
-  let tamsinCoast = null;
-  const coastOf = () => tamsinCoast || (tamsinCoast = coastNear(W().tamsin, geoDir(W().tamsin, -19, 127)));
+  const coasts = new Map();
+  const coastOf = (lat = -19, lon = 127) => { const k = `${lat},${lon}`; if (!coasts.has(k)) coasts.set(k, coastNear(W().tamsin, geoDir(W().tamsin, lat, lon))); return coasts.get(k); };
   const SHOTS = {
     // the Pill afloat on Damian's dive site, the chase camera behind and over it
     pill: () => {
@@ -102,12 +102,14 @@ export async function install() {
       return { body, mt: t.mt, sun: t.e, models: [model(body, F, [0, 0, 0], 0.3, { mesh: 'oceanbase', lod: 0, lights: true }), model(body, F, [-120, 40, 22], 0.2, { mesh: 'courser', lights: true })], cam: cam(body, F, [-330, 70, 6], [0, 0, 22]) };
     },
     // Tamsin's shore across the water from 1.1 km out, a port base on it 400 m in, a ship over the water
-    coast: (elev = 24) => {
-      const body = W().tamsin, C = coastOf(), out = 1100, n = v3.norm(v3.add(C.c, v3.mul(C.sea, out / (body.R * 1000)))), t = timeFor(body, n, elev);
+    coast: (elev = 24, lat, lon) => {
+      const body = W().tamsin, C = coastOf(lat, lon), out = 1100, n = v3.norm(v3.add(C.c, v3.mul(C.sea, out / (body.R * 1000)))), t = timeFor(body, n, elev);
       const F = local(body, n, v3.mul(C.sea, -1)), g = (m) => Math.max(0, relief(body, v3.norm(F.P(m, 0, 0))) * 1000);
       return { body, mt: t.mt, sun: t.e, models: [model(body, F, [out + 400, 60, g(out + 400)], Math.PI, { mesh: 'base' }), model(body, F, [260, -50, 9], 2.6, { mesh: 'courser' })], cam: cam(body, F, [0, 0, 6], [out, 0, 20]) };
     },
     sunset: () => SHOTS.coast(1.5),
+    coastB: () => SHOTS.coast(24, -24, 112),
+    coastC: () => SHOTS.coast(24, -21, 136),
     // Nyxar's lake from its water, the shore 150 m off, a ship over the liquid
     lake: () => {
       const body = W().nyxar, G = regionsOf(body)[0], ox = Math.cos(0.7), oy = Math.sin(0.7);
