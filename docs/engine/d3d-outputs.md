@@ -1,6 +1,6 @@
 # One color output a program on Direct3D 11
 
-*2027-01-01/02, branch `claude/wip-d3d-outputs` (after D3D rounds 1 to 3, `docs/engine/d3d-shaders.md`). Code: `src/render/gpu/frame-pack.js`. Tools: `tools/fxc-wine/draw-time.c`, `tools/d3d-variants.mjs --dump --q`, `tools/d3d-pack-exact.mjs`. Test: `tests/d3d-outputs.test.mjs`.*
+*2027-01-01/02, branch `claude/wip-d3d-outputs` (after D3D rounds 1 to 3, `docs/engine/d3d-shaders.md`). Code: `src/render/gpu/frame-pack.js`. Tools: `tools/fxc-wine/draw-time.c`, `tools/d3d-variants.mjs --dump --q`, `tools/d3d-pack-exact.mjs`, `tools/d3d-pack-cost.mjs`. Tests: `tests/d3d-outputs.test.mjs`, `tests/d3d-pack-syncs.test.mjs`.*
 
 ## The problem
 
@@ -49,7 +49,30 @@ Converted: the sea (far, mesh, sky; nodes; top, volume, upsample and storm depth
 
 **The picture.** `tools/d3d-pack-exact.mjs` draws a hash of colors (exponents from 2^-40 to 2^23, a share rounded to bytes) and depths (every size, some 0) once into the two targets and once packed and unpacked, and compares the stored bits: SwiftShader, **the float slot's color 0 of 262,144 values differ, the byte slot's 0 of 262,144, the depth 0 of 65,536 in both, the march's fourth number through the depth texture 0 of 65,536**. Past the half float's top (65,520 and up: no frame color is near it) SwiftShader's slot stores some of the unpack's infinities as NaNs (4 values). Shots with the packing forced on against off, SwiftShader: the ocean rework's calmHigh, sunset, coastReef and under2 **identical to the pixel**; the giants from orbit and high up (`giant-perf --only orbit`) 0 to 1 level (mean under 0.5), the one view that differs more (ice:alt250, mean 6.9) differing as much between two runs with the packing off; the clouds' descent and probe differ between two runs with the packing off as much as with it on (probe: mean 1.44 levels off against off, 1.28 off against on), so those shots cannot see it; the packing itself is exact (above) but for the fogs' color's half floats.
 
-**Frame times** (SwiftShader, a machine shared with other work, median ms of 8 frames, the packing off then on): the ocean rework's calmHigh 1748 / 1487, sunset 2004 / 1588, coastReef 941 / 811, under2 642 / 597 (the same pictures to the pixel); the giants' air (`giant-perf --only air`, 12 frames) within the same noise, the pictures 0 to 1 level apart, readbacks 0 everywhere. SwiftShader's numbers say only that the unpack's two small draws a pass are lost in the noise; the card's are the owner's run.
+**Frame times** (SwiftShader, a machine shared with other work, median ms of 8 frames, the packing off then on): the ocean rework's calmHigh 1748 / 1487, sunset 2004 / 1588, coastReef 941 / 811, under2 642 / 597 (the same pictures to the pixel); the giants' air (`giant-perf --only air`, 12 frames) within the same noise, the pictures 0 to 1 level apart, readbacks 0 everywhere. SwiftShader's numbers say only that the unpack's two small draws a pass are lost in the noise; the card's are the owner's run. (They were not: on the card the packing cost 3 to 5 ms a frame, its state queries' waits; "The frame cost" below.)
+
+## The frame cost (2027-01-02, second pass)
+
+The owner's RTX 3060 Ti on Direct3D 11 measured the packing at **3 to 5 ms a frame** (`ocean-pack-shots rework --reps 30`, median, packed against not: calmDay 10.3 / 5.0, calmHigh 6.5 / 3.1, underwater 6.6 / 2.1, stormAir 6.3 / 1.9, under2 5.5 / 1.3, the crossings about 5.9 / 1.6; the giants' air, worst view mavis:inside, 9.8 / 6.9 with 2 frames over 16.7 ms against 0). About the same in every view, the simplest too, at the 320x180 frame: a cost a pass, not a cost a pixel (the pack target's clear, write and read at 320x180 are 0.9 MB each: nothing on that card).
+
+**Where it went.** `tools/d3d-pack-cost.mjs` times every WebGL call of a frame that can wait (20 us or more, with the source line of each) with the packing on and off. `packBegin` and `packEnd` saved and put back the color mask and the scissor box with `getParameter(COLOR_WRITEMASK)` and `getParameter(SCISSOR_BOX)`: three or four a packed pass. Chrome answers those two from the GPU process, not from the page's own copy of the state (measured in Chrome 159: 107 and 113 us each on an idle pipeline, against 0.1 to 1.4 us for the program, the vertex array, the unit, the viewport, the bindings and `isEnabled`, which the page keeps itself), and each waits for every command queued before it, so the page and the GPU thread stop overlapping at each one. SwiftShader, packed against not, the Direct3D loop rule in both:
+
+| view | waiting calls a frame | their ms a frame (SwiftShader) |
+|---|---:|---:|
+| calmHigh, packed (before) | 30.4 | 14.6 |
+| underwater, packed (before) | 39.0 | 13.0 |
+| calmHigh, not packed | 4.8 | 3.1 |
+| underwater, not packed | 4.4 | 2.9 |
+| calmHigh, packed (after) | 4.6 | 3.3 |
+| underwater, packed (after) | 4.2 | 3.2 |
+
+(the four left in both: gl-check's `getError` budget.) Thirty-odd waits of 0.1 ms and more each, behind a frame's queued work, is the owner's 3 to 5 ms.
+
+**The fix.** The state cache (`state-cache.js`) already keeps a shadow of the color mask and the scissor box (every pass sets them through it); `shadowState(gl, 'colorMask' | 'scissor')` reads it, and `frame-pack.js` asks the context only where the shadow does not know (the first pass after a reset or a lost context). Nothing else changed: the same calls to the card, the same state put back, the same pictures (SwiftShader, packed against not: calmHigh, coastReef, under2 and stormSea identical to the pixel; sunset 9 pixels apart, the same 9 that two runs with the packing off differ by, and the packed picture before the fix against after: identical). `tests/d3d-pack-syncs.test.mjs` keeps it: twenty packed passes on a stand-in context with the state cache ask nothing that waits, and put the mask, the box and the scissor test back.
+
+**What was weighed.** Unpacking once a frame instead of once a pass does not work: each pass reads the slot the one before it unpacked into. Packing into the frame's own formats with no second target would change what every reader of the frame reads, and blended draws cannot blend into an integer target. Dropping the packing in play and drawing each program once in its real layouts during the loading screen keeps the frame as on OpenGL but puts every second build back on the GPU thread, one after another, in the loading screen: the sea's three alone are 18.5, 18.7 and 23.9 s of FXC here (about 10 to 13 s each on the card), so the loading screen would go back to about 48 s and past it with the programs first drawn in play. With the waits gone the packing's own cost is two small draws and a clear a pass at 320x180: the owner's run says what is left (below).
+
+**The sea's loading slices** (the owner's `sea` 4.3 s, `sea clouds` 4.0 to 4.2 s). The local ANGLE D3D11 + FXC (`tools/fxc-wine`, about 1.8x the owner's times), each program linked then drawn once into its pass's layout, the packing on / off: the mesh's link 18.1 / 18.4 s, the far sea's 18.3 / 18.1 s, the clouds' march's 24.7 / 24.9 s, the fogs' 3.3 / 3.3 s, the shade pass's 9.1 / 9.2 s; FXC in the first draw 0 / 18.5, 0 / 18.7, 0 / 23.9, 0 / 3.2 s. So the packing does not slow a link, and what is left of the two slices is the link itself of the three biggest programs (10 to 14 s each on the card), kicked at the warm-up's first step (`prefetchStep`, the biggest first) and still building when the warm-up comes to them. What would shorten them: programs FXC builds faster (the clouds' density function, round 3's open lever: a frame-time and look trade the card has to measure), or the warm-up coming to the sea later (but a heavy pass reached after the warm-up's time is out is left on the processor, so a later place risks the sea itself: not done without the owner's timeline, the `events` of `loading-shots`, which say when the sea's turn comes).
 
 ## Measure on the owner's PC
 
@@ -62,9 +85,14 @@ SW_ANGLE=d3d11 node tools/ocean-pack-shots.mjs rework --realgpu --reps 30
 SW_ANGLE=d3d11 node tools/ocean-pack-shots.mjs rework --realgpu --reps 30 --q "&outpack=0"
 SW_ANGLE=d3d11 node tools/giant-perf.mjs --realgpu --only air
 SW_ANGLE=d3d11 node tools/giant-perf.mjs --realgpu --only air --q "&outpack=0"
+SW_ANGLE=d3d11 node tools/d3d-pack-cost.mjs --realgpu
+SW_ANGLE=d3d11 node tools/gpu-frame-audit.mjs --realgpu --only coast,mavis
+SW_ANGLE=d3d11 node tools/gpu-frame-audit.mjs --realgpu --only coast,mavis --q "&outpack=0"
 ```
 
-The first says whether the card stores the packed values exactly as it stored the two targets (expected: exact). The second is the loading screen (`shownMs`; round 3: 48,025 ms; its `slices` should no longer show the sea at 16 s, the ground at 7 s, the giant at 4 s). The third lists what is still drawn into another layout (expected: the air's three and the small ones). The fourth is the OpenGL backend's sea (unchanged: nothing is packed there). The fifth and sixth are the sea's frame times on Direct3D 11 with and without the packing (the unpack's two small draws a pass against the same pass's two targets), the last two the giant's air.
+`d3d-pack-cost` (about 8 minutes: four views, both ways, 30 frames each) prints each view's wall time (render and finish), the card's own time of the same frames (a timer query from one finish to the next) and the waiting calls with their source lines, packed and not, then the differences: the waiting calls' difference should be about 0 now, and the wall time's difference what the packing still costs; the card's own time going up with it would be the unpack's draws, the wall time alone the page's and the GPU thread's. The two `gpu-frame-audit` runs give each pass's GPU time both ways.
+
+The first says whether the card stores the packed values exactly as it stored the two targets (expected: exact; it now sorts out the colors past the half float's top and, in the byte frame, the one-level differences beside a rounding point, which Direct3D's float-to-byte conversion is allowed within 0.6 of a level). The second is the loading screen (`shownMs`; round 3: 48,025 ms; its `slices` should no longer show the sea at 16 s, the ground at 7 s, the giant at 4 s). The third lists what is still drawn into another layout (expected: the air's three and the small ones). The fourth is the OpenGL backend's sea (unchanged: nothing is packed there). The fifth and sixth are the sea's frame times on Direct3D 11 with and without the packing (the unpack's two small draws a pass against the same pass's two targets), the last two the giant's air.
 
 ## Not done
 
