@@ -911,3 +911,13 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A storm is a target** (`storm:<body>:storm|great`, `storm-finder.js`), resolved from the weather at the moment it is read. A great storm's target is its eyewall, where its lightning
   is, not its calm eye.
 
+## 2027-01-02: the effects and the far ships in a giant's air (docs/air-occlusion/README.md)
+
+- **In a giant's air the card's effects go in after the air's pass, not before it.** The beams, the plumes' discs, the lamps' halos and the trails are dimmed by the air between each
+  and the eye, at each fragment's own distance. They were laid in first and fogged by whatever stood behind them, which painted them out over the giant's disk and in deep cloud.
+- **The air's fog map is the one source for that fog**: the march's records and the clear air's aerial perspective, asked once a frame per ray at 12 log-spaced distances
+  (`gpu-air.js FOG`), combined as the air's pass combines them. An effect that covers what is behind it (a beam, the trails' smoke) also gets back the air's light before it; added
+  light is only dimmed. The single reach and color the trails had is kept only where there is no map.
+- **A streak of a ship in gravitational cruise is seen through the air** by the same ray the star's glare and the flashes take (`A.through`).
+- The processor's frame is unchanged (card only, per the owner's direction). `SpaceRenderer.oldAirFx` is the old order, for before and after pictures.
+

@@ -174,7 +174,7 @@ try {
     'space-lasers': { alt: 450, pitch: 28, speed: 0.46, sunEl: 30, boost: true, mark: { beams: 6, redline: true }, cam: ['side', 0.22, 0.02, 14] },
     'space-chase': { alt: 450, pitch: -11, speed: 0.46, sunEl: 30, boost: true, mark: { beams: 6, redline: true }, cam: ['chase'] },
     'space-far': { alt: 1500, pitch: 28, speed: 0.46, sunEl: 30, boost: true, mark: { beams: 6, redline: true }, cam: ['side', 0.22, 0.02, 24] },
-    'air-farship': { alt: 71.7, pitch: 0, speed: 0.46, sunEl: 25, boost: true, mark: { beams: 4, ships: true, fan: [[-0.04, -0.03], [0.02, 0.03], [0.06, 0.0]] }, cam: ['behind', 0.05, 0.012, -4], time: true },
+    'air-farship': { alt: 71.7, pitch: 0, speed: 0.46, sunEl: 25, boost: true, mark: { beams: 4, ships: true, fan: [[-0.04, -0.03], [0.02, 0.03], [0.06, 0.0]] }, cam: ['behind', 0.16, 0.035, -3], time: true },
     'air-deep': { alt: 15, pitch: 6, speed: 0.46, sunEl: 25, boost: true, mark: { beams: 4, ships: true, redline: true }, cam: ['side', 0.2, 0.01, 0] },
   };
   for (const [name, S] of Object.entries(SC)) {
@@ -190,6 +190,14 @@ try {
       console.log(`${name}/${tag}: ${JSON.stringify(R[tag].flight)}`);
       cells.push(await shot(`${name}-${tag}`));
       if (S.time) R[tag].heldMs = await heldMs();
+      // (the fog map's own cost: drawn 20 times over the last frame's march, the card waited for (a measuring tool's finish, not the game's))
+      if (S.time && !old) R[tag].fogMapMs = await p.evaluate(async () => {
+        const GA = (await import('/src/flight/gpu-air-draw.js')).gpuAir();
+        if (!GA || !GA.view) return null;
+        const gl = GA.gl; GA.fogMap(); gl.finish();
+        const t0 = performance.now(); for (let i = 0; i < 20; i++) GA.fogMap(); gl.finish();
+        return +((performance.now() - t0) / 20).toFixed(3);
+      });
       if (S.cam[0] !== 'chase') await p.evaluate(() => window.__pilot.leaveFreeCam());
     }
     const f = path.join(OUT, `${name}-strip.png`); fs.writeFileSync(f, strip(cells)); console.log(`  ${path.relative(ROOT, f)}`);
