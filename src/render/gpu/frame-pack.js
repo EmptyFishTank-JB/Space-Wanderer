@@ -34,18 +34,22 @@ const OUT_RE = (loc) => new RegExp(`layout\\s*\\(\\s*location\\s*=\\s*${loc}\\s*
  * A frame pass's fragment shader (its source before withZ / withZLean: the depth snippet's placeholder still in it) with its two outputs (location 0 the color, location 1 the depth, zEncode's)
  * made variables and one RGBA32UI output written from them at the end of main (the original main runs first, as it was; a discard still discards). Throws where the shader is not of that shape.
  */
+/** Two half floats as the float slot rounds them: packHalf2x16, and past the half float's top (65520 and up, where packHalf2x16 is not defined: SwiftShader gives a NaN) the infinity the slot stores. */
+export const HALF_GLSL = `uint frameHalf(float v) { return abs(v) >= 65520.0 ? (v < 0.0 ? 64512u : 31744u) : (packHalf2x16(vec2(v, 0.0)) & 65535u); }
+uint frameHalf2(vec2 v) { return frameHalf(v.x) | (frameHalf(v.y) << 16); }
+`;
 export function packFrameOut(fs) {
   // (both set first, as the card sets outputs a shader leaves unwritten: 0; the depth's bits exact, a NaN never the marker)
   return packTwoFs(fs, `uint zb = floatBitsToUint(zDecode($Z));
   if (zb == ${PACK_EMPTY >>> 0}u) zb = 2147483647u;
   uvec4 cb = uvec4(clamp($C, 0.0, 1.0) * 255.0 + 0.5); // (a byte slot's rounding: to the nearest; GLSL ES 3.00 has no packUnorm4x8)
-  ${PACK_OUT} = uvec4(packHalf2x16($C.rg), packHalf2x16($C.ba), zb, cb.x | (cb.y << 8) | (cb.z << 16) | (cb.w << 24));`);
+  ${PACK_OUT} = uvec4(frameHalf2($C.rg), frameHalf2($C.ba), zb, cb.x | (cb.y << 8) | (cb.z << 16) | (cb.w << 24));`, HALF_GLSL);
 }
 /**
  * The general form: a two-output shader (location 0 and 1, vec4 each) with both made variables (set to 0 first) and one RGBA32UI output, PACK_OUT, written at the end of main by `body`, GLSL in which
  * $C and $Z stand for the two (the near sea's cloud march and fogs' pass pack their own way: gpu-sea-draw.js).
  */
-export function packTwoFs(fs, body) {
+export function packTwoFs(fs, body, lib = '') {
   const a = OUT_RE(0).exec(fs), b = OUT_RE(1).exec(fs);
   if (!a || !b) throw new Error('packFrameOut: the shader has no color and depth outputs at locations 0 and 1');
   if ((fs.match(/layout\s*\(\s*location\s*=\s*\d+\s*\)\s*out\b/g) || []).length !== 2) throw new Error('packFrameOut: the shader has outputs other than the color and the depth');
@@ -55,7 +59,7 @@ export function packTwoFs(fs, body) {
   let out = fs.replace(a[0], `vec4 ${c};`).replace(b[0], `vec4 ${z};\nlayout(location = 0) out highp uvec4 ${PACK_OUT};`);
   out = out.replace(/\bvoid\s+main\s*\(\s*\)/, 'void framePassMain()');
   return `${out}
-void main() {
+${lib}void main() {
   ${c} = vec4(0.0); ${z} = vec4(0.0);
   framePassMain();
   ${body.split('$C').join(c).split('$Z').join(z)}
@@ -77,13 +81,17 @@ precision highp int;
 precision highp usampler2D;
 /*Z_GLSL*/
 uniform usampler2D uPack;
+// (a half float's infinity and NaN by hand, as IEEE floats: unpackHalf2x16 is not defined there. SwiftShader's slot stores some of these infinities as NaNs where the pass's own did not: colors past
+// the half float's top, 65520 and up, which no frame color reaches; tools/d3d-pack-exact.mjs on the card)
+float frameUnhalf(uint h) { return (h & 31744u) == 31744u ? uintBitsToFloat(((h & 32768u) << 16) | 2139095040u | ((h & 1023u) << 13)) : unpackHalf2x16(h).x; }
+vec2 frameUnhalf2(uint u) { return vec2(frameUnhalf(u & 65535u), frameUnhalf(u >> 16)); }
 uniform int uHdr;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 void main() {
   uvec4 t = texelFetch(uPack, ivec2(gl_FragCoord.xy), 0);
   if (t.z == ${PACK_EMPTY >>> 0}u) discard;
-  oColor = uHdr != 0 ? vec4(unpackHalf2x16(t.x), unpackHalf2x16(t.y)) : vec4(uvec4(t.w, t.w >> 8, t.w >> 16, t.w >> 24) & 255u) / 255.0;
+  oColor = uHdr != 0 ? vec4(frameUnhalf2(t.x), frameUnhalf2(t.y)) : vec4(uvec4(t.w, t.w >> 8, t.w >> 16, t.w >> 24) & 255u) / 255.0;
   oDepth = zEncode(uintBitsToFloat(t.z));
 }`;
 const unpackers = new WeakMap(); // gl -> { [mode]: { gen, c: { p, uHdr }, z: { p }, vao } }

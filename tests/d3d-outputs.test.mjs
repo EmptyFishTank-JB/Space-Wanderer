@@ -34,7 +34,7 @@ test('the frame pass packed: one RGBA32UI output written after the pass\'s own m
   const p = packFrameOut(FRAME);
   assert.deepEqual(outs(p), [[0, 'uvec4', PACK_OUT]]);
   assert.ok(/void framePassMain\(\)/.test(p) && /\bvec4 oColor;/.test(p) && /\bvec4 oDepth;/.test(p));
-  assert.ok(/framePassMain\(\);[^]*oFramePack = uvec4\(packHalf2x16\(oColor\.rg\), packHalf2x16\(oColor\.ba\), zb,/.test(p), 'the color as half floats, the depth\'s bits, the color as bytes');
+  assert.ok(/framePassMain\(\);[^]*oFramePack = uvec4\(frameHalf2\(oColor\.rg\), frameHalf2\(oColor\.ba\), zb,/.test(p), 'the color as half floats, the depth\'s bits, the color as bytes');
   assert.ok(/floatBitsToUint\(zDecode\(oDepth\)\)/.test(p), 'the depth exact, in either depth mode');
   assert.throws(() => packFrameOut(FRAME.replace('layout(location = 1) out vec4 oDepth;', 'vec4 oDepth;')), /no color and depth/);
   assert.throws(() => packFrameOut(FRAME.replace('layout(location = 1) out vec4 oDepth;', 'layout(location = 1) out vec4 oDepth;\nlayout(location = 2) out vec4 oX;')), /other than/);
