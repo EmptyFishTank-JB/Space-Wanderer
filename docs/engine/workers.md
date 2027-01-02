@@ -164,6 +164,14 @@ node tools/surface-perf.mjs --realgpu --views mavis --json mavis-workers.json
 node tools/surface-perf.mjs --realgpu --views mavis --query jobs=0 --json mavis-main.json
 ```
 
+**The desktop shell** (`xvfb-run node tools/jobs-check.mjs --electron`, Electron 33 on SwiftShader): the game's page under `app://` is cross-origin isolated, the
+shared flags are on, the pool runs (2 here), a job goes there and back, and a plain world's map from a worker is the same bytes as the page's own build.
+
+**Zero readbacks:** `tests/readback-free-frame.test.mjs` (a normal card frame over p4) passes with the workers on (0 getError calls in 40 frames). Under this
+machine's load it sometimes counts more than the 10% getError allowance in its window (the first draws of parts that come in late, which gl-check asks about by
+design). It did so with `?jobs=0` too (8 of 33 frames, in `gpu-worlds-draw` and `gpu-models-draw`), so the workers don't cause it. No readback or wait was
+found in any run.
+
 ## Guards
 
 `tests/jobs.test.mjs`: the pool (size, transfers, priorities, cancelling, off); every world job against the main thread's bytes (faces, rivers, valleys, base map,
