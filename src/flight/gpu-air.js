@@ -46,7 +46,9 @@ export const FRAME_FLOATS = UI.N * 4;
  * s0 km to s1 km (past the air's top a ray's end is its whole way). The effects' pass (gpu-fx-glsl.js AIR_FOG) reads it between the four nearest rays and the two nearest distances, so a beam, a
  * plume, a lamp's halo or a trail in the air fades into the haze by its own distance instead of being fogged by what is behind it. Two RGBA16F textures (nbx / 2 n) x (nby / 2): about 300 KB at 1X, drawn on the card.
  */
-export const FOG = { n: 12, s0: 0.03, s1: 3000, apSteps: 6, stride: 2 }; // (apSteps: the clear air's steps to each distance, half the over pass's AP.steps; stride: every other ray each way. The map only dims the effects, and is drawn at a dozen distances a ray)
+export const FOG = { n: 14, s0: 0.03, s1: 40000, apSteps: 6, stride: 2 }; // (apSteps: the clear air's steps to each distance, half the over pass's AP.steps; stride: every other ray each way. The map only dims the effects, and is drawn at 14 distances a ray)
+// (s1: past the end of every ray's way through the air. A ray grazing a giant's air runs through it for up to 2 sqrt(2 R CLOUD_KM): 26,000 km in Mavis 1102 (R about 143,000 km), so the map reaches 40,000 km
+// (it reached 3,000 km: a far ship past that on a grazing ray took what the air let through to 3,000 km, too bright). 14 distances keep the step between them what 12 to 3,000 km had (x2.96, was x2.85))
 /** The fog map's size in rays for a march of nbx x nby rays (every FOG.stride-th ray each way, the last one kept). */
 export const fogRays = (nbx, nby) => [Math.ceil(nbx / FOG.stride), Math.ceil(nby / FOG.stride)];
 /** The log step between the fog map's distances, and a distance's place among them (fractional; below 0: nearer than the first). */

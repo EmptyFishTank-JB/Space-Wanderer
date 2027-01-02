@@ -32,7 +32,7 @@ wherever the air let even a little through. The processor's glare and flashes al
 - **The effects wait for the air's pass** (`render-post.js`: `fxHold` from the card's march to `airLay`; `flushLayers` leaves the particle list alone meanwhile). Then they are laid in
   over the air, each dimmed by the air between it and the eye.
 - **The air's fog map** (`gpu-air-draw.js fogMap`, `gpu-air-glsl.js FOGMAP_FS`, `gpu-air.js FOG`). After the pass, one draw asks each ray of the march, at 12 log-spaced distances
-  from 30 m to 3,000 km, for what the air before that point lets through (rgb) and scatters in. It takes the march's own steps (`alongRay`, the records the pass reads) and the clear
+  from 30 m to 3,000 km (14 to 40,000 km since the far ships' work below), for what the air before that point lets through (rgb) and scatters in. It takes the march's own steps (`alongRay`, the records the pass reads) and the clear
   air's aerial perspective (`apWay`, in 6 steps where the pass takes 12), combined as the pass combines them for a hull in the air, and fades with the painted sphere high up (`U_FADE`). It is two RGBA16F textures of
   (every other ray across x 12) x (every other ray down): 648 x 30 at 1X, about 300 KB. Nothing is read back.
 - **The discs, lines and trails read it** (`gpu-fx-glsl.js AIR_FOG`). It is read between the four nearest rays (filtered) and the two nearest distances, by each fragment's own
@@ -41,7 +41,7 @@ wherever the air let even a little through. The processor's glare and flashes al
   - a mixed-in line (a beam) and the trails' smoke cover what is behind them, so they also get back the air's light before them.
   
   Without a map (out of a giant's air, the processor's air) the shaders are as they were, and the ribbons keep their single reach and color.
-- **The streaks are seen through the air** (`render.js overlays`). Each one gets `A.through` toward its head (the same ray the star's glare and the flashes use), carried in the
+- **The streaks are seen through the air** (`render.js overlays`; on the card this was replaced the same day by the fog map, see "The far ships in gravitational cruise" below). Each one gets `A.through` toward its head (the same ray the star's glare and the flashes use), carried in the
   overlay record (`gpu-overlays.js` float 10, `STREAK_FS * vK`) or as the canvas's alpha. A streak behind air that lets nothing through is not drawn.
 - **Far ships in the air**: their hulls were already fogged by the pass, by their own depth. Their lamps' halos and plumes were not: they were laid in before the pass and fogged
   as whatever stood behind them. Where that was thin air (looking up, out toward space) a far ship's lights kept nearly full strength over the haze, and the glare's starburst
@@ -79,9 +79,88 @@ effects' fog follows a cloud's edge at 6 px rather than 3 px at 1X. That is fine
   picture of a crisp far ship was not reproduced exactly here: a real-card run in the great storm with traffic about is the check.
 - `shots/space-chase-strip.png`: 450 km, the chase camera nose down (the beams are small behind the ship here).
 
+## The far ships in gravitational cruise (the owner's report, clarified)
+
+*(2027-01-02, later the same day, on SwiftShader; untested on a real card and in play.)*
+
+The owner made the report clearer: deep in Mavis 1102's air (in the great storm, 15 to 72 km), the ships in gravitational cruise out in space, hundreds to thousands of km away, were drawn
+inside the cloud decks and over them: a crisp ship with a starburst, and its streak showing through the clouds.
+
+### Reproduced
+
+`tools/air-occlusion-shots.mjs` has four new scenes: `mavis-storm-15`, `mavis-storm-72`, `mavis-gap-15` and `mavis-gap-72`, inside Mavis's air at 15 and 71.7 km, in the great storm and 60 degrees
+of longitude off it. Each places ships in gravitational cruise by their direction in the view and their distance:
+
+- out in space over the cloud tops, 1,500 km;
+- past the limb, 4,000 km;
+- behind the giant, 2,500 km past where the ray leaves its sphere (about 91,000 km);
+- far off in the air, 300 km;
+- a hull 30 km off.
+
+Each goes in twice: as a ship crossing the system (`o.scShips`, a streak), and as a station's traffic in gravitational cruise (a model with `sc: true`). The model is a point of light past 40 km, a hull
+nearer, and its drive's plume. The tool also reads back, for the report only, what the air lets through to each far ship two ways: by the processor's ray the streaks used, and by the card's fog map.
+
+The picture is in `shots-gc/mavis-gap-15-strip.png` and `mavis-storm-15-strip.png` (before). The ship 300 km off in the air is a bright head and tail over the deck at the horizon. On the HIGH preset
+its head grows the glare's starburst, the owner's "crisp ship with a starburst". Here is what each way says gets through (`shots-gc/run.json`, HIGH):
+
+| scene | ship | the processor's ray | the card's fog map |
+|---|---|---|---|
+| great storm, 15 km | 300 km off in the air | 0.82 | 0.15 |
+| great storm, 15 km | out in space, 1,500 km | 0.49 | 0.21 |
+| great storm, 15 km | the hull 30 km off (its plume) | 0.98 | 0.84 |
+| clear gap, 15 km | 300 km off in the air | 0.82 | 0.25 |
+| great storm, 72 km | out in space, over the decks | 1.00 | 1.00 |
+
+### Why
+
+A streak, a flash and the star's glare are overlays laid on at the frame's end (`render-post.js gpuTail`). On the card they were dimmed by `A.through`. In the card's air that is `airProbe`: **one ray
+the processor marches on its own** through the thing's pixel, with the processor's `GiantAir`. That is not the card's march, and the two differ most in the deep, stormy air. The card's march has finer rays, its own
+stage 2 to 5 clouds, the decks' layout at the giant's true scale, and 48-step rays in storms. So the processor's ray let four to six times as much through as the clouds drawn on the screen, and the
+streak kept most of its brightness over the decks.
+
+The other ways a far ship in gravitational cruise is drawn were already right:
+
+- the traffic's point of light past 40 km (`render.js model`, `PT.dot`) and a hull nearer go in at their own depth before the air's pass, which fogs them by it;
+- their plumes and the flashes' particle discs are fogged by the fog map after the pass (the first half of this note);
+- a ship behind the giant is hidden by `occluder` (the giant's sphere: streaks, points of light), by the map (what reaches the floor is 0), and by the depth test.
+
+The lensed streak's pass is only for a black hole's field, and there is none by a giant. The target's brackets and hologram are the HUD.
+
+### What changed (card only; the processor draws what it drew)
+
+- **The streaks, the flashes and the star's glare read the card's fog map** (`render.js overlays`). With a map this frame, each streak and flash carries its distance in its record
+  (`gpu-overlays.js`: a streak's float 11, a glow's float 10; the glare the map's last distance), and no processor ray is marched for it. `STREAK_FS` and `GLOW_FS` (`gpu-overlays-glsl.js`) include
+  `AIR_FOG` and dim each fragment by what the map lets through to that distance at that pixel. A streak's tail follows the clouds' edges, as the plumes and beams do. `gpu-overlays-draw.js` binds the
+  map to the units the effects read it from (`AIR_UNITS`), and `overlays` hands it over in `OverlayList.air`. A streak bent by a lens still falls back to a canvas and takes the processor's
+  ray there (`seenLazy`); with no map (out of a giant's air, the processor's air) everything is as it was.
+- **The fog map reaches past a grazing ray's whole way through the air**: 14 distances from 30 m to 40,000 km (`gpu-air.js FOG`; it was 12 to 3,000 km). A ray skimming a giant runs through its
+  600 km of marched air for up to 2 sqrt(2 R 600 km), which is 26,000 km at Mavis (R about 143,000 km). A ship past the limb at 4,000 km took what the air let through to 3,000 km and showed as a streak
+  along the haze line. The step between distances is x2.96 (it was x2.85).
+- `SpaceRenderer.oldGcAir` restores the processor's ray, for before and after pictures.
+
+### Cost
+
+Nothing is read back and no pass is added. There are four filtered fetches more per streak or glow fragment (a few hundred fragments a frame), and no processor ray a frame for each far ship
+and flash in the air (each was a full `GiantAir` march of one ray). The fog map is 14/12 of its size: 756 x 30 at 1X, about 360 KB. Its draw timed 2.8 ms against 4.0 ms for 12 distances on
+SwiftShader, which is within SwiftShader's noise.
+
+### Pictures
+
+`node tools/air-occlusion-shots.mjs --high --out docs/air-occlusion/shots-gc --only mavis-storm-15,mavis-storm-72,mavis-gap-15,mavis-gap-72 [--realgpu]`: the owner's HIGH preset, each strip before
+(`oldGcAir`) and after, SwiftShader.
+
+- `shots-gc/mavis-gap-15-strip.png` and `mavis-storm-15-strip.png`: before, the ship 300 km off in the air is a crisp head with the glare's starburst on the deck at the horizon, and the one out in
+  space is a bright streak over the storm's clouds overhead. After, the far one is gone into the haze, and the one overhead is dimmed and takes the haze's tint.
+- `shots-gc/mavis-storm-72-strip.png` and `mavis-gap-72-strip.png`: over the decks in clear air the ships out in space stay bright, as they should. The one past the limb leaves only a faint tail
+  where the map lets light through along the haze line.
+- In every scene the ship behind the giant and the traffic's points of light far off are hidden or fogged in both.
+
 ## Open
 
 - The owner's run on the RTX (the command is in `docs/TODO.md`, "Checks on the owner's real card"), above all the great storm with traffic about, and a ship in gravitational cruise
-  crossing the decks.
+  crossing the decks. The far ships' scenes: `node tools/air-occlusion-shots.mjs --realgpu --high --out docs/air-occlusion/rtx-gc --only mavis-storm-15,mavis-storm-72,mavis-gap-15,mavis-gap-72`.
+- The explosions' glows, sparks and segments (`boomRecords`) still take the processor's ray in a giant's air. They are near things, where the two airs agree better, and their records have no spare
+  float. They move to the map if a far explosion in the storm shows too bright.
+- The processor's own streaks (its frame, not the card's) keep the processor's ray: it is the processor's own air there, so the two agree.
 - Lamp halos still test against the depth the pass leaves. Where a ray is too thick to see through, that depth is the cloud's half-way point, so a lamp beyond it is hidden by the
   occlusion test as well as the fog. This is intended, but it is the one place the fog map and the depth disagree at a cloud's soft edge.

@@ -10,6 +10,7 @@ import { STREAK_VS, STREAK_FS, STREAK_BENT_VS, STREAK_BENT_FS, GLOW_VS, GLOW_FS,
 import { emissiveFor } from '../render/emissive.js';
 import { OV, tintLayers } from './gpu-overlays.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { AIR_UNITS } from './gpu-fx-draw.js';
 
 const MAX_FAILS = 3;
 export class GpuOverlays {
@@ -22,7 +23,8 @@ export class GpuOverlays {
       const p = build(gl, vs, fs, dev.zMode, `overlay ${n}`), loc = (u) => gl.getUniformLocation(p, u);
       gl.useProgram(p);
       if (loc('uBaseZ')) gl.uniform1i(loc('uBaseZ'), 0);
-      this.prog[n] = { p, u: { view: loc('uView'), f: loc('uF'), r: loc('uR'), u: loc('uU'), time: loc('uTime'), skim: loc('uSkim'), sup: loc('uSup'), flash: loc('uFlash'), lens: loc('uLens'), lens2: loc('uLens2'), seg: loc('uSeg'), glare: loc('uGlare') } };
+      for (const [k, v] of [['uAirL', AIR_UNITS.L], ['uAirT', AIR_UNITS.T]]) if (loc(k)) gl.uniform1i(loc(k), v); // (the air's fog map: gpu-fx-glsl.js AIR_FOG)
+      this.prog[n] = { p, u: { airG: loc('uAirG'), airS: loc('uAirS'), view: loc('uView'), f: loc('uF'), r: loc('uR'), u: loc('uU'), time: loc('uTime'), skim: loc('uSkim'), sup: loc('uSup'), flash: loc('uFlash'), lens: loc('uLens'), lens2: loc('uLens2'), seg: loc('uSeg'), glare: loc('uGlare') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -52,10 +54,14 @@ export class GpuOverlays {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); // (the depth stays what it was)
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     let draws = 0, bytes = 0, bent = 0;
+    // (in a giant's air on the card: the air's fog map this frame (list.air, render-post.js gpuTail), read by the streaks and glows that carry a distance for it; none: uAirG says off)
+    const A = list.air && list.air.tL ? list.air : null;
+    if (A) { gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.L); gl.bindTexture(gl.TEXTURE_2D, A.tL); gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.T); gl.bindTexture(gl.TEXTURE_2D, A.tT); gl.activeTexture(gl.TEXTURE0); }
     const set = (P) => {
       gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale);
       gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);
       if (P.u.time) gl.uniform1f(P.u.time, tickClock(v.t, 8));
+      if (P.u.airG) { if (A) { gl.uniform4f(P.u.airG, A.nbx, A.nby, A.step, 1); gl.uniform4f(P.u.airS, A.s0, A.lr, A.n, A.off || 0); } else gl.uniform4f(P.u.airG, 1, 1, 1, 0); }
     };
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     if (list.ns) {
