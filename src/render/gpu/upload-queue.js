@@ -48,6 +48,11 @@ export class UploadQueue {
   texture2D(gl, j) { return this.add(gl, { kind: 'tex2d', target: GL.TEXTURE_2D, level: 0, x: 0, y: 0, priority: 0, ...j, d: 1, z: 0, rows: j.h, done: 0 }); }
   /** A region of a 3D texture or a texture array: d layers from z, each w x h, sent a few rows (or layers) at a time. job: as texture2D's with z (0), d, target (TEXTURE_2D_ARRAY). */
   texture3D(gl, j) { return this.add(gl, { kind: 'tex3d', target: GL.TEXTURE_2D_ARRAY, level: 0, x: 0, y: 0, z: 0, priority: 0, ...j, rows: j.h * j.d, done: 0 }); }
+  /**
+   * A level of a compressed 2D texture (BC7, S3TC, ETC2, ASTC: src/render/gpu/ktx2.js), sent a row of blocks at a time. job: { key, tex, level (0), x (0), y (0), w, h,
+   * format (the compressed internal format), block (texels a side, 4), blockBytes, data (the level's blocks, rows of blocks top down as GL reads them), priority, onDone }.
+   */
+  compressed2D(gl, j) { const block = j.block || 4; return this.add(gl, { kind: 'ctex', target: GL.TEXTURE_2D, level: 0, x: 0, y: 0, priority: 0, ...j, block, d: 1, z: 0, rows: Math.ceil(j.h / block), done: 0 }); }
   /** Bytes into a buffer from `offset` (bytes). job: { key, buf, offset (0), data (a typed array), priority (0), onDone }. */
   buffer(gl, j) { return this.add(gl, { kind: 'buf', offset: 0, priority: 0, ...j, rows: j.data.length, done: 0 }); }
 
@@ -83,6 +88,15 @@ export class UploadQueue {
   /** One chunk of a job: up to `maxRows` rows (or bytes) from where it got to. Returns the bytes sent. */
   chunk(job, maxRows) {
     const gl = job.gl, n = Math.max(1, Math.min(job.rows - job.done, maxRows)), r0 = job.done;
+    if (job.kind === 'ctex') {
+      // (whole rows of blocks: a chunk's height is a multiple of the block but at the level's last row)
+      const y0 = r0 * job.block, hh = Math.min(job.h - y0, n * job.block);
+      gl.bindTexture(job.target, job.tex);
+      gl.compressedTexSubImage2D(job.target, job.level, job.x, job.y + y0, job.w, hh, job.format, job.data.subarray(r0 * job.rowBytes, (r0 + n) * job.rowBytes));
+      gl.bindTexture(job.target, null);
+      job.done += n;
+      return n * job.rowBytes;
+    }
     if (job.kind === 'buf') {
       gl.bindBuffer(GL.COPY_WRITE_BUFFER, job.buf);
       gl.bufferSubData(GL.COPY_WRITE_BUFFER, job.offset + r0 * job.rowBytes, job.data, r0, n);

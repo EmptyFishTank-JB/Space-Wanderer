@@ -14,6 +14,7 @@
 // and the higher output sizes to come); textures are read by the texel as the processor reads them (nearest: the look),
 // with a switch for filtered sampling (GpuModels.filtered) for when textures come with more texels than the pixels
 // they cover.
+import { SKY } from './skylight.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { v3, rotate, stationFrame, STATION, inDrum } from './world3d.js';
 import { oceanStationMesh } from './oceanmesh.js';
@@ -102,6 +103,8 @@ export function atlasSizeFor(maxTexture, memoryGB = 0, search = '') {
   if (!m && memoryGB > 0 && memoryGB <= 2 && n > 4096) n = 4096;
   return n;
 }
+/** Palettes the index atlas's table holds (a row each, 256 colors): textures past this many palettes go into the atlas as words. */
+export const PAL_ROWS = 64;
 export class TexAtlas {
   constructor(size = 2048) {
     this.size = size;
@@ -109,12 +112,43 @@ export class TexAtlas {
     this.x = 0; this.y = 0; this.rowH = 0; // the shelf being filled
     this.pending = []; // entries not sent to the card yet
     this.full = false;
+    // the index atlas (docs/engine/memory.md): a texture kept as palette indices (hdm.js indexedTexture: the built models' baked atlases) has its indices in a second
+    // atlas of bytes, its palette a row of a table, the same colors read for a quarter of the memory. Off until the card's pass says it has them (gpu-models-draw.js).
+    this.indexed = false;
+    this.ix = { x: 0, y: 0, rowH: 0 }; this.pals = new Map(); this.palPending = [];
+  }
+  /** A shelf place w x h in the index atlas, or null where it is full. */
+  allocIndex(w, h) {
+    const S = this.ix;
+    if (w > this.size) return null;
+    if (S.x + w > this.size) { S.x = 0; S.y += S.rowH; S.rowH = 0; }
+    if (S.y + h > this.size) return null;
+    const at = [S.x, S.y]; S.x += w; S.rowH = Math.max(S.rowH, h);
+    return at;
+  }
+  /** A palette's row in the table (added if new; the same array, the same row), or -1 where the table is full. */
+  palRow(pal) {
+    let r = this.pals.get(pal);
+    if (r !== undefined) return r;
+    if (this.pals.size >= PAL_ROWS) return -1;
+    r = this.pals.size; this.pals.set(pal, r); this.palPending.push({ row: r, pal });
+    return r;
   }
   /** A texture's index (added if new), or -1 where the atlas is full. */
   add(tex) {
     let i = this.byTex.get(tex);
     if (i !== undefined) return i;
     const { w, h } = tex;
+    if (this.indexed && tex.idx && tex.pal && !tex.live) {
+      // (kept as indices: its place in the index atlas and its palette's row; where either is full, it goes in as words below)
+      const pr = this.palRow(tex.pal), at = pr >= 0 ? this.allocIndex(w, h) : null;
+      if (at) {
+        i = this.entries.length;
+        const e = { x: at[0], y: at[1], w, h, wrap: tex.wrap ? 1 : 0, tex, rev: 0, indexed: true, pal: pr };
+        this.entries.push(e); this.byTex.set(tex, i); this.pending.push(e);
+        return i;
+      }
+    }
     if (this.x + w > this.size) { this.x = 0; this.y += this.rowH; this.rowH = 0; }
     if (this.y + h > this.size) { this.full = true; return -1; }
     i = this.entries.length;
@@ -136,7 +170,7 @@ export class TexAtlas {
   /** The rectangle table, two texels an entry: x, y, w, h; wrap. */
   rects() {
     const r = new Float32Array(this.entries.length * 8 || 8);
-    this.entries.forEach((e, i) => { r.set([e.x, e.y, e.w, e.h, e.wrap, 0, 0, 0], i * 8); });
+    this.entries.forEach((e, i) => { r.set([e.x, e.y, e.w, e.h, e.wrap, 0, e.indexed ? e.pal + 1 : 0, 0], i * 8); }); // (the second texel's z: an indexed entry's palette row, plus one; 0 for words in the atlas)
     return r;
   }
 }
@@ -309,6 +343,12 @@ export const recordAt = (i) => { const per = Math.floor(ROW / PT); return (Math.
  * the mesh's own identity) and version (it moves on when the mesh behind a label is another array, say the hull model
  * loaded again). A mesh is baked the first time it's wanted and not again; the draw layer uploads each (id, version) once.
  */
+/**
+ * The store's byte cap (docs/engine/memory.md): past this many bytes of baked arrays (vertices and poly tables), the least recently used meshes not used for
+ * STORE_IDLE frames are let go (made again from their polygons if wanted again), as the count cap (288) lets go of the least recently used. The count alone let a few
+ * big meshes (a built station's LOD is 20 MB and more) hold any amount.
+ */
+export const STORE_BYTES = 256 << 20, STORE_IDLE = 600;
 export class ModelStore {
   constructor(cap = 288, atlasSize = ATLAS_SIZE) {
     this.atlas = new TexAtlas(atlasSize); this.meshes = new Map(); this.cap = cap; this.stamp = 0; // (8192: the built drum's hull atlas is 4096 square (drum3), its mips under it, the hangar's 2048 beside it and the racers' textures after)
@@ -333,6 +373,7 @@ export class ModelStore {
     if (e && e.src === src) { e.used = this.stamp; return e; }
     b.id = label; b.version = e ? e.version + 1 : 1; b.src = src; b.used = this.stamp; b.kind = kind; b.beetle = !!(src && src.beetle); // (the Trailglass Beetle's polygons: posed by its rig, src/vehicles/trailglass-draw.js)
     this.meshes.set(label, b); this.bakes++;
+    if (this.bytesCap !== 0) this.trimBytes(label);
     if (this.meshes.size > this.cap) {
       // the least recently used goes (its card copy: the draw layer sees the id gone)
       let old = null;
@@ -340,6 +381,19 @@ export class ModelStore {
       if (old) { this.meshes.delete(old[0]); this.evicted = (this.evicted || []).concat(old[0]); }
     }
     return b;
+  }
+  /** The baked arrays' bytes held. */
+  bakedBytes() { let b = 0; for (const m of this.meshes.values()) b += (m.verts ? m.verts.byteLength : 0) + (m.table ? m.table.byteLength : 0); return b; }
+  /** Past the byte cap: the least recently used meshes unused for STORE_IDLE frames let go (never `keep`, the one just made), until under it or none is idle. */
+  trimBytes(keep) {
+    const cap = this.bytesCap ?? STORE_BYTES;
+    let over = this.bakedBytes() - cap;
+    if (over <= 0) return 0;
+    const idle = [...this.meshes].filter(([k, v]) => k !== keep && this.stamp - (v.used | 0) >= STORE_IDLE).sort((a, b) => a[1].used - b[1].used);
+    let n = 0;
+    for (const [k, v] of idle) { if (over <= 0) break; over -= (v.verts ? v.verts.byteLength : 0) + (v.table ? v.table.byteLength : 0); this.meshes.delete(k); this.evicted = (this.evicted || []).concat(k); n++; }
+    this.trimmed = (this.trimmed || 0) + n;
+    return n;
   }
   /** Start of a frame: meshes used since are the ones kept, if the cache is full. */
   frame() { this.stamp++; }
@@ -409,8 +463,9 @@ export function modelInstance(m, o, g) {
   if (dm > (mm === 'base' || mm === 'oceanbase' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' || mm === 'glb' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
   const inHangar = !!(m.fr && m.fr.kind === 'station');
   const L = inHangar ? e.loc(stationFrame(o.scene.station, t).u) : e.loc(v3.norm(v3.mul(m.p, -1)));
-  let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : LIGHT.ambSpace, top = 0, U = L, env = 1;
   const AF = !inHangar && g.AF;
+  // (the sky light on, skylight.js: the space's flat ambient was its stand-in; the surroundings' own light is the shader's now, so what is left everywhere is SKY.amb: deep space dark on a shadowed side. Not in the hangar, nor in a giant's air, whose light is the air's)
+  let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : g.sky && !AF ? SKY.amb : LIGHT.ambSpace, top = 0, U = L, env = 1;
   // (GPU stage 5f: where the card lights a hull from the air pixel by pixel (g.airLight), it is handed what the model has before the air has its say: sun0, amb0, and whether the air gives it its ambient (bit 2), which
   // the vertex shader passes on for the faces lit plainly; the one sample below still lights what is not (the glass, the lamps), and is the instance's light where the shader has no per-pixel air)
   const sun0 = sun, amb0 = amb, air = AF && g.airLight ? (m.amb == null ? 3 : 1) : 0;
@@ -792,6 +847,7 @@ export function planScene(store, o, env) {
     for (const it of list) {
       const I = it.I, b = it.box !== undefined ? it.box : boxOf(I, entry.radius, view); // (a track chunk's box is its own, conservative: gpu-track.js sphereBox)
       if (!b) continue; // (behind the eye)
+      if (env.radii && it.m) env.radii.set(it.m, Math.max(env.radii.get(it.m) || 0, entry.radius * I.sc)); // (its radius, m: TAA follows the move of what is inside it, render-post.js taaThings)
       if (it.m && entry.groups.size) {
         const P = posedParts(entry, it.m);
         I.excl = P.excl;

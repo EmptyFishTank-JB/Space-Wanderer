@@ -17,9 +17,10 @@ export const tableFloats = (n) => Math.max(1, Math.ceil(n / PER_ROW)) * ROW * 4;
 
 /**
  * One material's record into out at floats off: color [r, g, b] (0..255, sRGB), kind (a KIND name), two (double-sided: turned to the eye, lit, never
- * culled). Everything else is the plain model's: no tag, no texture, no group.
+ * culled), rough and metal (its material's roughness and metalness, 0..1, for the sky light's reflection: texel 10's z holds 1 + rough, its w metal;
+ * 0 there, a material that does not say: the shader's own by kind). Everything else is the plain model's: no tag, no texture, no group.
  */
-export function writeGlbRecord(out, off, color, kind = 'ext', two = false) {
+export function writeGlbRecord(out, off, color, kind = 'ext', two = false, rough = null, metal = null) {
   out.fill(0, off, off + PT * 4);
   out[off + 3] = 1; // (has a normal: the vertex's)
   out[off + 7] = KIND[kind] ?? KIND.ext;
@@ -27,6 +28,7 @@ export function writeGlbRecord(out, off, color, kind = 'ext', two = false) {
   out[off + 14] = 1; out[off + 15] = 1; // (ln: unused; sh 1)
   out[off + 27] = FLAG.HASN | FLAG.GLB | (two ? FLAG.TWO : FLAG.CULL);
   out[off + 28] = -1; out[off + 29] = 1; // (no texture, one level)
+  if (rough != null && Number.isFinite(rough)) { out[off + 42] = 1 + Math.max(0, Math.min(1, rough)); out[off + 43] = Number.isFinite(metal) ? Math.max(0, Math.min(1, metal)) : 0; }
 }
 
 /** A unit vector as two numbers in -1..1 (octahedral): gpu-models.js octEncode, which the shader's octDecode undoes. */

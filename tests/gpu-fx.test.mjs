@@ -55,6 +55,7 @@ test('the particle list is the processor\'s own projection: the speeder\'s cues 
 });
 
 test('the burns\' discs (render.js plumes) are the same through the list: the card projects them, toBlend gives the processor\'s own', () => {
+  SpaceRenderer.oldTrails = true; // (2026-12-31: the card's trail is engine-trail.js's ribbons now, tests/engine-trail.test.mjs; the old puffs, kept behind this switch, are what this parity is about)
   const m = { mesh: 'skiff', p: [0, 0, 0.03], f: [0, 0, -1], r: [-1, 0, 0], u: [0, 1, 0], burnK: 1, id: 'a' };
   const mk = (extra) => { const R = new SpaceRenderer(); Object.assign(R, { R: stub(), ...extra }); R.plumes({ cam, t: 3, models: [m] }); R.plumes({ cam, t: 3.05, models: [m] }); return R; };
   const A = mk({ BL: new BlendList() }), L = new FxList(); L.begin(cam, W0, H0, F0);
@@ -63,6 +64,7 @@ test('the burns\' discs (render.js plumes) are the same through the list: the ca
   assert.equal(BL.nd, A.BL.nd);
   for (let i = 0; i < BL.nd * 8; i++) assert.ok(Math.abs(A.BL.discs[i] - BL.discs[i]) < 1e-3, `disc field ${i}`);
   assert.equal(B.R.color.every((v) => v === 0), true, 'nothing drawn on the raster itself');
+  SpaceRenderer.oldTrails = false; // (back to the game's: see above)
 });
 
 test('nothing in a particle is the picture\'s size: the same world at twice the render scale lands twice as far from the middle, twice as wide', () => {

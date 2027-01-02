@@ -4,10 +4,12 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
-import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS, SMOKE_VS, SMOKE_FS, HAZE_VS, HAZE_FS } from './gpu-fx-glsl.js';
+import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS, SMOKE_VS, SMOKE_FS, HAZE_VS, HAZE_FS, RIBBON_VS, RIBBON_FS } from './gpu-fx-glsl.js';
+import { TRAIL } from './engine-trail.js';
 import { FX, GLOW_HDR } from './gpu-fx.js';
 import { SMOKE, sortBack, obscure } from './race-smoke.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { ENGINE } from '../render/gpu/state-cache.js';
 import { sizedPair } from '../render/gpu/size-pair.js';
 
 const MAX_FAILS = 3;
@@ -17,11 +19,11 @@ export class GpuFx {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (dev.zMode !== 'float') throw new Error('the effects want float render targets');
     this.prog = {};
-    for (const [n, vs, fs] of [['disc', DISC_VS, DISC_FS], ['line', LINE_VS, LINE_FS], ['ring', RING_VS, RING_FS], ['smoke', SMOKE_VS, SMOKE_FS], ['haze', HAZE_VS, HAZE_FS]]) {
+    for (const [n, vs, fs] of [['disc', DISC_VS, DISC_FS], ['line', LINE_VS, LINE_FS], ['ring', RING_VS, RING_FS], ['smoke', SMOKE_VS, SMOKE_FS], ['haze', HAZE_VS, HAZE_FS], ['ribbon', RIBBON_VS, RIBBON_FS]]) {
       const p = build(gl, vs, fs, dev.zMode, `fx ${n}`);
       gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 0);
       if (n === 'haze') for (const [k, v] of [['uBg', 1], ['uD0', 2], ['uD1', 3]]) gl.uniform1i(gl.getUniformLocation(p, k), v);
-      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU') } };
+      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU'), amb: gl.getUniformLocation(p, 'uAmb'), ps: gl.getUniformLocation(p, 'uPs'), fog: gl.getUniformLocation(p, 'uFog') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -34,14 +36,40 @@ export class GpuFx {
     gl.bindVertexArray(this.smokeVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.smokeBuf);
     for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(i, 1); }
     gl.bindVertexArray(null);
-    this.last = { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0 };
+    // the trails' ribbons (engine-trail.js): six vec4 an instance, one buffer made once at the most a frame holds, written in place
+    this.ribBuf = gl.createBuffer(); this.ribVao = gl.createVertexArray();
+    gl.bindVertexArray(this.ribVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ribBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, TRAIL.floats * 4 * Math.max(TRAIL.ribbons.glow, TRAIL.ribbons.smoke), gl.DYNAMIC_DRAW);
+    for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, TRAIL.floats * 4, i * 16); gl.vertexAttribDivisor(i, 1); }
+    gl.bindVertexArray(null);
+    this.psU = new Float32Array(16);
+    this.last = { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0, ribbons: 0 };
+  }
+  /** The trails' ribbons of one kind (0 the glow, 1 the smoke) drawn into the frame (the blend already set: added, or laid over where the alpha says). Returns the bytes sent. */
+  ribbons(list, kind, set) {
+    const gl = this.gl, n = kind ? list.nsm : list.ngl, A = kind ? list.Rsm : list.Rgl, P = this.prog.ribbon, v = list.view, L = list.trailLight, F = v.f, R = v.r, U = v.u;
+    if (!n) return 0;
+    gl.bindVertexArray(this.ribVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ribBuf);
+    set(P);
+    const eye = (d) => [d[0] * R[0] + d[1] * R[1] + d[2] * R[2], d[0] * U[0] + d[1] * U[1] + d[2] * U[2], d[0] * F[0] + d[1] * F[1] + d[2] * F[2]];
+    gl.uniform4fv(P.u.fog, L && L.fog ? L.fog : [0, 0, 0, 0]);
+    if (kind && L) {
+      gl.uniform3fv(P.u.sunV, eye(L.sun)); gl.uniform4fv(P.u.sunC, L.sunC); gl.uniform3fv(P.u.amb, L.amb);
+      const S = this.psU; S.fill(0);
+      for (let i = 0; i < Math.min(2, L.ps.length); i++) { const e = eye(L.ps[i].D), o = i * 8; S[o] = e[0]; S[o + 1] = e[1]; S[o + 2] = e[2]; S[o + 3] = 1; S[o + 4] = L.ps[i].rgb[0]; S[o + 5] = L.ps[i].rgb[1]; S[o + 6] = L.ps[i].rgb[2]; }
+      gl.uniform4fv(P.u.ps, S);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, A, 0, n * TRAIL.floats);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (TRAIL.sub + 1), n);
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    return n * TRAIL.floats * 4;
   }
   /** The list's particles added into the frame by depth (list: gpu-fx.js FxList). True once laid in; false (the frame untouched but for what is committed) where the card is lost or failed. */
   particles(list) {
     if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     try {
-      if (list.nd || list.nl || list.nr) this.draw(list);
-      else this.last = { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0 };
+      if (list.nd || list.nl || list.nr || list.ngl || list.nsm) this.draw(list);
+      else this.last = { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0, ribbons: 0 };
       if (list.ns) this.smoke(list);
       this.fails = 0; gpuOk(); return true;
     } catch (e) {
@@ -64,7 +92,7 @@ export class GpuFx {
     const set = (P) => { gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale ?? v.W / 320); gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u); };
     if (list.nr) {
       // (the rings first: the orbit lines and the wells' shells are mixed in under the light the rest adds)
-      const data = new Float32Array(list.Rg.subarray(0, list.nr * FX.ringFloats));
+      const data = this.f32(list.Rg, list.nr * FX.ringFloats);
       let top = 8;
       for (let i = 0; i < list.nr; i++) top = Math.max(top, list.Rg[i * FX.ringFloats + 11]);
       gl.bindVertexArray(this.ringVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ringBuf);
@@ -72,27 +100,45 @@ export class GpuFx {
       gl.drawArraysInstanced(gl.LINES, 0, 2 * top, list.nr); draws++;
       gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     }
+    if (list.nsm) { bytes += this.ribbons(list, 1, set); draws++; } // (the trails' smoke under the burns' light)
     if (list.nd) {
-      const data = new Float32Array(list.D.subarray(0, list.nd * FX.floats));
+      const data = this.f32(list.D, list.nd * FX.floats);
       set(this.prog.disc); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       const screen = Fr.colorMode === 'hdr' && GLOW_HDR.screen; // (the float frame: the discs as light that saturates at white, dst + src (1 - dst): gpu-fx.js GLOW_HDR)
       if (screen) gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.nd); draws++;
       if (screen) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     }
+    if (list.ngl) { // (the boost's glowing trail, added; on the float frame saturating at white as the discs do: gpu-fx.js GLOW_HDR, no bloom starbursts from it)
+      const screen = Fr.colorMode === 'hdr' && GLOW_HDR.screen;
+      if (screen) gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
+      bytes += this.ribbons(list, 0, set); draws++;
+      if (screen) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    }
     if (list.nl) {
-      const data = new Float32Array(list.L.subarray(0, list.nl * FX.floats));
+      const data = this.f32(list.L, list.nl * FX.floats);
       set(this.prog.line); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       gl.drawArraysInstanced(gl.LINES, 0, 2, list.nl); draws++;
     }
     gl.disable(gl.BLEND);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindVertexArray(null);
-    Fr.counts.uploads++; Fr.counts.px += list.nd + list.nl + list.nr;
+    Fr.counts.uploads++; Fr.counts.px += list.nd + list.nl + list.nr + (list.ngl || 0) + (list.nsm || 0);
     Fr.commit();
-    this.last = { rings: list.nr, discs: list.nd, lines: list.nl, draws, bytes };
-    const err = glError(this, gl, `fx|${Fr.w}x${Fr.h}|${list.nr > 0}${list.nd > 0}${list.nl > 0}`);
+    this.last = { rings: list.nr, discs: list.nd, lines: list.nl, draws, bytes, ribbons: (list.ngl || 0) + (list.nsm || 0) };
+    const err = glError(this, gl, `fx|${Fr.w}x${Fr.h}|${list.nr > 0}${list.nd > 0 || (list.ngl || 0) + (list.nsm || 0) > 0}${list.nl > 0}`); // (the trails' ribbons with the discs in the key: a trail lingering after its burn is no new key of eight more asks; warm() draws both kinds once)
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the effects`);
+  }
+  /**
+   * A list's first n numbers as float32 for bufferData: a new array each time (as it was), or with ENGINE.streams (state-cache.js) a view of one scratch array kept from frame to frame (bufferData copies
+   * at the call, so the next list may reuse it): the same floats, no garbage a frame.
+   */
+  f32(list, n) {
+    if (!ENGINE.streams) return new Float32Array(list.subarray(0, n));
+    if (!this.scratch || this.scratch.length < n) this.scratch = new Float32Array(Math.max(1024, 1 << Math.ceil(Math.log2(Math.max(1, n)))));
+    const a = this.scratch.subarray(0, n);
+    a.set(list.subarray(0, n));
+    return a;
   }
   /** The density target (two half-float textures, the picture's size in retro pixels over the render scale), made for this size. */
   densityTarget(w, h) {
@@ -169,6 +215,9 @@ export class GpuFx {
     const R = { w: 1, h: 1, buf: new ArrayBuffer(4), depth: new Float32Array(1) };
     Fr.upload(R);
     const l = { nd: 1, nl: 1, nr: 1, ns: 1, S: new Float64Array([0, 0, 10, 1, 200, 200, 200, 0.5, 1, 0.3, 0, 0]), sun: null, D: new Float64Array(12), L: new Float64Array(12), Rg: new Float64Array(16), view: { W: 1, H: 1, FOCAL: 1, scale: 1, f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] } };
+    l.Rgl = new Float32Array(TRAIL.floats); l.Rsm = new Float32Array(TRAIL.floats); l.ngl = 1; l.nsm = 1;
+    for (const A of [l.Rgl, l.Rsm]) A.set([0, 0, 8, 0, 0, 0, 9, 1, 0, 0, 11, 1, 0, 0, 12, 0, 200, 200, 200, A === l.Rsm ? 1 : 0, 0, 2, 0.4, 0.5]);
+    l.trailLight = { sun: [0, 0, 1], sunC: [1, 1, 1, 1], amb: [0, 0, 0], ps: [], fog: [0.5, 0.5, 0.5, 300] };
     l.D.set([0, 0, 10, 1, 0, 0, 0, 0, 0.4, 70, 0.6, 1.6]); l.L.set([0, 0, 10, 1, 0, 0, 12, 0, 0, 0, 0, 0.5]); l.Rg.set([0, 0, 10, 0.5, 1, 0, 0, 0, 0, 1, 0, 8, 255, 255, 255, 0.1]);
     this.draw(l); this.smoke(l);
     Fr.where = 'cpu';

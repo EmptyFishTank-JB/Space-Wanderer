@@ -120,7 +120,7 @@ const PACKED = {
   'src/flight/gpu-city-draw.js': ['src/flight/gpu-city-draw.js'], 'src/flight/gpu-city-life-draw.js': ['src/flight/gpu-city-life-draw.js'], 'src/flight/gpu-sky.js': ['src/flight/gpu-sky.js'],
   'src/flight/gpu-terrain-glsl.js': ['src/flight/gpu-terrain-draw.js'], 'src/flight/gpu-air-glsl.js': ['src/flight/gpu-air-draw.js'], 'src/flight/gpu-air-hd-glsl.js': ['src/flight/gpu-air-hd.js'],
   'src/flight/gpu-grid-glsl.js': ['src/flight/gpu-grid-draw.js'], 'src/flight/gpu-lights-glsl.js': ['src/flight/gpu-lights-draw.js'], 'src/render/gpu/compose-gl.js': ['src/render/gpu/compose-gl.js'],
-  'src/render/gpu/post-gl.js': ['src/render/gpu/post-gl.js'],
+  'src/render/gpu/post-gl.js': ['src/render/gpu/post-gl.js'], 'src/flight/gpu-ring-rocks-glsl.js': ['src/flight/gpu-ring-rocks-draw.js'],
 };
 const KEPT = {
   'src/render/gpu/frame-pack.js': 'the unpack\'s source: built as two one-output programs (keepOnly)',
@@ -135,6 +135,7 @@ const KEPT = {
   'src/flight/gpu-terrain-materials.js': 'the materials\' bake: its own two targets, small, once a material',
   'src/render/gpu/haze-gl.js': 'the territory haze\'s accumulation: its own two targets, blended, under 1,000 characters',
   'src/walk/interior-gl.js': 'the walk\'s interior (1,800 characters): drawn in the loading screen',
+  'src/render/gpu/taa-gl.js': 'the temporal AA (new with the 2027-01-02 merge): its resolve writes three targets (color, depth, history: 8,000 characters), its sharpen two (900); built ahead in the loading screen but not drawn there: a TODO to draw them once in its warm-up (docs/TODO.md)',
 };
 test('every shader file with a second output is packed where it is drawn, or kept with its reason', () => {
   const files = [];

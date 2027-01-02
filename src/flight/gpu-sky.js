@@ -7,6 +7,7 @@ import { build, VS } from '../render/gpu/compose-gl.js';
 import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { AIR_GLSL, AIR, G } from '../render/scatter.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { ENGINE } from '../render/gpu/state-cache.js';
 
 /** Floats a point: its direction (or, for a screen one, its pixel) and amplitude; its color and whether it is a screen one; its pixel offset. */
 export const SKY_FLOATS = 12;
@@ -132,6 +133,21 @@ export class GpuSky {
     this.nebA = new Float32Array(MAX_NEBULAE * 4); this.nebC = new Float32Array(MAX_NEBULAE * 4);
     this.last = null;
   }
+  /**
+   * The moving points into B's buffer without a new array or a new buffer each frame (ENGINE.streams, state-cache.js): copied into a scratch array kept from frame to frame and sent with
+   * bufferSubData into storage that grows (by doubling) only when they outgrow it. The draw reads the first B.n records, the same floats as before: the same pixels.
+   */
+  stream(B, list) {
+    const gl = this.gl, n = list.length;
+    if (!this.scratch || this.scratch.length < n) this.scratch = new Float32Array(Math.max(4096, 1 << Math.ceil(Math.log2(n))));
+    const a = this.scratch;
+    for (let i = 0; i < n; i++) a[i] = list[i];
+    gl.bindBuffer(gl.ARRAY_BUFFER, B.buf);
+    if ((B.cap || 0) < a.length) { gl.bufferData(gl.ARRAY_BUFFER, a.byteLength, gl.DYNAMIC_DRAW); B.cap = a.length; }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, a, 0, n);
+    B.n = n / SKY_FLOATS;
+    this.streamed = (this.streamed || 0) + n * 4;
+  }
   get usable() { return this.fails < 3 && !this.dev.lost && this.dev.generation === this.gen && !this.gl.isContextLost(); }
   /**
    * The sky into the frame F (all of it, colors and depth: nothing is carried over, nothing sent up). s: { W, H, FOCAL, f, r, u, air: null | { up, L, c, k, fs }, nebulae: [{ x, y, rad, a, c, seed }],
@@ -173,9 +189,9 @@ export class GpuSky {
       gl.useProgram(this.pt);
       gl.uniform4f(this.pu.uView, s.W, s.H, s.FOCAL, s.dim);
       gl.uniform3fv(this.pu.uF, s.f); gl.uniform3fv(this.pu.uR, s.r); gl.uniform3fv(this.pu.uU, s.u);
-      const set = (B, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, B.buf); gl.bufferData(gl.ARRAY_BUFFER, data, B === this.fixed ? gl.STATIC_DRAW : gl.STREAM_DRAW); B.n = data.length / SKY_FLOATS; bytes += data.byteLength; };
+      const set = (B, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, B.buf); gl.bufferData(gl.ARRAY_BUFFER, data, B === this.fixed ? gl.STATIC_DRAW : gl.STREAM_DRAW); B.n = data.length / SKY_FLOATS; B.cap = 0; bytes += data.byteLength; };
       if (s.key !== this.fixed.key) { set(this.fixed, s.fixed()); this.fixed.key = s.key; }
-      if (s.moving.length) set(this.moving, new Float32Array(s.moving)); else this.moving.n = 0;
+      if (s.moving.length && ENGINE.streams) this.stream(this.moving, s.moving); else if (s.moving.length) set(this.moving, new Float32Array(s.moving)); else this.moving.n = 0;
       const fk = s.fixedK ?? 1; // (the stars and band left out where another pass draws them: Continuum's jump, gpu-jump-draw.js)
       for (const B of [this.fixed, this.moving]) {
         if (!B.n || (B === this.fixed && fk <= 0.001)) continue;
@@ -187,7 +203,8 @@ export class GpuSky {
     }
     gl.bindVertexArray(null);
     F.commit();
-    this.last = { points, nebulae: nn, bytes };
+    this.last = { points, nebulae: nn, bytes: bytes + (this.streamed || 0) };
+    this.streamed = 0;
     const err = glError(this, gl, `${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the sky`);
   }

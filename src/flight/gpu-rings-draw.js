@@ -12,6 +12,24 @@ import { buildProgram } from '../render/gpu/shader-build.js';
 import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { RING_VS, RING_FS } from './gpu-rings-glsl.js';
 import { packRing, packProfile, PROF_W, RING_FLOATS } from './gpu-rings.js';
+import { cardGeom, ringThickKm } from './ring-structure.js';
+import { ringMix, iceOf } from './ring-matter.js';
+
+/**
+ * The card's own look for the rings (docs/ring-rocks/README.md): a generated ring (and Mavis 1102's) drawn with its made band and gap table (ring-structure.js:
+ * its divisions, gaps, ringlets and colors across the radius), the ice's sparkle close up and the haze of the layer from inside it. ?ringlook=0: the sheet as
+ * the processor draws it (the noise bands), for comparing.
+ */
+export const RING_LOOK = { made: !/[?&]ringlook=0\b/.test((typeof location !== 'undefined' && location.search) || '') };
+const looks = new WeakMap();
+/** The plan as the card draws it: the made geometry, the block's extra slot (gpu-rings.js HEAD.EXTRA: thickness, ice, the eye's height, on). */
+export function cardPlan(plan) {
+  if (!RING_LOOK.made) return plan;
+  const S = plan.S, G = S.ring;
+  let C = looks.get(G);
+  if (!C) { C = { G: cardGeom(G), thick: ringThickKm({ geom: G }), ice: iceOf(ringMix({ body: S.b, tint: G.tint || [200, 190, 175] }, null)) }; looks.set(G, C); }
+  return { ...plan, S: { ...S, ring: C.G }, extra: [C.thick, C.ice, S.ocA || 0, 1] };
+}
 
 /** The shader's samplers and the units they're bound to (high ones: no other pass binds them, and each draw binds them afresh). */
 export const SAMPLERS = { uColor: 8, uZ: 9, uProf: 10 };
@@ -48,8 +66,8 @@ export class GpuRings {
    * src/render/gpu/frame.js), within box (the pass's own, which holds plan.box: pixels outside it go through as they are): a
    * pass of the frame's own, reading the newest slot and committing the next. view: { W, H, FOCAL, cam }. Throws on an error.
    */
-  over(F, plan, view, box = plan.box) {
-    const gl = this.gl, prof = packProfile(plan.S.ring);
+  over(F, plan0, view, box = plan0.box) {
+    const plan = cardPlan(plan0), gl = this.gl, prof = packProfile(plan.S.ring);
     if (this.profFor !== prof) {
       gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uProf);
       gl.bindTexture(gl.TEXTURE_2D, this.prof);

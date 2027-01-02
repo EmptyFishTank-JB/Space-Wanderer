@@ -6,6 +6,7 @@
 // occlusion, a layer a species-variant of two texture arrays; a few layers a frame until all are done (a species-variant not baked yet is drawn at its level 2 instead).
 import { onSystemLeft } from '../render/resource-life.js';
 import { gpuDevice, gpuMade, gpuFeatureOn } from '../render/gpu/context.js';
+import { residency, texBytes } from '../render/gpu/residency.js';
 import { withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
 import { framePassFs, packOn } from '../render/gpu/frame-pack.js';
@@ -87,6 +88,7 @@ export class GpuFlora {
       return t;
     };
     this.impC = arr(FLORA_UNITS.uImpC); this.impN = arr(FLORA_UNITS.uImpN);
+    residency.add('flora impostors', { category: 'targets', bytes: 2 * texBytes(gl.RGBA8, IMP_SIZE, IMP_SIZE, nSV, levels), pinned: true }); // (reported: residency.js)
     this.fbo = gl.createFramebuffer();
     this.depthRb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.depthRb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, IMP_SIZE, IMP_SIZE);

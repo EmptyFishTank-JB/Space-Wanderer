@@ -535,7 +535,12 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
 - **Anti-aliasing**: FXAA finds the hard steps in the finished picture and blends across them, more toward the ends
   of a long shallow edge, so a staircase becomes a slope (a few milliseconds; it softens a little). SSAA 2X draws the
   3D at twice the render scale each way (4× at most) and averages it down: the smoothest edges, at up to four times
-  the drawing.
+  the drawing. TAA (the card, the flight's views) turns the camera by a fraction of a pixel each frame and rebuilds each pixel from the frames
+  before, carried along by the depth and by the ships', stations' and worlds' own moves: smooth edges and no crawling for two small passes; at 1X
+  only the shimmer is calmed, the pixels kept hard. Walking, FXAA in its place. `docs/taa/README.md`.
+- **Render scale's FROM choices** (1.5X FROM 1X, 2X FROM 1X; 4X and 6X FROM 2X and 3X once those scales are enabled): temporal upscaling, the
+  flight's views drawn at half the scale and rebuilt at the full one from the jittered frames before (a quarter of the pixels drawn). `?rscale=6&taau=0.5`
+  measures it at any scale. `docs/taa/README.md`.
 - **Bloom**: bright lights (lamps, the drives' plumes, a sun, a lit window) glow into what's around them; LOW only the
   brightest, HIGH wider and stronger. A lamp a single pixel wide still glows.
 - **Fog and haze**: GROUND is the haze as it always was, on the ground only, a step of color for each of its
@@ -3785,6 +3790,16 @@ so it flares as you accelerate or brake and dies down when you coast; the
 other ships' follow their throttles. The plumes come out of each hull's own
 exhausts: the survey ship's nozzles, each shipyard ship's engines, the
 Latchwing's swiveling drives. Gravity drive has its own look and no burn.
+
+With the graphics card drawing (GPU renderer), the trail is one continuous
+ribbon from each cluster of nozzles (the survey ship's two banks of twelve
+leave one each), whatever the speed or the frame rate (`src/flight/engine-trail.js`,
+`docs/trails/README.md`). Boosting, or in a Redline Burn, it is a hot glow,
+white near the nozzles and blue along it, gone in under a second. Always, the
+burn leaves a smoke lit by the star and the worlds' light rather than glowing:
+in vacuum faint and gone in about a second; in cold air (anywhere in a giant's
+air, high up in a world's) a contrail that shows a moment behind the nozzles,
+lingers up to 14 seconds, widens and softens. The processor keeps its puffs.
 
 Heat matters in a fight: the guns, the boost and a shield cell all heat the
 ship, and past full heat the hull burns. The utility mounts (four on the

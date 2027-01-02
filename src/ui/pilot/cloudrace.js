@@ -186,7 +186,7 @@ export function cloudRaceOps(pl) {
       const P = world(r.p);
       if (!near(P, 30)) continue;
       const f = worldDir(r.fwd), rr = v3.norm(v3.cross(up, f)), u = v3.cross(f, rr), cls = CLASSES.find((c) => c.id === r.ship) || CLASSES[1];
-      out.push({ id: `cloudrival:${r.id}`, mesh: 'npc', cls, p: P, f, r: rr, u, thrust: r.boostT > 0 ? 1 : 0.7, flash: r.slowT > 0 ? 0.5 : 0 });
+      out.push({ id: `cloudrival:${r.id}`, mesh: 'npc', cls, p: P, f, r: rr, u, thrust: r.boostT > 0 ? 1 : 0.7, boost: r.boostT > 0, flash: r.slowT > 0 ? 0.5 : 0 });
     }
     if (R.phase === 'run') for (const c of cellsAt(track, R.t)) {
       if (c.phase === 'quiet') continue;

@@ -12,6 +12,7 @@
 //     --profile out.cpuprofile   (with --step) a V8 sampling profile (CDP, 0.5 ms) of that step only; rank it with `node tools/profile-summary.mjs out.cpuprofile --frame-only --game`
 //     --inspect "expr"   (with --step) after that step, print JSON of the page expression (e.g. "window.__pilot.dev.stats().gpuSea") a few times, a second apart
 //     --report             write <out>/README.md's tables (numbers.json is merged from the renderers run so far)
+//     --storage JSON       settings put in the page's storage before it loads ({ key: value }; an object value is merged into the key's JSON), e.g. '{"space-wanderer.graphics": {"aa": "taa"}}'
 //
 // What is scripted and what is not: the ship starts in gravitational cruise over Earth (the system's arrival puts it in gravitational cruise; the start is set up 30,000 km above the
 // landing site, the one placement of the run), then every later move is through keys (gravitational cruise, the drop and glide the game does by itself, the gear, the thrusters, the
@@ -45,6 +46,8 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(realGpu() ? launchOptions(true) : { args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } });
 await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } });
+// (--storage '{"key": value, ...}': settings put in the page's storage before it loads, e.g. '{"space-wanderer.graphics": {"aa": "taa"}}' (an object is merged into what is there): a run with them)
+if (opt('--storage', '')) await ctx.addInitScript((S) => { try { for (const [k, v] of Object.entries(S)) { const was = typeof v === 'object' ? JSON.parse(localStorage.getItem(k) || '{}') : null; localStorage.setItem(k, typeof v === 'object' ? JSON.stringify({ ...was, ...v }) : String(v)); } } catch { /* fine */ } }, JSON.parse(opt('--storage', '{}')));
 // The frame's JS-side time (what transfers to a real card): every requestAnimationFrame callback is timed, minus the calls that make the page wait for the card (SwiftShader draws
 // inside them, a real card does not): drawImage of the card's canvas, getError, finish, readPixels, ... (the same set tools/scene-perf.mjs leaves out). Kept as window.__gold.js.
 await ctx.addInitScript(() => {
