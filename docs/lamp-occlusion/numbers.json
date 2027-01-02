@@ -1,0 +1,137 @@
+{
+ "card": "SwiftShader (software)",
+ "navPhase": 1,
+ "under": {
+  "diff": [
+   {
+    "px16": 0,
+    "meanLuma": [
+     42.96,
+     42.96
+    ]
+   },
+   {
+    "px16": 0,
+    "meanLuma": [
+     35.25,
+     35.25
+    ]
+   },
+   {
+    "px16": 0,
+    "meanLuma": [
+     14.93,
+     14.93
+    ]
+   }
+  ],
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 33
+  },
+  "ms": {
+   "before": 90.6,
+   "after": 92
+  }
+ },
+ "behind": {
+  "diff": [
+   {
+    "px16": 0,
+    "meanLuma": [
+     68.51,
+     68.51
+    ]
+   },
+   {
+    "px16": 165,
+    "meanLuma": [
+     104.42,
+     104.2
+    ]
+   },
+   {
+    "px16": 1053,
+    "meanLuma": [
+     119.91,
+     119.1
+    ]
+   }
+  ],
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 33
+  },
+  "ms": {
+   "before": 164.5,
+   "after": 147.6
+  }
+ },
+ "cockpit": {
+  "diff": [
+   {
+    "px16": 58,
+    "meanLuma": [
+     71.35,
+     71.29
+    ]
+   },
+   {
+    "px16": 0,
+    "meanLuma": [
+     53.63,
+     53.63
+    ]
+   },
+   {
+    "px16": 0,
+    "meanLuma": [
+     55.87,
+     55.87
+    ]
+   }
+  ],
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 33
+  }
+ },
+ "chase": {
+  "diff": [
+   {
+    "px16": 5515,
+    "meanLuma": [
+     149.7,
+     144.95
+    ]
+   },
+   {
+    "px16": 12237,
+    "meanLuma": [
+     126.88,
+     114.02
+    ]
+   },
+   {
+    "px16": 1449,
+    "meanLuma": [
+     57.56,
+     56.49
+    ]
+   }
+  ],
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 33
+  },
+  "ms": {
+   "before": 102.6,
+   "after": 128
+  }
+ },
+ "preset": "HIGH"
+}

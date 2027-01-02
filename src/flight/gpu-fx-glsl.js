@@ -1,7 +1,8 @@
 // A race's particles on the graphics card (GLSL ES 3.00, WebGL2): gpu-fx.js's FxList drawn into the one GPU frame. The vertex shaders project each particle from its eye-relative meters with the camera's
 // axes (uniforms: nothing is 320 x 180, a second eye is another set of uniforms), the fragment shaders add its light where the frame's depth is no nearer than the particle's (the blend layer's own
 // arithmetic: a disc's radial falloff 1 - q, a line's whole levels floor(c w)).
-import { HALO, FX } from './gpu-fx.js';
+import { HALO, HALO_OCC, FX } from './gpu-fx.js';
+import { TRAIL } from './engine-trail.js';
 import { GLSL_LIGHT, SEA_LAMP } from './lighting.js';
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 export const FX_HEAD = `#version 300 es
@@ -17,10 +18,25 @@ uniform vec3 uF, uR, uU;
 export const DISC_VS = `${FX_HEAD}
 layout(location = 0) in vec4 aA; // dx, dy, dz (m from the eye), radius (m)
 layout(location = 1) in vec4 aB; // r, g, b, amplitude
-layout(location = 2) in vec4 aC; // zMin, cap, thr, mulK   (a halo: cap < 0, its ceiling in render-scale pixels; thr its floor)
+layout(location = 2) in vec4 aC; // zMin, cap, thr, mulK   (a halo: cap < 0, its ceiling in render-scale pixels; thr its floor; mulK 1: the occlusion test)
 flat out vec4 vA;
 flat out vec4 vB;
 flat out float vH;
+// how much of a lamp is seen, from the frame's depth at its point (gpu-fx.js haloSeen, the same arithmetic): a 3 x 3 tent of taps a game pixel apart
+float haloSeen(vec2 s, float z, float size) {
+  float st = max(1.0, floor(uView.w + 0.5)), m = ${f(HALO_OCC.m0)} + size * ${f(HALO_OCC.mSize)} + ${f(HALO_OCC.px)} * z * uView.w / uView.z;
+  vec2 b = floor(s / st) * st;
+  ivec2 hiP = ivec2(uView.xy) - 1;
+  float sum = 0.0, seen = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 t = b + vec2(float(i), float(j)) * st + st * 0.5;
+    float w = max(0.0, 1.5 - abs(t.x - s.x) / st) * max(0.0, 1.5 - abs(t.y - s.y) / st);
+    if (w <= 0.0) continue;
+    float iz = zDecode(texelFetch(uBaseZ, clamp(ivec2(floor(t)), ivec2(0), hiP), 0)), zs = iz > 0.0 ? 1.0 / iz : 1e9;
+    sum += w; seen += w * clamp((zs - (z - 2.0 * m)) / m, 0.0, 1.0);
+  }
+  return sum > 0.0 ? seen / sum : 1.0;
+}
 void main() {
   vec3 d = aA.xyz;
   float z = dot(d, uF);
@@ -29,6 +45,7 @@ void main() {
   bool halo = aC.y < 0.0;
   float pr = halo ? clamp(uView.z * ${f(HALO.reach)} * aA.w / z, aC.z * uView.w, -aC.y * uView.w) : min(aC.y, uView.z * aA.w / z);
   float rr = halo ? pr : max(aC.z, pr), amp = !halo && pr < aC.z ? aB.w * pr * aC.w : aB.w;
+  if (halo && aC.w > 0.5) { amp *= haloSeen(s, z, aA.w); if (amp < ${f(HALO.min)}) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); vA = vec4(0.0); vB = vec4(0.0); vH = 0.0; return; } } // (a lamp behind a hull, a station, the cockpit's frame: no halo)
   vec2 lo = max(floor(s - rr), 0.0), hi = min(ceil(s + rr) + 1.0, uView.xy);
   vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)), p = mix(lo, hi, c);
   gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
@@ -47,7 +64,7 @@ void main() {
   if (zDecode(texelFetch(uBaseZ, P, 0)) > vA.w) discard;
   float w = vH > 0.5 ? vB.x * (1.0 - q) * (1.0 - q) / (1.0 + 3.0 * q) : vB.x * (1.0 - q);
   if (vH > 0.5 && (q >= 1.0 || w < ${f(HALO.min)})) discard; // (a halo's rim reaches 0 and its faint end is dropped, as the processor's loop does)
-  oColor = vec4(floor(vB.yzw * w) / 255.0, 0.0);
+  oColor = vec4(min(floor(vB.yzw * w) / 255.0, vec3(1.0)), 0.0); // (at most white: the byte frame clamps there anyway, and the float frame's screen blend (GLOW_HDR) wants a disc's light in 0..1)
 }`;
 /** A line: two vertices, cut at the near plane, projected, drawn one pixel wide with its depth and weight running along it (w = 1: linear on the screen, as the processor's steps are). */
 export const LINE_VS = `${FX_HEAD}
@@ -239,4 +256,97 @@ void main() {
   vec3 bg = texelFetch(uBg, clamp(ivec2((cell + 0.5) * blk + wob), ivec2(0), sz - 1), 0).rgb;
   vec3 haze = d0.rgb / d0.a * (1.0 - 0.3 * op); // (darker where it is thick)
   oColor = vec4(mix(bg, haze, op), 1.0);
+}`;
+
+/**
+ * The drives' trails (engine-trail.js): one instance a span between two samples, drawn as a strip of TRAIL.sub pieces along a Catmull-Rom spline through the span's two points with its neighbors for the
+ * tangents (so the spans join with one tangent and one width: the ribbon is one smooth piece at any speed), turned about the spline to face the eye, never narrower than TRAIL.minPx retro pixels (a
+ * thinner one drawn wider and fainter, its light kept). Real clip coordinates (w = z): a span that passes the eye is cut at the near plane by the card, not bent. Kind 0, the glow: added, white at its
+ * core while fresh, its color across the rest. Kind 1, the smoke: laid over (premultiplied), lit as a soft cylinder by the star (wrapped, translucent, brighter seen toward the star) and the
+ * worlds' light, its billows fixed along the length it was laid, its edges ragged.
+ */
+export const RIBBON_VS = `${FX_HEAD}
+layout(location = 0) in vec4 a0; // P0 (the neighbor before), the alpha at P1
+layout(location = 1) in vec4 a1; // P1, its width (m)
+layout(location = 2) in vec4 a2; // P2, its width (m)
+layout(location = 3) in vec4 a3; // P3 (the neighbor after), the alpha at P2
+layout(location = 4) in vec4 a4; // r, g, b, kind
+layout(location = 5) in vec4 a5; // u at P1, u at P2 (m along the run), zMin, seed
+out float vS;     // across: -1 .. 1
+out float vA;     // the alpha here
+out float vU;     // m along the run
+out float vW;     // the width here (m)
+out float vZ;     // depth (m)
+out vec3 vPos;    // eye axes (m)
+out vec3 vSide;   // eye axes, unit
+out float vFogT;  // how much of it shows through the fog (1: none)
+flat out vec4 vC; // rgb (0..255), kind
+flat out float vSeed;
+uniform vec4 uFog; // in a giant's air: the fog's color (0..1) and reach (m); reach 0: none
+vec3 cr(float t) {
+  float t2 = t * t, t3 = t2 * t;
+  return 0.5 * (2.0 * a1.xyz + (a2.xyz - a0.xyz) * t + (2.0 * a0.xyz - 5.0 * a1.xyz + 4.0 * a2.xyz - a3.xyz) * t2 + (3.0 * a1.xyz - a0.xyz - 3.0 * a2.xyz + a3.xyz) * t3);
+}
+vec3 crd(float t) {
+  return 0.5 * ((a2.xyz - a0.xyz) + 2.0 * (2.0 * a0.xyz - 5.0 * a1.xyz + 4.0 * a2.xyz - a3.xyz) * t + 3.0 * (3.0 * a1.xyz - a0.xyz - 3.0 * a2.xyz + a3.xyz) * t * t);
+}
+void main() {
+  int j = gl_VertexID >> 1;
+  float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0, t = float(j) / ${f(TRAIL.sub)};
+  vec3 X = cr(t), T = crd(t);
+  vec3 S = cross(T, X);
+  float sl = length(S);
+  S = sl > 1.0e-9 ? S / sl : normalize(cross(abs(X.y) < 0.9 * length(X) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), X));
+  float w = mix(a1.w, a2.w, t), al = mix(a0.w, a3.w, t);
+  float z = max(dot(X, uF), 0.05);
+  float minW = ${f(TRAIL.minPx)} * 0.5 * uView.w * z / uView.z; // (half the narrowest width: w is the half-width)
+  if (w < minW) { al *= w / minW; w = minW; }
+  vec3 Q = X + S * w * side;
+  vec3 v = vec3(dot(Q, uR), dot(Q, uU), dot(Q, uF));
+  gl_Position = vec4(2.0 * uView.z * v.x / uView.x, -2.0 * uView.z * v.y / uView.y, 2.0 * a5.z - v.z, v.z);
+  vS = side; vA = al; vU = mix(a5.x, a5.y, t); vW = w; vZ = v.z; vPos = v;
+  vSide = vec3(dot(S, uR), dot(S, uU), dot(S, uF));
+  vC = a4; vSeed = a5.w; vFogT = uFog.w > 0.0 ? exp(-length(Q) / uFog.w) : 1.0;
+}`;
+export const RIBBON_FS = `${FX_HEAD}
+uniform vec4 uSunC;   // the star's color, and the share it lights the trail here (eclipsed: less)
+uniform vec3 uSunV;   // toward the star, eye axes
+uniform vec3 uAmb;    // the light from all round (a world's sky inside its air, faint starlight out of it)
+uniform vec4 uPs[4];  // the worlds' light: (direction toward the world, eye axes; on) (rgb relative to the star's; 0), two
+in float vS;
+in float vA;
+in float vU;
+in float vW;
+in float vZ;
+in vec3 vPos;
+in vec3 vSide;
+in float vFogT;
+flat in vec4 vC;
+flat in float vSeed;
+uniform vec4 uFog;
+layout(location = 0) out vec4 oColor;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main() {
+  if (vZ <= 0.0 || zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0)) > 1.0 / vZ) discard;
+  float s = clamp(vS, -1.0, 1.0), s2 = s * s;
+  if (vC.w < 0.5) {
+    // the glow: a soft band of its color, a white core while it is fresh
+    float band = 1.0 - s2, core = pow(band, 6.0) * vA * vA * 2.2;
+    vec3 c = vC.rgb * band * vA + vec3(225.0, 238.0, 255.0) * core * vA;
+    oColor = vec4(c / 255.0 * vFogT, 0.0); // (the fog before it dims its light; the air behind is already there)
+    return;
+  }
+  // the smoke: billows fixed along the run (u, in widths), ragged at its edges
+  vec2 np = vec2(vU / max(vW * 2.4, 0.5), s * 1.3) + vSeed * 37.0;
+  float n = vn(np) * 0.55 + vn(np * 2.2 + 5.1) * 0.3 + vn(np * 4.6 + 2.7) * 0.15;
+  float edge = 1.0 - smoothstep(0.25, 1.0, abs(s) * (1.2 - 0.55 * n));
+  float a = clamp(vA * edge * (0.5 + 1.0 * n), 0.0, 0.92);
+  if (a < 0.002) discard;
+  vec3 vd = normalize(vPos), nrm = normalize(vSide * s - vd * sqrt(max(0.0, 1.0 - s2)));
+  float lit = clamp(dot(nrm, uSunV) * 0.5 + 0.5, 0.0, 1.0), scat = pow(max(dot(vd, uSunV), 0.0), 8.0) * 1.2;
+  vec3 L = uAmb + uSunC.rgb * uSunC.a * (0.85 * lit + scat);
+  for (int i = 0; i < 2; i++) { vec4 D = uPs[2 * i], C = uPs[2 * i + 1]; if (D.w > 0.5) L += C.rgb * clamp(dot(nrm, D.xyz) * 0.5 + 0.5, 0.0, 1.0); }
+  vec3 c = mix(uFog.rgb, vC.rgb / 255.0 * L, vFogT);
+  oColor = vec4(c * a, a);
 }`;

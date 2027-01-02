@@ -115,7 +115,7 @@ test('LOD-safe: every octave of the storms\' noise goes as its cells fall under 
   assert.ok(!/log\(r \+ 0\.0[58]\)/.test(GIANT_FS) && !GIANT_FS.includes('greatFace('), 'no spiral arms on the card');
   assert.ok(GIANT_FS.includes('stormColor(rgb, c.near') && GIANT_FS.includes('chi += chiAt(lat + dLat) - chiAt(lat)'));
   // (the cloud map, which the air reads: compose with the streaks' footprint, as the face's pass has it; it didn't compile without)
-  assert.ok(/compose\(c, bv, fw, abs\(gx\) \+ abs\(gy\), texel, rgb, glow, ridge\)/.test(MAP_FS));
+  assert.ok(/compose\(c, bv, fw, abs\(gxs?\) \+ abs\(gys?\), texel, rgb, glow, ridge\)/.test(MAP_FS));
   assert.ok(MAP_FS.includes('c.pf * 10.0'), 'the puffs towering in the air\'s decks');
 });
 

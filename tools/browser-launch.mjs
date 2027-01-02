@@ -17,13 +17,14 @@ export async function loadChromium() {
   return (await import(url)).chromium;
 }
 
-export function launchOptions(real) {
-  if (!real) return { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
+/** extra: more Chrome switches for a tool's own needs (shader-build-times.mjs: the program caches off, the debug-shaders extension on). */
+export function launchOptions(real, extra = []) {
+  if (!real) return { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...extra] };
   return {
     channel: process.env.SW_BROWSER || 'chrome',
     headless: false,
     args: [`--use-angle=${process.env.SW_ANGLE || 'gl'}`, '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit',
       // (a window another covers, or in the background, goes on drawing: else a tool's screenshots are stale)
-      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion'],
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion', ...extra],
   };
 }

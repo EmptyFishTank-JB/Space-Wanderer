@@ -475,22 +475,26 @@ void main() {
       float sl = length(sdir);
       sdir = sl > 0.0 ? sdir / sl : vec2(0.0);
       float cell = gGp * gScale, kmC = (FP * gScale) * gGp, h0 = c.hv;
-      float ha, hb;
-      bool oa = heightAtPx(pc + vec2(0.5) + sdir * cell, ha), ob = heightAtPx(pc + vec2(0.5) - sdir * cell, hb);
+      // (the two slope taps (q -2, -1) and the six lee taps (q 0..5, while the star is up) in one loop with one call: Direct3D's compiler puts a copy of heightAtPx (27,000 characters) in at
+      // every call it sees: docs/engine/d3d-shaders.md. The same points (+-cell is cell * +-1.0) and the same sums in the same order)
+      float ha = 0.0, hb = 0.0, occ = 0.0, s1l = sqrt(max(0.0, 1.0 - lam * lam)), tanE = lam / max(0.05, s1l);
+      bool oa = false, ob = false;
+      for (int qi = 0; qi < 8; qi++) {
+        int q = qi - 2;
+        if (q >= 0 && !(lam > 0.01)) break;
+        float st = q == -2 ? 1.0 : q == -1 ? -1.0 : TAPS[max(q, 0)], hh;
+        bool ok = heightAtPx(pc + vec2(0.5) + sdir * (cell * st), hh);
+        if (q == -2) { oa = ok; ha = hh; continue; }
+        if (q == -1) { ob = ok; hb = hh; continue; }
+        if (!ok) break;
+        float over = (hh - h0) * 2.5 * 0.5 - st * kmC * tanE;
+        if (over > 0.0) { float oc = over / (st * kmC * tanE * 0.6 + 1e-6); if (oc > occ) occ = oc > 1.0 ? 1.0 : oc; }
+      }
       float slope = oa && ob ? (ha - hb) / (2.0 * kmC) : oa ? (ha - h0) / kmC : ob ? (h0 - hb) / kmC : 0.0;
-      float tilt = clamp(2.5 * slope, -1.2, 1.2), s1l = sqrt(max(0.0, 1.0 - lam * lam));
+      float tilt = clamp(2.5 * slope, -1.2, 1.2);
       float lamR = lam * cos(tilt) + s1l * sin(tilt);
       float rel = clamp((max(0.0, lamR) + 0.04) / (max(0.0, lam) + 0.04), 0.38, 1.5);
-      if (lam > 0.01) {
-        float tanE = lam / max(0.05, s1l), occ = 0.0;
-        for (int q = 0; q < 6; q++) {
-          float st = TAPS[q], hh;
-          if (!heightAtPx(pc + vec2(0.5) + sdir * (cell * st), hh)) break;
-          float over = (hh - h0) * 2.5 * 0.5 - st * kmC * tanE;
-          if (over > 0.0) { float oc = over / (st * kmC * tanE * 0.6 + 1e-6); if (oc > occ) occ = oc > 1.0 ? 1.0 : oc; }
-        }
-        rel *= 1.0 - 0.7 * occ;
-      }
+      if (lam > 0.01) rel *= 1.0 - 0.7 * occ;
       // (the streaks' little ridges, lit from their own slope toward the star)
       float slopeS = (ridge * (gxs * sdir.x + gys * sdir.y)) / FP, ti = slopeS * 2.5, tl = clamp(ti, -1.0, 1.0);
       float s1 = lam < 1.0 && lam > -1.0 ? sqrt(1.0 - lam * lam) : 0.0, t2 = tl * tl;

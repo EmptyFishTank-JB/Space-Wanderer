@@ -8,6 +8,7 @@
 // the rings (the ringed worlds are then the processor's whole, as they were), never the GPU.
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { GpuFrame, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { RING_VS, RING_FS } from './gpu-rings-glsl.js';
 import { packRing, packProfile, PROF_W, RING_FLOATS } from './gpu-rings.js';
 
@@ -15,24 +16,12 @@ import { packRing, packProfile, PROF_W, RING_FLOATS } from './gpu-rings.js';
 export const SAMPLERS = { uColor: 8, uZ: 9, uProf: 10 };
 const BINDING = 3; // (the uniform block's place: the worlds' is 0, the holes' 1, the giants' 2)
 
-function shader(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the rings' shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 export class GpuRings {
   /** On a card (context.js gpuDevice's): its program, block and profile. Throws where they can't be made. */
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, RING_VS, dev.zMode));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, RING_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the rings' shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(RING_VS, dev.zMode), withZ(RING_FS, dev.zMode), `the rings' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Ring'), BINDING);

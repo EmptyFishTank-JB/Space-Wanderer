@@ -53,7 +53,7 @@ The block carries one more vec4 a vortex (`gpu-giant.js STORM_AT`, after the fla
 - **The air from inside** reads the cloud map (`gpu-cloudmap-glsl.js`), which runs the face's own functions, so it has the new storms too: their colors, the puffs towering (+10 in the
   decks' height, as the old wall), the dome raised and the hollow sunk. **The cloud map hadn't compiled since the ripple fix** (2026-12-30): `compose` took the streaks' footprint as
   a new argument and the map's call was left without it, so `CloudMap` threw, `gpu-air-draw.js` caught it (a console warning) and the air was marched without the map. It compiles
-  again (`tests/giant-storm.test.mjs` checks the call); the air reads its map again, as stage 4 made it.
+  again (the same fix landed on main in parallel; `tests/giant-storm.test.mjs` checks the call); the air reads its map again, as stage 4 made it.
 - **What stays**: the weather's own great storm (`greatstorm.js`) is still a cyclone with an eye, an eyewall and spiral bands for the winds, the air's deck cover (`haze.js`: the
   eye clearer, the bands' walls towering) and the lightning. Its place and size are what the map's ring, the lightning and the targets use, and the brief keeps them. Whether the great
   storm's weather should become an anticyclone too (no eye, a dome, its lightning in its collar and wake) is the owner's call.

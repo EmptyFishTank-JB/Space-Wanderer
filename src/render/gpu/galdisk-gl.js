@@ -3,6 +3,7 @@
 // macroPoints) once as a static buffer; a frame of it is then two draw calls and a handful of uniforms, nothing sent up. Made once a
 // context (the map's card, mapgl.js: a lost context makes it again), by the map's one frame (mapgeo-gl.js GeoFrame.macro).
 import { DISK_VS, DISK_FS, POINTS_VS, POINTS_FS, DISK_STEPS, DISK_STEPS_FAINT, FAINT_ALPHA, FIELD_VS, FIELD_FS, FIELD_K } from './galdisk-glsl.js';
+import { buildProgram } from './shader-build.js';
 import { MW, galaxyMap, galaxyModel } from '../../space/milkyway.js';
 import { macroPoints } from '../galmacro.js';
 import { FOC, microTier } from '../../flight/galview.js';
@@ -35,17 +36,7 @@ export function fieldCells(dist) {
 export const pointsGain = (alpha, dist) => (alpha * 190 * Math.min(1, (20000 / dist) ** 0.9)) / 255;
 
 function program(gl, vs, fs, what) {
-  const make = (type, src) => {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the galaxy's ${what} shader: ${gl.getShaderInfoLog(s)}`);
-    return s;
-  };
-  const p = gl.createProgram();
-  gl.attachShader(p, make(gl.VERTEX_SHADER, vs)); gl.attachShader(p, make(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the galaxy's ${what} shader: ${gl.getProgramInfoLog(p)}`);
-  return p;
+  return buildProgram(gl, vs, fs, `the galaxy's ${what} shader`); // (the warm-up's kicked program where it kicked one: shader-build.js)
 }
 const UNIFORMS = ['uTarget', 'uCell', 'uMix', 'uSolD', 'uNear', 'uSteps', 'uMap', 'uC', 'uF', 'uR', 'uU', 'uCen', 'uFoc', 'uSize', 'uS', 'uGain', 'uCore', 'uMapSize', 'uTexel', 'uRadius', 'uLodMax', 'uThin', 'uBulgeH', 'uBulgeR', 'uThickH', 'uThickK', 'uDust'];
 

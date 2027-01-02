@@ -12,8 +12,39 @@
 // Gate: `gpuFxWanted` (src/render/gpu/context.js): RENDERER on GPU and a real card; `?gpufx=1` asks for it on a software one. Off, every drawer is the processor's, byte for byte as before.
 
 import { SMOKE } from './race-smoke.js';
+import { TRAIL } from './engine-trail.js';
 /** The card's limits: particles a frame (more are dropped, nearest first kept by the order they were recorded in). */
 export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16, smoke: SMOKE.max * 2, lamps: 8 };
+/**
+ * The lamps' occlusion test (docs/lamp-occlusion/README.md): a halo is laid only as much as its lamp's own point is seen, tested against the frame's depth at the lamp's pixel (a 3 x 3 tent of
+ * taps a game pixel apart, weighted by where the point falls between them, so a lamp sliding behind an edge fades instead of popping). A tap sees the lamp where nothing stands nearer than the lamp
+ * by more than the margin m0 + size * mSize + px game pixels' footprint at the lamp's distance (the lamp's own polygon, the hull round it seen at a slant), and none where something stands nearer by
+ * twice that. on: false is the game as it was, the survey ship's halos from the marker's mesh included (render.js modelMeshOf; a switch for before and after pictures).
+ */
+export const HALO_OCC = { on: true, m0: 0.4, mSize: 1, px: 1.5 };
+/**
+ * How much of a lamp is seen (0..1): izAt(x, y) the frame's depth (1 / z, m; 0 or less: nothing there) at a pixel (clamped to the picture by the caller), (cx, cy) the lamp's point on the picture,
+ * z its distance along the view (m), size its half width (m), focal the lens' focal length in render pixels, scale the render scale. The card's disc shader is this (gpu-fx-glsl.js DISC_VS).
+ */
+export function haloSeen(izAt, cx, cy, z, size, focal, scale) {
+  const st = Math.max(1, Math.round(scale)), m = HALO_OCC.m0 + size * HALO_OCC.mSize + (HALO_OCC.px * z * scale) / focal;
+  const bx = Math.floor(cx / st) * st, by = Math.floor(cy / st) * st;
+  let sum = 0, seen = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const tx = bx + i * st + st * 0.5, ty = by + j * st + st * 0.5, w = Math.max(0, 1.5 - Math.abs(tx - cx) / st) * Math.max(0, 1.5 - Math.abs(ty - cy) / st);
+    if (w <= 0) continue;
+    const iz = izAt(Math.floor(tx), Math.floor(ty)), zs = iz > 0 ? 1 / iz : 1e9;
+    sum += w; seen += w * Math.min(1, Math.max(0, (zs - (z - 2 * m)) / m));
+  }
+  return sum > 0 ? seen / sum : 1;
+}
+/**
+ * The particles' discs (a plume's stream, a lamp's halo, a puff) on the float frame (frame.js colorMode 'hdr'; docs/lamp-occlusion/README.md): screen: true lays them as light that saturates,
+ * dst + src (1 - dst) (a stack of them nears white and stops there, as on the byte frame, where the sum is clamped at white), not added past it: thirty overlapping discs of a thruster's stream
+ * summed to several times white in the frame's gamma values and the glare (hdr-look.js) made a blob the size of the ship and a long cross of them, and a lamp's halo over its own polygon made
+ * every nav light and canister beacon a starburst. The light above white is then only what is: the star, a near beacon's own face. false: as before (a switch for before and after pictures).
+ */
+export const GLOW_HDR = { screen: true };
 /** The halos' own numbers (render.js halos: the card reads them from here): the floor and ceiling of a halo's radius in render-scale pixels, and its radius from the lamp's size. */
 export const HALO = { floor: 2.8, ceil: 8, reach: 0.9, near: 1.5, iz: 1.03, back: 0.5, min: 0.004 };
 const NZ_MIX = 0.1; // (m: orbitSeg's near plane, 1e-4 km)
@@ -27,11 +58,21 @@ export class FxList {
     this.S = new Float64Array(FX.floats * 128); this.ns = 0; // smoke: [dx, dy, dz, rm][r, g, b, dens][seed, k, hot, wet]  (race-smoke.js; drawn by the smoke pass: alpha, lit, by depth)
     this.Lp = new Float64Array(2 * 4 * FX.lamps); this.nlp = 0; // lamps that light the smoke: [x, y, z (m from the eye, world axes), range][dx, dy, dz, k] each (race-smoke.js lampGlow)
     this.sun = null; // { dir (world, toward the star), k (0..1: how much the star lights the puffs here) }
+    // the drives' trails (engine-trail.js): ribbon spans, TRAIL.floats each, made once: [P0 xyz, aA][P1 xyz, wA][P2 xyz, wB][P3 xyz, aB][r, g, b, kind][uA, uB, zMin, seed] (points eye-relative m)
+    this.Rgl = new Float32Array(TRAIL.floats * TRAIL.ribbons.glow); this.ngl = 0; // the glow (added)
+    this.Rsm = new Float32Array(TRAIL.floats * TRAIL.ribbons.smoke); this.nsm = 0; // the smoke (lit, laid over)
+    this.trailLight = { sun: [0, 0, 1], sunC: [1, 0.97, 0.92, 0], amb: [0.03, 0.035, 0.05], ps: [], fog: [0, 0, 0, 0] }; // (world axes: toward the star, its color and share; the ambient light; the worlds' light [{ D, rgb }]; the fog in a giant's air: its color (0..1) and reach (m), 0 for none)
     this.view = null;
     this.dropped = 0;
   }
-  get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0 && this.ns === 0; }
-  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.ns = 0; this.nlp = 0; this.dropped = 0; }
+  get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0 && this.ns === 0 && this.ngl === 0 && this.nsm === 0; }
+  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.ns = 0; this.nlp = 0; this.dropped = 0; this.ngl = 0; this.nsm = 0; }
+  /** A trail ribbon's span: the offset to write its TRAIL.floats at in Rgl (kind 0, the glow) or Rsm (1, the smoke), or -1 where the frame's are all taken. */
+  ribbonSlot(kind) {
+    if (kind) { if (this.nsm >= TRAIL.ribbons.smoke) { this.dropped++; return -1; } return this.nsm++ * TRAIL.floats; }
+    if (this.ngl >= TRAIL.ribbons.glow) { this.dropped++; return -1; }
+    return this.ngl++ * TRAIL.floats;
+  }
   /** The racers' lamps for the smoke (render.js o.lamps: { p world km, d, range m, k }): at most FX.lamps kept, the headlamp (a long range) first and then the nearest to the eye. */
   setLamps(lamps) {
     const cam = this.view, a = (lamps || []).filter((l) => l && l.d && l.k > 0 && l.range > 0).map((l) => ({ l, dist: Math.hypot(l.p[0] - cam.p[0], l.p[1] - cam.p[1], l.p[2] - cam.p[2]) * 1000 }));
@@ -103,7 +144,7 @@ export class FxList {
    * from the size seen from here (floor and ceiling in render-scale pixels, HALO), its light falling off as a (1 - q)^2 / (1 + 3 q), q the squared share of the radius.
    */
   halo(P, size, c, a) {
-    this.disc(P, size, c, a * 0.7, HALO.near, -HALO.ceil, HALO.floor, 0);
+    this.disc(P, size, c, a * 0.7, HALO.near, -HALO.ceil, HALO.floor, HALO_OCC.on ? 1 : 0); // (the last: the occlusion test asked of the card, HALO_OCC)
   }
   /**
    * The same particles as the processor drew them (render.js plumes(), speedcues.js): projected and rasterized on the CPU into a BlendList (BL.disc, BL.add), pixel for pixel, by the
@@ -162,6 +203,16 @@ export class FxList {
         prev = P;
       }
       nl++;
+    }
+    for (let kind = 0; kind < 2; kind++) { // (the trails' ribbons, where the card cannot draw them: a disc at each span's start, the glow added, the smoke faint)
+      const A = kind ? this.Rsm : this.Rgl, n = kind ? this.nsm : this.ngl;
+      for (let i = 0; i < n; i++) {
+        const o = i * TRAIL.floats, x = A[o + 4], y = A[o + 5], zz = A[o + 6], z = x * f[0] + y * f[1] + zz * f[2];
+        if (z < 0.6) continue;
+        const sx = W / 2 + (FOCAL * (x * r[0] + y * r[1] + zz * r[2])) / z, sy = H / 2 - (FOCAL * (x * u[0] + y * u[1] + zz * u[2])) / z, pr = Math.min(40, (FOCAL * A[o + 7]) / z);
+        if (sx < -pr || sy < -pr || sx > W + pr || sy > H + pr) continue;
+        BL.disc(sx, sy, Math.max(0.7, pr), 1 / z, A[o + 3] * (kind ? 0.25 : 0.6), [A[o + 16], A[o + 17], A[o + 18]]); nd++;
+      }
     }
     return { discs: nd, lines: nl };
   }
