@@ -9,6 +9,7 @@ import { TRAIL } from './engine-trail.js';
 import { FX, GLOW_HDR } from './gpu-fx.js';
 import { SMOKE, sortBack, obscure } from './race-smoke.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { ENGINE } from '../render/gpu/state-cache.js';
 import { sizedPair } from '../render/gpu/size-pair.js';
 
 const MAX_FAILS = 3;
@@ -100,7 +101,7 @@ export class GpuFx {
     };
     if (list.nr) {
       // (the rings first: the orbit lines and the wells' shells are mixed in under the light the rest adds)
-      const data = new Float32Array(list.Rg.subarray(0, list.nr * FX.ringFloats));
+      const data = this.f32(list.Rg, list.nr * FX.ringFloats);
       let top = 8;
       for (let i = 0; i < list.nr; i++) top = Math.max(top, list.Rg[i * FX.ringFloats + 11]);
       gl.bindVertexArray(this.ringVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ringBuf);
@@ -110,7 +111,7 @@ export class GpuFx {
     }
     if (list.nsm) { bytes += this.ribbons(list, 1, set); draws++; } // (the trails' smoke under the burns' light)
     if (list.nd) {
-      const data = new Float32Array(list.D.subarray(0, list.nd * FX.floats));
+      const data = this.f32(list.D, list.nd * FX.floats);
       set(this.prog.disc); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       const screen = Fr.colorMode === 'hdr' && GLOW_HDR.screen; // (the float frame: the discs as light that saturates at white, dst + src (1 - dst): gpu-fx.js GLOW_HDR)
       if (screen) gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
@@ -124,18 +125,30 @@ export class GpuFx {
       if (screen) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     }
     if (list.nl) {
-      const data = new Float32Array(list.L.subarray(0, list.nl * FX.floats));
+      const data = this.f32(list.L, list.nl * FX.floats);
       set(this.prog.line); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       gl.drawArraysInstanced(gl.LINES, 0, 2, list.nl); draws++;
     }
     gl.disable(gl.BLEND);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindVertexArray(null);
+    if (A) for (const u of [AIR_UNITS.L, AIR_UNITS.T]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); } // (the fog map let go: the next frame's map is drawn into these textures)
     Fr.counts.uploads++; Fr.counts.px += list.nd + list.nl + list.nr + (list.ngl || 0) + (list.nsm || 0);
     Fr.commit();
     this.last = { rings: list.nr, discs: list.nd, lines: list.nl, draws, bytes, ribbons: (list.ngl || 0) + (list.nsm || 0) };
     const err = glError(this, gl, `fx|${Fr.w}x${Fr.h}|${list.nr > 0}${list.nd > 0 || (list.ngl || 0) + (list.nsm || 0) > 0}${list.nl > 0}`); // (the trails' ribbons with the discs in the key: a trail lingering after its burn is no new key of eight more asks; warm() draws both kinds once)
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the effects`);
+  }
+  /**
+   * A list's first n numbers as float32 for bufferData: a new array each time (as it was), or with ENGINE.streams (state-cache.js) a view of one scratch array kept from frame to frame (bufferData copies
+   * at the call, so the next list may reuse it): the same floats, no garbage a frame.
+   */
+  f32(list, n) {
+    if (!ENGINE.streams) return new Float32Array(list.subarray(0, n));
+    if (!this.scratch || this.scratch.length < n) this.scratch = new Float32Array(Math.max(1024, 1 << Math.ceil(Math.log2(Math.max(1, n)))));
+    const a = this.scratch.subarray(0, n);
+    a.set(list.subarray(0, n));
+    return a;
   }
   /** The density target (two half-float textures, the picture's size in retro pixels over the render scale), made for this size. */
   densityTarget(w, h) {

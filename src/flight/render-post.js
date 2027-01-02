@@ -17,6 +17,11 @@ import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
 import { toneUniform } from '../render/tone.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
+import { gpuTaa } from '../render/gpu/taa-gl.js';
+import { TAA_TUNE, jitterAt, jitterCam, motionList, packMotion, resolveMats, historyOk, spunFrame } from '../render/taa.js';
+import { fovRad } from '../render/fov.js';
+import { stationFrame } from './world3d.js';
+import { W as TAA_W0 } from '../render/gfx.js';
 import { drawDevice } from '../render/gpu/device-canvas.js';
 import { bloomOptions, bloomHdrOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { HDR_LOOK, glareOptions } from '../render/hdr-look.js';
@@ -108,6 +113,8 @@ import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
 import { textureReady, airK, TEX_W, TEX_H, ringGeom, ringProfile } from '../render/celestial.js';
 import { planetshineFrame, psUniforms, colorGrid, flatGrid, PS, albedoOf } from './planetshine.js';
+import { SKY, skyScene, skyChanged } from './skylight.js';
+import { gpuSkylight } from './gpu-skylight.js';
 import { setSeaLook, seaLookFrame, moonOf } from './sea-look.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
@@ -121,6 +128,16 @@ const V3_SLOPE = { split: 0.3, cull: 0.3 }, V3_SLOPE_RIV = { ...V3_SLOPE, own: t
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
+import { gpuRingRocks, RING_ROCKS } from './gpu-ring-rocks-draw.js';
+/** For the tools (tools/ring-rocks-shots.mjs): extra(cam, focal) rows laid in with the field's (a catalog of shapes and materials up close), field false: the field left out. */
+export const RING_ROCKS_DEBUG = { extra: null, field: true };
+import { frameNumbers } from './gpu-ring-rocks.js';
+import { ringFieldAt } from './rings.js';
+import { fieldOf, planField, lodPlanR, structTint } from './ring-field.js';
+import { ringRockPoolReady, poolSteps, SHAPES } from './ring-rock-shapes.js';
+import { rockLook, MAT } from './ring-matter.js';
+import { cardGeom } from './ring-structure.js';
+import { ringBandAt as ringBandAtR } from '../render/celestial.js';
 
 /** How many ships in gravitational cruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
 const STREAKS_MAX = 12;
@@ -186,7 +203,9 @@ export class GraphicsRenderer extends SpaceRenderer {
     const G = this.frameFor(o);
     forgetCardPicture(); // (the frame is drawn on again)
     this.herdPend = null; this.herdArgs = null; this.herdSink = null; this.cockpitDone = false; this.cabinDrawn = false; this.PT = null; // (GPU stage 5g: what the last frame left; a frame the processor draws itself has none of it)
-    if (!G) { this.stats.gpuFrame = null; return super.render(ctx, o, scale); }
+    if (!G) { this.stats.gpuFrame = null; this.taaNow = null; return super.render(ctx, o, scale); }
+    const o0 = o;
+    o = this.taaBegin(ctx, o, G); // (TAA this frame: the camera turned by its sub-pixel jitter, every pass alike: src/render/taa.js)
     const F = G.F;
     this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = []; this.fxLast = null;
     this.snapOn = false; if (G.X) G.X.dropSnapshot(); // (the worlds' depth is kept on the card: lensFor)
@@ -211,7 +230,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       gf.readbacks += strayReadbacks(S); gf.readPixels += S.readPixels; gf.waits = S.waits; gf.glErrors = S.glErrors; gf.strays = S;
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
-    if (lost) { this.dropLayers(); this.cockpitDone = false; this.herdPend = null; this.herdSink = null; this.PT = null; this.cabinDrawn = false; super.render(ctx, { ...o, post: { ...o.post, gpu: false, frame: false } }, scale); }
+    if (lost) { this.dropLayers(); this.cockpitDone = false; this.herdPend = null; this.herdSink = null; this.PT = null; this.cabinDrawn = false; this.taaNow = null; this.taaPrev = null; super.render(ctx, { ...o0, post: { ...o0.post, gpu: false, frame: false } }, scale); }
   }
   /**
    * The last frame's picture as RGBA8 bytes (rows top to bottom, the picture's size), read back from the card because somebody asked: a
@@ -375,9 +394,11 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.jumpOnCard(o); // (Continuum's jump: the trip's sky, under the cab: gpu-jump-draw.js)
     this.cabOnCard(o); // (the cab, the visor and the struts, inside the frame: GPU stage 5g)
     if (X) this.postOnCard(X, F, o, air);
-    if (o.nightVision) X.nightVision(F, o.t);
+    // (with TAA the night vision's grain and the camera's shake go on after the resolve: neither is in the world, so neither may be carried over from the frames before)
+    const taaOn = !!(this.taaNow && X && fx && fx.taa);
+    if (o.nightVision && !taaOn) X.nightVision(F, o.t);
     const [jx, jy] = this.shakeOf(o);
-    if (jx || jy) C.shift(F, jx, jy);
+    if ((jx || jy) && !taaOn) C.shift(F, jx, jy);
     const O = this.overlayCanvases(R.w, R.h);
     this.streakN = 0; this.streaksOn = [];
     // (GPU stage 5e: the streaks, the star's glare, the flashes and the tints are records in the world, blended by one pass of the card; the canvases are only for what it leaves: a streak bent by a lens, the explosions)
@@ -398,9 +419,17 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (OVL && !OVL.empty && !D.overlays(OVL)) throw new Error('the overlays pass failed'); // (the processor's end draws them on canvases, as before)
     this.ovStats.ms = +(performance.now() - t0).toFixed(3);
     // the picture's own effects (the app's picturePasses, on the card): SSAA's average down first, then bloom, FXAA, sharpening, and the palette over it all
-    const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false };
+    const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false, taa: false };
     let G2 = F;
     const used = new Set(); // (the frames the end drew in besides F: the finer frame's passes and the render scale's are one frame's)
+    // TAA and temporal upscaling (src/render/gpu/taa-gl.js): the frame resolved with the ones before into the output frame (the render scale's, or the upscale's larger one); the rest runs on that
+    if (taaOn) {
+      const T = this.taaOnCard(X, F, o);
+      if (T) { G2 = T; used.add(T); done.taa = true; }
+      const k = G2.w / F.w;
+      if (o.nightVision) X.nightVision(G2, o.t);
+      if (jx || jy) C.shift(G2, Math.round(jx * k), Math.round(jy * k));
+    }
     // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
     const tu = toneUniform(P.tone, P.exposure), quant = fx ? fx.quant : P.quant, hdr = !!X && F.colorMode === 'hdr';
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
@@ -423,7 +452,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       used.add(G2);
     }
     if (fx) {
-      if (fx.fxaa) { X.fxaa(G2); done.fxaa = true; }
+      if (fx.fxaa || (fx.taa && !done.taa && fx.taa.mode !== 'still')) { X.fxaa(G2); done.fxaa = true; } // (TAA asked for and not done here (a walked interior laid over the view, the card's TAA lost): FXAA in its place; at 1X nothing, the pixels kept hard)
       if (fx.sharpen) { X.sharpen(G2, SHARPEN_OPTIONS); done.sharpen = true; }
       if (fx.motionBlur) { X.motionBlur(G2, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
     }
@@ -439,18 +468,98 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.shown = G2;
     ctx.save();
     if (this.scale !== 1) ctx.setTransform(1, 0, 0, 1, 0, 0); // (at a render scale the canvas is the picture's own pixels: drawn untransformed)
-    if (done.ssaa) {
+    const upOut = done.taa && fx.taa.out ? fx.taa.out : null; // (the upscale's: its picture into the output scale's canvas, as SSAA's into the render scale's)
+    if (done.ssaa || upOut) {
       // (the render scale's picture goes into the canvas the app made for it; the finer canvas is left clear, for what is drawn over the picture to land on, and the app averages that down over it)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      const t = fx.ssaa.ctx;
+      const t = (upOut || fx.ssaa).ctx;
       t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'copy'; drawDevice(t, cv); t.restore();
     } else {
       if (cpuContext(ctx)) noteReadback('cardToCpu', 'the card\'s picture into the processor\'s canvas (render-post.js gpuTail)'); // (the browser reads the card's canvas back to do it)
       drawDevice(ctx, cv); // (the picture's corner of the card's canvas: render/gpu/device-canvas.js)
     }
     ctx.restore();
-    if (!done.ssaa) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
+    if (!done.ssaa && !upOut) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
     this.tailOnCard = true;
+  }
+  // ───────── TAA and temporal upscaling (src/render/taa.js, src/render/gpu/taa-gl.js, docs/taa/README.md) ─────────
+  /**
+   * The frame's TAA, where the app asked for it (o.post.fx.taa: taa.js taaPlan's, with the upscale's output canvas): the camera turned by this frame's
+   * jitter (Halton, a fraction of a drawn pixel: jitterCam), so every pass of the frame, the card's and the processor's, is jittered alike. Not for a second
+   * view (the aft camera's feed), nor a walked interior laid over the view (it is drawn on the screen, not jittered: FXAA in its place). Returns the frame's options.
+   */
+  taaBegin(ctx, o, G) {
+    const P = o.post, fx = P && P.fx, plan = fx && fx.taa;
+    this.taaNow = null;
+    if (!plan || P.feed || !G.X || o.cover || !o.cam) return o;
+    const cw = ctx && ctx.canvas && ctx.canvas.width, sc = cw && cw > TAA_W0 ? Math.round((cw / TAA_W0) * 2) / 2 : 1;
+    const fov = o.fov > 0.3 && o.fov < 2.6 ? o.fov : fovRad(), Fr = (TAA_W0 / 2 / Math.tan(fov / 2)) * sc; // (render.js's own lens at the drawn scale)
+    const [jx, jy] = plan.jitter ? jitterAt(fx.frame | 0, plan.n) : [0, 0];
+    const camJ = plan.jitter ? jitterCam(o.cam, jx, jy, Fr) : o.cam;
+    this.taaNow = { plan, fx, cam: o.cam, camJ, jx, jy, scene: o.scene, frame: fx.frame };
+    return camJ === o.cam ? o : { ...o, cam: camJ };
+  }
+  /** The resolve on the card (taa-gl.js): the output frame, or null where it could not be done (the picture then ends as it would have). stats.taa: what it did. */
+  taaOnCard(X, F, o) {
+    const N = this.taaNow, D = gpuTaa();
+    this.stats.taa = null;
+    if (!N || !D) return null;
+    const t0 = performance.now(), plan = N.plan, out = plan.mode === 'up' ? N.fx.taa.out : null;
+    const Wr = F.w, Hr = F.h, Wo = out ? out.w : Wr, Ho = out ? out.h : Hr, Fr = this.R.focal, Fo = (Fr * Wo) / Wr;
+    const cur = { cam: N.cam, camJ: N.camJ, Wo, Ho, Fo, Wr, Hr, Fr, mode: plan.mode, frame: N.frame, scene: N.scene };
+    const prev = this.taaPrev, ok = historyOk(cur, prev, { maxKm: 1e5 });
+    const things = this.taaThings(o, N.cam), list = ok ? motionList(things, this.taaPrevThings, N.cam) : [];
+    const vol = this.taaVolume(o, N.cam);
+    let T = null;
+    try {
+      T = D.resolve(F, {
+        Wo, Ho, Fo, FoP: ok ? prev.Fo : Fo, Fr, FrP: ok ? prev.Fr : Fr, mats: resolveMats(cur, ok ? prev : null), motion: packMotion(list), valid: ok, still: plan.mode === 'still',
+        alpha: plan.mode === 'still' ? TAA_TUNE.alphaStill : vol ? TAA_TUNE.alphaVolume : plan.mode === 'up' ? TAA_TUNE.alphaUp : TAA_TUNE.alpha, gamma: TAA_TUNE.gamma, gammaMoving: TAA_TUNE.gammaMoving, sharpen: plan.sharpen,
+      });
+    } catch (e) { this.taaPrev = null; console.warn('The TAA resolve failed: this frame ends without it.', e); return null; }
+    this.taaPrev = cur;
+    this.taaPrevThings = new Map(things.map((t) => [t.key, t]));
+    this.stats.taa = { mode: plan.mode, history: ok, objects: list.map((m) => m.key), jitter: [+N.jx.toFixed(3), +N.jy.toFixed(3)], out: [Wo, Ho], drawn: [Wr, Hr], volume: vol, ms: +(performance.now() - t0).toFixed(3) };
+    return T;
+  }
+  /**
+   * The rigid things whose move the resolve follows (taa.js motionList): the scene's models drawn by the card (their radii from this frame's plan: sceneOnCard), the cockpit (with
+   * the craft's frame, round the eye), the stations near (their spin), the worlds near (their spin and their orbit: the ground under a camera that turns with a world, its clouds
+   * and its air). Each { key, c, f, r, u, rad (m) }.
+   */
+  taaThings(o, cam) {
+    const out = [], RAD = this.taaRad, seen = new Map();
+    for (const m of o.models || []) {
+      if (!m || !m.p || !m.f || !m.r || !m.u) continue;
+      const rad = RAD && RAD.get(m);
+      if (!(rad > 0)) continue;
+      const base = m.id != null ? String(m.id) : `${m.mesh}:${m.cls || m.sp || m.kind || ''}`, n = seen.get(base) || 0;
+      seen.set(base, n + 1);
+      out.push({ key: n ? `${base}#${n}` : base, c: m.p, f: m.f, r: m.r, u: m.u, rad: rad * 1.1 + 1 });
+    }
+    const ck = o.cockpit;
+    if (ck && ck.f && ck.r && ck.u) out.push({ key: 'cockpit', c: cam.p, f: ck.f, r: ck.r, u: ck.u, rad: 8 });
+    const sc = o.scene;
+    if (!sc) return out;
+    for (const st of sc.stations || (sc.station ? [sc.station] : [])) {
+      if (!st || !st.c || !st.axis || v3.len(v3.sub(st.c, cam.p)) > 60) continue;
+      const fr = stationFrame(st, o.t || 0);
+      out.push({ key: `st:${st.id || st.type}`, c: fr.c, f: fr.f, r: fr.r, u: fr.u, rad: 3000 });
+    }
+    for (const b of sc.bodies || []) {
+      if (!b || !b.basis || !(b.R > 0) || !b.c) continue;
+      const alt = v3.len(v3.sub(cam.p, b.c)) - b.R;
+      if (alt > Math.max(2000, b.R * 2)) continue; // (farther, its move across the picture is under a pixel's worth of parallax: the static world's will do)
+      const fr = spunFrame(b.c, b.basis, b.spin || 0), margin = Math.min(b.R * 0.15, Math.max(50, (airDepth(b) || 0) * 1.5));
+      out.push({ key: `b:${b.id}`, c: fr.c, f: fr.f, r: fr.r, u: fr.u, rad: (b.R + margin) * 1000, jumpKm: 1e5 });
+    }
+    return out;
+  }
+  /** Whether the eye is in a giant's air or a cloud deck this frame: the resolve keeps more of the history there (the ray-march's noise averaged over more frames). */
+  taaVolume(o, cam) {
+    if (this.airCard || this.airFrame) return true;
+    const sc = o.scene;
+    return !!(sc && sc.bodies && sc.bodies.some((b) => inClouds(b, cam)));
   }
   /**
    * The float frame's look before its boundary (src/render/hdr-look.js, docs/float-frame/README.md phases 2 to 4): the glare of the light above white (the BLOOM row: none
@@ -1530,10 +1639,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
     this.psNow = ps; // (the trails' smoke takes the same light: render.js drawTrails)
+    const sky = this.skylightOf(o, ps); // (the surroundings' own light on them, and their reflection: skylight.js)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, left });
+    const radii = (this.taaRad = new Map()); // (each model's radius as the card draws it: TAA follows the move of what is inside it, taaThings)
+    const plan = planScene(store, this.ringField ? { ...o, rocks: null } : o /* (a ring's field on the card draws its rocks: ringRocksOnCard) */, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, sky: !!sky, left, radii });
     if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;
     if (AL) plan.airLight = AL;
+    if (sky) plan.sky = sky;
     const sent = plan.track || plan.last || plan.glb || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
     this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0, draws: plan.draws.length, track: plan.track ? { ...plan.track.stats, parts: plan.track.parts, bytes: plan.track.bytes, bakes: plan.track.bakes } : null };
     if (!sent) return false;
@@ -1567,6 +1679,62 @@ export class GraphicsRenderer extends SpaceRenderer {
     for (const st of left.cpuStations) this.station(o, st);
     for (const m of left.cpu) this.model(m, o);
     return true;
+  }
+  /**
+   * Whether the card draws a ring's (or a belt cluster's) field of rocks this frame (docs/ring-rocks/README.md), known before the models' pass (which then leaves the
+   * ring's rocks to it): the GPU frame, the drawer built, its shape table on the card, a ring within the field's reach of the eye. Null where not: the rocks are
+   * drawn as before (the models' pass, or the processor). this.stats.ringRocks: the pass's numbers.
+   */
+  ringRocksPlan(o) {
+    this.stats.ringRocks = null;
+    if (!(o.post && o.post.gpu) || o.ringRocks === false || !RING_ROCKS.on) return null;
+    // (the pool made a shape a frame where the loading screen did not make it (src/render/warm-list.js): a page opened straight into flight)
+    if (!ringRockPoolReady(0) && gpuRingRocks()) { this.poolJob = this.poolJob || poolSteps(0); if (this.poolJob.next().done) this.poolJob = null; }
+    const at = ringFieldAt(o.scene, o.cam.p);
+    if (!at) return null;
+    const D = gpuRingRocks(), pool = ringRockPoolReady(0);
+    if (!D || !pool || !D.tableReady()) return null;
+    return { D, pool, at, drawn: false };
+  }
+  /** The ring's rocks on the card: the field round the eye (ring-field.js planField) and the solid rocks a craft has round it that are not the field's (ring version 1), in one pass. */
+  ringRocksOnCard(o) {
+    const P = this.ringField, R = this.R, { cam, scene } = o, at = P.at, ring = at.ring, t0 = performance.now();
+    const S = fieldOf(ring, scene), shapes = P.pool.shapes, L = { x: at.x, y: at.y, z: at.z };
+    const view = { f: cam.f, r: cam.r, u: cam.u, focal: R.focal, W: R.w, H: R.h, t: o.t || 0 };
+    // (the solid rocks of ring version 1 and the ore fragments drifting: rows of their own, each its shape from its seed, its look from the ring's mix)
+    const extra = [];
+    for (const k of o.rocks || []) {
+      if (k.field) continue; // (version 2's are the field's own: drawn by it)
+      const dv = [(k.p[0] - cam.p[0]) * 1000, (k.p[1] - cam.p[1]) * 1000, (k.p[2] - cam.p[2]) * 1000], rad = k.r * 1000, dist = Math.hypot(dv[0], dv[1], dv[2]);
+      const zc = dv[0] * cam.f[0] + dv[1] * cam.f[1] + dv[2] * cam.f[2];
+      if (zc < -rad || (2 * rad * R.focal) / Math.max(1, dist) < 1) continue;
+      const ore = !k.id && !!k.tint; // (an ore fragment drifting (pilot/view.js rocksToDraw): its ore's color, rock)
+      const shape = k.seed % SHAPES, look = k.look || rockLook(S.mix, structTint(ring, at.rr), k.seed >>> 0, S.cold);
+      const p = lodPlanR(shapes[shape].err, rad, dist, R.focal), ax = [Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2], al = Math.hypot(ax[0], ax[1], ax[2]);
+      extra.push({ rel: dv, D: 2 * rad, shape, mat: ore ? MAT.silicate : look.mat, c: ore ? k.tint.map((v) => v / 255) : look.c, frost: ore ? 0 : look.frost, axis: ax.map((v) => v / al), ang: (k.seed % 6283) / 1000 + (k.spin || 0) * (o.t || 0), fade: 0, px: (2 * rad * R.focal) / Math.max(1, dist), z: k.l ? k.l[2] / Math.max(0.005, S.thick / 2) : 0, lod: p.lod }); // (its height in the layer: the light that filters down to it)
+    }
+    if (RING_ROCKS_DEBUG.extra) for (const x of RING_ROCKS_DEBUG.extra(cam, R.focal, shapes)) extra.push({ ...x, z: x.z ?? at.z / Math.max(0.005, S.thick / 2) });
+    const plan = RING_ROCKS_DEBUG.field ? planField(ring, S, L, view, shapes, { extra }) : planField(ring, S, { x: 1e12, y: 1e12, z: 1e9 }, view, shapes, { extra });
+    // the frame's numbers: the star, the ring's world (its shadow and its light), the layer (its thickness, optical depth and haze here)
+    const star = scene.star || { c: [0, 0, 0], R: 7e5 }, Ld = [star.c[0] - cam.p[0], star.c[1] - cam.p[1], star.c[2] - cam.p[2]], dS = Math.hypot(Ld[0], Ld[1], Ld[2]) || 1;
+    let tau = 0.05, dust = 0.3, tint = ring.tint || [180, 170, 160];
+    if (!ring.cluster) {
+      const G = ring.cardG || (ring.cardG = cardGeom(ring.geom)), b = ringBandAtR(G, at.rr / ring.body.R);
+      if (b) { tau = Math.min(3, b.tau || 0); dust = b.dustFrac ?? (b.dust ? 0.8 : 0.1); tint = b.tint; } else tau = 0;
+    } else tau = 0.04 * (ring.density ? ring.density(at.rr) : 0);
+    // (the layer's light where the eye is: the lit face's 0.5 + 0.5 |cos|, the unlit face only what comes through (scatter.js ringLight's transmission, tau exp(-tau / mu)), the middle between)
+    const mu = Math.abs((Ld[0] * ring.axis[0] + Ld[1] * ring.axis[1] + Ld[2] * ring.axis[2]) / dS), sunSide = Math.sign((Ld[0] * ring.axis[0] + Ld[1] * ring.axis[1] + Ld[2] * ring.axis[2]));
+    const hzK = Math.max(-1, Math.min(1, (at.z * sunSide) / Math.max(0.005, S.thick / 2))), litFace = 0.5 + 0.5 * mu, thruFace = 0.12 + 0.9 * tau * Math.exp(-tau / Math.max(0.08, mu));
+    const lit = ring.cluster ? litFace : thruFace + (litFace - thruFace) * (0.5 + 0.5 * hzK);
+    const planet = ring.cluster ? null : { c: ring.body.c, R: ring.body.R };
+    let shine = 0;
+    if (planet) { const pc = [cam.p[0] - planet.c[0], cam.p[1] - planet.c[1], cam.p[2] - planet.c[2]], pl = Math.hypot(...pc) || 1, ps = Math.hypot(...planet.c) || 1; shine = 0.5 * (1 - (pc[0] * planet.c[0] + pc[1] * planet.c[1] + pc[2] * planet.c[2]) / (pl * ps)) * Math.min(1, (planet.R / pl) * 4); }
+    const nums = frameNumbers({ eye: cam.p, L: Ld, sunK: 1, planet, sunTan: (star.R || 7e5) / dS, axis: ring.axis, thick: S.thick, tau, hz: at.z, haze: tint.map((c) => c * lit), dust, shine, shineC: [190, 175, 150], t: o.t || 0 });
+    this.flushLayers();
+    const ok = P.D.drawRocks(R, plan, nums, view);
+    P.drawn = ok;
+    this.stats.ringRocks = { ok, ms: +(performance.now() - t0).toFixed(2), rows: plan.rows.length, lods: plan.lods, fading: plan.fading, cut: plan.cut, made: plan.made, waiting: plan.waiting, cols: S.cols.size, thick: S.thick, ring: ring.name, draws: P.D.last.draws, tris: P.D.last.tris, bytes: P.D.last.bytes, extra: extra.length };
+    return ok;
   }
   /**
    * The trackside pieces of a course made from a file (o.props: trackside.js, handed by the race session): the card's alone, one instanced draw a piece and level in the one GPU frame, after the
@@ -1682,6 +1850,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the PLANETSHINE row, o.post.planetshine: the game's view and the menus pass it, true by default; a frame that does not say (the parity pages, the tools' own frames) has none, and the star's light as
     // before, so the card still matches the processor there; the card's alone, the processor draws its models as ever)
     if (!o.scene || !o.scene.bodies || !o.cam || !(o.post && o.post.planetshine === true)) { this.stats.planetshine = null; return null; }
+    const { gridOf, tintOf, airTop, ringOf } = this.worldLooks(o);
+    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, ringOf, skip: this.airFrame ? this.airFrame.b : null });
+    this.stats.planetshine = { lights: F.lights.map((L) => ({ id: L.id, rgb: L.rgb.map((v) => +v.toFixed(4)), s2: +L.s2.toFixed(3) })), ecl: +F.ecl.toFixed(3) };
+    return { ecl: F.ecl, U: psUniforms(F, o.cam), F };
+  }
+  /** The worlds' looks as planetshine and the sky light take them: their color grids, their air's tint, how high their air goes, their rings (each kept a world). */
+  worldLooks(o) {
     const seed = o.scene.texSeed, grids = this.psGrids || (this.psGrids = new WeakMap());
     const gridOf = (b) => {
       // (its map in coarse cells once it is built, kept by the texture; until then its palette's main color)
@@ -1712,9 +1887,32 @@ export class GraphicsRenderer extends SpaceRenderer {
       }
       return RG;
     };
-    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, ringOf, skip: this.airFrame ? this.airFrame.b : null });
-    this.stats.planetshine = { lights: F.lights.map((L) => ({ id: L.id, rgb: L.rgb.map((v) => +v.toFixed(4)), s2: +L.s2.toFixed(3) })), ecl: +F.ecl.toFixed(3) };
-    return { ecl: F.ecl, U: psUniforms(F, o.cam), F };
+    return { gridOf, tintOf, airTop, ringOf };
+  }
+  /**
+   * The sky light (skylight.js, gpu-skylight.js): the surroundings at the eye (the worlds' disks with their air and rings, the air's sky, the stars) drawn into the card's cube a few times a
+   * second (SKY.hz by the SKY LIGHT row's level, o.post.skyLight: 0 off, 1 the diffuse light, 2 and the reflections) or at once when they change (skyChanged), its nine numbers and blurred
+   * levels made there; nothing read back. ps: planetshineOf's (the worlds it lights are left out of the diffuse light, by its share). Returns what the models' pass binds ({ G, level, r, u, f }:
+   * gpu-models-draw.js) or null. this.stats.skylight: { level, updated, n, bodies, ring, air, draws, ms }.
+   */
+  skylightOf(o, ps) {
+    const lv = o.post && o.post.skyLight;
+    if (!lv || !o.scene || !o.scene.bodies || !o.cam || !this.F) { this.stats.skylight = null; return null; }
+    const G = gpuSkylight();
+    if (!G) { this.stats.skylight = null; return null; }
+    const { gridOf, tintOf, airTop, ringOf } = this.worldLooks(o), P = o.cam.p;
+    const psFade = (b) => { const top = airTop(b), alt = v3.len(v3.sub(P, b.c)) - b.R, f = top > 0 ? Math.max(0, Math.min(1, (alt - top) / top)) : 1; return f * f * (3 - 2 * f); }; // (planetshine.js planetshineFrame's fade into the air)
+    const rimC = (b) => (atmoOf(b) > 0 ? rimOf(b.b) : null);
+    const S = skyScene(o.scene, P, { gridOf, tintOf, rimOf: rimC, airDepthOf: (b) => (atmoOf(b) > 0 ? airDepth(b) : 0), ringOf, ps: ps && ps.F, psFade, air: this.airNow || null });
+    const st = this.skyState || (this.skyState = { at: -1e9, S: null, lv: 0 }), now = performance.now();
+    const due = !G.ready || st.lv !== lv || now - st.at > 1000 / (SKY.hz[lv] || 2) || skyChanged(st.S, S);
+    if (due) {
+      const sk = o.sky ? skyPoints(o.sky, o.scene.sys.id) : null, R = this.R, f1 = (R.focal * 320) / Math.max(1, R.w); // (a 1X pixel: the stars' points are drawn a pixel each at 1X)
+      this.flushLayers();
+      if (G.update(S, { n: SKY.face[lv] || 32, shine: lv > 1, starKey: sk, starPoints: () => staticSky(sk), pix: 1 / (f1 * f1) })) { st.at = now; st.S = S; st.lv = lv; }
+    }
+    this.stats.skylight = G.ready ? { level: lv, updated: due, ...(G.last || {}) } : null;
+    return G.ready ? { G, level: lv, r: o.cam.r, u: o.cam.u, f: o.cam.f } : null;
   }
   airLightOf(o) {
     const C = this.airCard;

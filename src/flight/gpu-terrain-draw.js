@@ -6,6 +6,7 @@ import { onSystemLeft } from '../render/resource-life.js';
 import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { residency, texBytes } from '../render/gpu/residency.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
 import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, HEIGHTW_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
 import { TerrainShadow } from './gpu-terrain-shadow.js';
@@ -93,6 +94,7 @@ export class GpuTerrain {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(target, t);
       if (layers) gl.texStorage3D(target, 1, fmt, w, h, layers); else gl.texStorage2D(target, 1, fmt, w, h);
+      residency.add('terrain layers', { category: 'textures', bytes: texBytes(fmt, w, h, layers), pinned: true }); // (reported: residency.js)
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
       return t;
     };

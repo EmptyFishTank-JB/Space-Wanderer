@@ -79,8 +79,9 @@ export function flatGrid(c) {
 /**
  * The world's albedo color at a body-frame direction (x, y along its turned equator's axes, z up its pole), linear: the
  * grid's cell, scaled so the map's mean luminance is A, each channel held to satCap times the cell's luminance and to 1.
+ * (Exported for the sky light's disks, skylight.js: the same colors as planetshine's.)
  */
-function albedoAt(G, A, x, y, z, out) {
+export function albedoAt(G, A, x, y, z, out) {
   if (G.nx === 1 && G.ny === 1 && G.flat) { out[0] = G.flat[0] * A; out[1] = G.flat[1] * A; out[2] = G.flat[2] * A; return out; } // (one color: no lookup)
   const lat = Math.asin(z < -1 ? -1 : z > 1 ? 1 : z), lon = Math.atan2(y, x);
   let u = lon / (2 * Math.PI); u -= Math.floor(u);
