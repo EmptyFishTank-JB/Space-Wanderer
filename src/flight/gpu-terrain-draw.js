@@ -7,6 +7,7 @@ import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, HEIGHTW_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
 import { TerrainShadow } from './gpu-terrain-shadow.js';
 import { airOf } from './gpu-terrain-light.js';
@@ -80,7 +81,8 @@ export class GpuTerrain {
     };
     this.make = make; this.hp3 = null; this.shadow = null; this.hpW = null; this.flags = lightFlags(); // (terrain version 3's height pass is built the first time a version 3 world is drawn)
     this.hp = make(HEIGHT_VS, HEIGHT_FS, 'height', HEIGHT_SAMPLERS);
-    this.dp = make(TERRAIN_VS, TERRAIN_FS, 'patch', { ...TERRAIN_SAMPLERS, uDecal: DECAL_UNIT });
+    this.packed = packOn(); // (Direct3D: the patches' program one output, the frame's color and depth packed: frame-pack.js)
+    this.dp = make(TERRAIN_VS, framePassFs(TERRAIN_FS, this.packed), 'patch', { ...TERRAIN_SAMPLERS, uDecal: DECAL_UNIT });
     this.dDecN = gl.getUniformLocation(this.dp, 'uDecalN'); this.dDecK = gl.getUniformLocation(this.dp, 'uDecalK'); this.decalOff = decalsOff(); this.decals = { n: 0, at: null, frame: 0, list: [] };
     this.vao = gl.createVertexArray();
     this.fbo = gl.createFramebuffer();
@@ -456,8 +458,10 @@ export class GpuTerrain {
     }
     gl.uniform1i(this.dDecN, nd); gl.uniform1f(this.dDecK, dk);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(Fr);
     if (n && (cover > 0 || !over)) { gl.uniform1i(U.uMode, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n); }
     if (n && over) { gl.uniform1i(U.uMode, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n); }
+    if (this.packed) packEnd(Fr);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();

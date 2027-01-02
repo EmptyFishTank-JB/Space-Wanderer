@@ -375,6 +375,17 @@ export class GpuAir {
     gl.viewport(0, 0, 1, 1);
     gl.uniform1i(this.loc(P, 'uLayer'), 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // (the other programs with more than one output, each drawn once into its own framebuffer here in the warm-up: on Direct3D a program's first draw into several targets builds its pixel
+    // shader again (docs/engine/d3d-outputs.md), and these keep their outputs (six and three float targets, too many to pack), so that build is the loading screen's, not the first flight's)
+    for (const [Q, fb, layer] of [[this.march_[1], R.fbs[1], 1], [this.raySet_, R.fbSet, -1], [this.apRay_, R.fbAp, -1]]) {
+      if (!Q) continue;
+      if (Q === this.raySet_) { gl.activeTexture(gl.TEXTURE0 + AU.raySet); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } // (its own target: not bound where it is drawn)
+      gl.useProgram(Q.p);
+      gl.uniform4fv(this.loc(Q, 'uU'), new Float32Array(FRAME_FLOATS));
+      if (layer >= 0) gl.uniform1i(this.loc(Q, 'uLayer'), layer);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} trying the air's shaders`);
