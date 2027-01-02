@@ -26,7 +26,7 @@ import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
 /** The shaders' samplers and the units they're bound to. */
-export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8, uIdx: 11, uPal: 12 }; // (uIdx, uPal (11, 12: 9 and 10 are the sky light's, SKY_SAMPLERS): the index atlas and its palettes, gpu-models.js TexAtlas) // (uFeed: the feed's picture, feed-tiles.js)
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8, uIdx: 13, uPal: 14 }; // (uIdx, uPal (13, 14: 9 and 10 are the sky light's, SKY_SAMPLERS; 11 and 12 the ring rocks'): the index atlas and its palettes, gpu-models.js TexAtlas) // (uFeed: the feed's picture, feed-tiles.js)
 /** The sky light's (gpu-skylight.js): its nine coefficients (a 2D texture) and its blurred cube (a cube map: a unit of its own, never a 2D texture's). */
 export const SKY_SAMPLERS = { uSkySH: 9 };
 export const SKY_CUBE_UNIT = 10;

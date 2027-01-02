@@ -6,6 +6,7 @@
 // pass leaves the frame as it was and the game goes on without the rocks this frame.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { queueOf } from '../render/gpu/upload-queue.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { NEAR } from '../walk/raster.js';
@@ -19,13 +20,6 @@ export const RING_ROCKS = { on: !/[?&]ringrocks=0\b/.test((typeof location !== '
 export const UNITS = { uTable: 11, uInst: 12, uBaseZ: 4 };
 const TABLE_KEY = 'ring-rocks:table';
 
-function compile(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the ring rocks' shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
 function tex(gl, unit, w, h) {
   const t = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -40,11 +34,7 @@ export class GpuRingRocks {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, RR_VS, dev.zMode));
-    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, RR_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the ring rocks' shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(RR_VS, dev.zMode), withZ(RR_FS, dev.zMode), `the ring rocks' shader`)); // (built through shader-build.js: the warm-up's kicked program adopted, never a blocking status query: docs/engine/d3d-shaders.md)
     gl.useProgram(p);
     for (const [n, u] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(p, n), u);
     this.u = Object.fromEntries(['uRun', 'uView', 'uR', 'uU', 'uF', 'uL', 'uSun', 'uPlanet', 'uShine', 'uRingAx', 'uRing', 'uHaze', 'uMat'].map((n) => [n, gl.getUniformLocation(p, n)]));
