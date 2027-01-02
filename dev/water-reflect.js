@@ -135,7 +135,7 @@ export async function install() {
   }
   const q = (a, p) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
   /** Frame-time numbers of a list (ms): median, p90, p99, worst, and how many past 16.7 ms. */
-  const statsOf = (a) => ({ median: +q(a, 0.5).toFixed(2), p90: +q(a, 0.9).toFixed(2), p99: +q(a, 0.99).toFixed(2), max: +Math.max(0, ...a).toFixed(2), over16: a.filter((x) => x > 16.7).length, n: a.length });
+  const statsOf = (a) => ({ mean: +(a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)).toFixed(2), median: +q(a, 0.5).toFixed(2), p90: +q(a, 0.9).toFixed(2), p99: +q(a, 0.99).toFixed(2), max: +Math.max(0, ...a).toFixed(2), over16: a.filter((x) => x > 16.7).length, n: a.length });
   /**
    * A viewpoint drawn n times at render scale s with the reflections at `level` ('off', 'low', 'high'); the picture k times up. ms: the median of the draws, the card finished each.
    * warm: frames drawn first and not timed (the passes' first draws ask the card for errors and their caches fill: not the steady cost); parts: the section timer on (per part
@@ -146,6 +146,7 @@ export async function install() {
     sc.mt = V.mt; advance(sc, V.mt);
     REFLECT_FORCE.level = level;
     const T = [], C = [], R = [], P = [];
+    let reused = 0;
     const frame = () => gp.render(c.getContext('2d'), { scene: sc, sky, cam: V.cam, t: 12.5, orbits: false, models: V.models, craft: null, rocks: [], lamps: [], figures: false, post: { ...POST, ...post } }, s);
     try {
       for (let i = 0; i < warm; i++) { frame(); gpuDevice().gl.finish(); }
@@ -159,6 +160,7 @@ export async function install() {
         gpuDevice().gl.finish();
         T.push(performance.now() - t0);
         R.push(gp.stats.reflect ? gp.stats.reflect.ms : 0);
+        if (gp.stats.reflect && gp.stats.reflect.reused) reused++; // (the last frame's view standing for this one: water-reflect.js REUSE)
       }
     } finally { REFLECT_FORCE.level = undefined; }
     const big = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
@@ -166,7 +168,7 @@ export async function install() {
     const F = gp.stats.gpuFrame || {};
     last = { name, level };
     const partsCpu = P.length ? Object.fromEntries(Object.entries(summarize(P)).map(([k2, v]) => [k2, +v.median.toFixed(3)])) : null;
-    return { url: big.toDataURL('image/png'), ms: +q(T, 0.5).toFixed(1), frame: statsOf(T), cpuMs: +q(C, 0.5).toFixed(2), cpu: statsOf(C), reflectMs: statsOf(R), partsCpu, main: Object.fromEntries(Object.entries(gp.stats).filter(([, v]) => typeof v === 'number').map(([k2, v]) => [k2, +v.toFixed(2)])), msAll: T.map((x) => +x.toFixed(1)), syncs: F.syncs || [], readbacks: F.readbacks ?? null, uploads: F.uploads ?? null, reflect: gp.stats.reflect, sea: gp.stats.gpuSea && { ok: gp.stats.gpuSea.ok, reason: gp.stats.gpuSea.reason }, lakes: gp.stats.gpuLakes, ground: !!(gp.stats.gpuGround && gp.stats.gpuGround.ok), sunDeg: +V.sun.toFixed(1), debug: debug ? reflectCapture() : null };
+    return { url: big.toDataURL('image/png'), ms: +q(T, 0.5).toFixed(1), frame: statsOf(T), cpuMs: +q(C, 0.5).toFixed(2), cpu: statsOf(C), reflectMs: statsOf(R), reused, partsCpu, main: Object.fromEntries(Object.entries(gp.stats).filter(([, v]) => typeof v === 'number').map(([k2, v]) => [k2, +v.toFixed(2)])), msAll: T.map((x) => +x.toFixed(1)), syncs: F.syncs || [], readbacks: F.readbacks ?? null, uploads: F.uploads ?? null, reflect: gp.stats.reflect, sea: gp.stats.gpuSea && { ok: gp.stats.gpuSea.ok, reason: gp.stats.gpuSea.reason }, lakes: gp.stats.gpuLakes, ground: !!(gp.stats.gpuGround && gp.stats.gpuGround.ok), sunDeg: +V.sun.toFixed(1), debug: debug ? reflectCapture() : null };
   }
   /** The card's times per part (ms, medians) of the frames drawn with parts on whose queries are in, by viewpoint and level; null where the card can't time (no EXT_disjoint_timer_query_webgl2). */
   function cardParts() {

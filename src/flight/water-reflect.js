@@ -100,3 +100,56 @@ export function clipHeight(clip, rel) {
   const cn = rel[0] * clip[0] + rel[1] * clip[1] + rel[2] * clip[2], rr = rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2];
   return cn + clip[3] + (rr - cn * cn) * clip[4];
 }
+
+// ───────── what a frame can leave out (docs/water-reflect/README.md "Cost") ─────────
+/**
+ * The water's share of the picture: of a GRID of rays across it (the main picture's W x H at its focal length, the camera's axes in the water's frame: reflectPlan's local),
+ * how many meet the water's sphere nearer than FADE_M[1] (the resolve's own test: past it nothing is reflected). 0: no water on the picture that shows a reflection, so the frame
+ * draws none (the resolve would leave every pixel as it is). h: the eye's height over the water (m), Rw: the water's radius (m).
+ */
+export const WATER_GRID = [33, 19];
+export function waterShare(local, h, Rw, view, grid = WATER_GRID) {
+  const [nx, ny] = grid, { f, r, u } = local, far = FADE_M[1];
+  let hit = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    // (the rays through the picture's edges and evenly between: the corners included, so a sliver of water along an edge is found)
+    const dx = ((i / (nx - 1)) * view.W - view.W / 2) / view.focal, dy = -((j / (ny - 1)) * view.H - view.H / 2) / view.focal;
+    const vx = f[0] + r[0] * dx + u[0] * dy, vy = f[1] + r[1] * dx + u[1] * dy, vz = f[2] + r[2] * dx + u[2] * dy;
+    const a2 = vx * vx + vy * vy + vz * vz, bq = vz * (Rw + h), cq = h * (2 * Rw + h), disc = bq * bq - a2 * cq;
+    if (disc < 0 || bq >= 0) continue;
+    const t = cq / (-bq + Math.sqrt(disc));
+    if (t * Math.sqrt(a2) < far) hit++;
+  }
+  return hit / (nx * ny);
+}
+
+/**
+ * The reflected view drawn on one frame standing for the next (half rate), where nothing in it would move by a pixel: the camera moved under REUSE.move m since it was drawn, and each
+ * model's place seen from the eye turned under REUSE.model rad (a ship flying by, or the eye's own move near a hull: the parallax). The camera's own turn is taken out by the resolve
+ * (it looks the view up where the camera's axes then send the ray: reprojected), up to REUSE.turn rad. At most REUSE.max frames in a row, so the view is never more than one frame old.
+ */
+export const REUSE = { on: true, move: 0.25, model: 0.004, turn: 0.03, max: 1 };
+/** What reuseOk compares against: the camera and the models' places (m from the eye) as the view was drawn. */
+export function snapOf(cam, models) {
+  const rel = [];
+  for (const m of models || []) rel.push(m && m.p ? [(m.p[0] - cam.p[0]) * 1000, (m.p[1] - cam.p[1]) * 1000, (m.p[2] - cam.p[2]) * 1000, m.mesh] : null);
+  return { cam: { p: cam.p.slice(), f: cam.f.slice(), r: cam.r.slice(), u: cam.u.slice() }, rel };
+}
+/** Whether the view drawn at snap (snapOf) can stand for the camera and models now (the rule above). */
+export function reuseOk(snap, cam, models, R = REUSE) {
+  if (!snap || !R.on) return false;
+  const c = snap.cam, dm = Math.hypot(cam.p[0] - c.p[0], cam.p[1] - c.p[1], cam.p[2] - c.p[2]) * 1000;
+  if (!(dm <= R.move)) return false;
+  const turn = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+  if (!(turn(cam.f, c.f) <= R.turn && turn(cam.u, c.u) <= R.turn)) return false;
+  const list = models || [];
+  if (list.length !== snap.rel.length) return false;
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i], s = snap.rel[i];
+    if (!m || !m.p || !s) { if (s || (m && m.p)) return false; continue; }
+    if (m.mesh !== s[3]) return false;
+    const x = (m.p[0] - cam.p[0]) * 1000, y = (m.p[1] - cam.p[1]) * 1000, z = (m.p[2] - cam.p[2]) * 1000, d = Math.hypot(x, y, z);
+    if (!(Math.hypot(x - s[0], y - s[1], z - s[2]) <= R.model * Math.max(d, 1))) return false;
+  }
+  return true;
+}

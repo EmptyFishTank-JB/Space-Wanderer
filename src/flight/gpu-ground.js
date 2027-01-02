@@ -245,13 +245,18 @@ export const HOLD_K = 0.0025;
  *   texel 0 (first grain's texel u, v at the triangle's first corner; the second grain's column and row there), all taken to 0..64
  *   texel 1 (the grain's u, v at the second and third corner, as offsets from the first)
  *   texel 2 (1 if the triangle is drawn: out of the finer ring's hole, facing the eye; the tile's size; whether the first grain's u and v are negative there)
+ * view.rec: a second view's own name (the water's reflected view, water-reflect-view.js): its records and what they were made from are kept apart from the main view's (S.recBy[rec]),
+ * into its own table (out), so the two views' holds don't undo each other every frame (they did: each made every ring's records afresh, the main view's too). view.dry: the all-water
+ * triangles (the seabed, all three corners in the sea) are not drawn (the reflected view clips everything under the water away: they would be drawn and thrown away pixel by pixel).
  * Returns the number of triangles drawn.
  */
 export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) {
   const n = g.n, step = g.g / body.R, half = CELLS / 2, { Rm, u0, w0 } = origin, [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
+  // (where the records are kept: the ring's own for the main view, a second view's under its name)
+  const K = view.rec ? ((S.recBy ||= {})[view.rec] ||= {}) : S, dry = !!view.dry;
   // (the eye where it was, the same ring in the same rows of the same table, and everything the records read the same: the records are the last frame's, left where they are: a parked frame works out none)
-  const owners = out.owners || (out.owners = new Map()), sg = S.recSig, seam = !!view.seam;
-  if (sg && owners.get(row0) === S && sg.out === out && sg.focal === view.focal && sg.seam === seam && sg.u0 === u0 && sg.w0 === w0 && sg.Rm === Rm && sg.ringTile === ringTile && sg.hole === `${hi0},${hi1},${hj0},${hj1}` && sg.vx.length === vx.length) {
+  const owners = out.owners || (out.owners = new Map()), sg = K.recSig, seam = !!view.seam;
+  if (sg && owners.get(row0) === S && sg.dry === dry && sg.out === out && sg.focal === view.focal && sg.seam === seam && sg.u0 === u0 && sg.w0 === w0 && sg.Rm === Rm && sg.ringTile === ringTile && sg.hole === `${hi0},${hi1},${hj0},${hj1}` && sg.vx.length === vx.length) {
     // (the eye moved less than a quarter percent of the ring's nearest distance since the records were made: its triangles' grain is the same (it is laid on the world, not the eye), their tile's step and
     // their facing are the same but for a few at an edge, which the depth test and a frame or two hide: the records are left. A ring a hundred meters out takes the eye's meter a frame; the nearest, a centimeter)
     let d2 = 0;
@@ -267,15 +272,15 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
   // (the records are made into the ring's own copy (S.rec) and copied into the table's rows: a triangle's record is its grain laid on the world, its tile's step and whether it is drawn, so where
   // the last records were made with the same numbers but for the eye, a triangle whose tile and facing are what they were keeps its record, and only the others are worked out: most of a near
   // ring's, as the eye drives through it)
-  const holeKey = `${hi0},${hi1},${hj0},${hj1}`, rs = S.recSoft, rec = (S.rec ||= new Float32Array(TRIS * DYN_TEXELS * 4));
-  const keep = !!(rs && rs.focal === view.focal && rs.seam === seam && rs.u0 === u0 && rs.w0 === w0 && rs.Rm === Rm && rs.ringTile === ringTile && rs.hole === holeKey);
+  const holeKey = `${hi0},${hi1},${hj0},${hj1}`, rs = K.recSoft, rec = (K.rec ||= new Float32Array(TRIS * DYN_TEXELS * 4));
+  const keep = !!(rs && rs.dry === dry && rs.focal === view.focal && rs.seam === seam && rs.u0 === u0 && rs.w0 === w0 && rs.Rm === Rm && rs.ringTile === ringTile && rs.hole === holeKey);
   // (the ring's corners' grain coordinates before the tile's division, once a call, not three times a triangle; the arrays the loop reads in locals)
-  const NV = n * n, U0 = (S.recU ||= new Float64Array(NV)), V0 = (S.recV ||= new Float64Array(NV));
+  const NV = n * n, U0 = (K.recU ||= new Float64Array(NV)), V0 = (K.recV ||= new Float64Array(NV));
   if (!keep) for (let i = 0; i < NV; i++) { U0[i] = (g.cu + ((i % n) - half) * step) * Rm - u0; V0[i] = (g.cv + (((i / n) | 0) - half) * step) * Rm - w0; }
-  const skip = S.skip, cell = S.cell, idx = S.idx, dq = S.disp, nn = S.nn, tfs = S.tf, focal = view.focal;
+  const skip = S.skip, cell = S.cell, idx = S.idx, dq = S.disp, nn = S.nn, tfs = S.tf, focal = view.focal, ST = S.T;
   for (let t = 0; t < TRIS; t++) {
     const o = t * DYN_TEXELS * 4, ci = cell[t * 2], cj = cell[t * 2 + 1];
-    if (skip[t] || (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1)) { rec[o + 8] = 0; rec[o + 9] = 0; rec[o + 10] = 0; rec[o + 11] = 0; continue; } // (all water, the sea's: or the finer ring's)
+    if (skip[t] || (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1) || (dry && ((ST[t * STAT_TEXELS * 4 + 11] | 0) & 56) === 56)) { rec[o + 8] = 0; rec[o + 9] = 0; rec[o + 10] = 0; rec[o + 11] = 0; continue; } // (all water, the sea's: or the finer ring's; or, in a dry view, a seabed triangle: its corners' sea bits, texel 2's w)
     const p = idx[t * 3], q = idx[t * 3 + 1], s2 = idx[t * 3 + 2], d9 = t * 9;
     // (a shore's water side is sunk: the processor's face test and distance read the sunk corners)
     const ax = vx[p * 3] + dq[d9], ay = vx[p * 3 + 1] + dq[d9 + 1], az = vx[p * 3 + 2] + dq[d9 + 2];
@@ -301,12 +306,12 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
     // (the processor's texel is the whole part toward zero: for a triangle laid at negative texels, as a mirrored cell's, the next one up from the floor)
     rec[o + 8] = 1; rec[o + 9] = tile; rec[o + 10] = u1 + u2 + u3 < 0 ? 1 : 0; rec[o + 11] = v1 + v2 + v3 < 0 ? 1 : 0;
   }
-  out.set(rec, row0 * DYN_TEXELS * 4);
-  S.recSoft = { focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey };
+  out.set(rec, row0 * DYN_TEXELS * 4); out.changed = true; // (changed: the rows must go to the card again, gpu-ground-draw.js)
+  K.recSoft = { dry, focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey };
   // (the ring's nearest corner, m: how far the eye may go before the records are made again: a quarter percent of it; 0 where the eye is in the ring's own cells)
   let near2 = Infinity;
   for (let i = 0, L = vx.length; i < L; i += 3) { const d = vx[i] * vx[i] + vx[i + 1] * vx[i + 1] + vx[i + 2] * vx[i + 2]; if (d < near2) near2 = d; }
-  S.recSig = { out, focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey, vx: Float64Array.from(vx), drawn, hold: Math.sqrt(near2) * HOLD_K };
+  K.recSig = { out, dry, focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey, vx: Float64Array.from(vx), drawn, hold: Math.sqrt(near2) * HOLD_K };
   owners.set(row0, S);
   return drawn;
 }
@@ -496,3 +501,12 @@ export function canDrawGround(c, statics) {
   return { ok: true, reason: '' };
 }
 
+
+/** How many of a ring's triangles stand out of the sea (not all three corners in it, nor left to the sea's pass): 0 for a ring all open water, whose seabed the water's reflected view clips away whole
+ *  (water-reflect-view.js: its ground is not drawn where no ring has one). Counted once a ring's statics. */
+export function dryTris(S) {
+  if (S.dryTris !== undefined) return S.dryTris;
+  let n = 0;
+  for (let t = 0; t < TRIS; t++) if (!S.skip[t] && ((S.T[t * STAT_TEXELS * 4 + 11] | 0) & 56) !== 56) n++;
+  return (S.dryTris = n);
+}

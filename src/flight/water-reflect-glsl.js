@@ -70,6 +70,9 @@ uniform vec4 uF;         // the camera's axes in the water's frame (z up at the 
 uniform vec4 uR;
 uniform vec4 uU;
 uniform vec4 uO;         // the target's width and height; z: the lamps' streaks (1 at night, 0 by day)
+uniform vec4 uQF;        // the camera's axes in the water's frame as the planar view was drawn (this frame's, or the last frame's where its view stands for this one: water-reflect.js REUSE)
+uniform vec4 uQR;
+uniform vec4 uQU;
 layout(location = 0) out vec4 oColor;
 
 // the main frame's depth as a forward distance (m) at pixel p; 0 for nothing there (the sky)
@@ -92,17 +95,21 @@ void main() {
   float t = cq / (-bq + sqrt(disc)), vl = sqrt(a2), dist = t * vl;
   float fade = 1.0 - smoothstep(${f(FADE_M[0])}, ${f(FADE_M[1])}, dist);
   if (fade <= 0.0) return;
-  // the planar view: what it holds at this pixel (anything at all: its depth over 0)
+  // the planar view: what it holds at this pixel (anything at all: its depth over 0), where the camera's axes it was drawn with send this pixel's ray (the same pixel when they are this frame's;
+  // the camera's turn since taken out where the last frame's view stands for this one; the edge's texels past the picture's edge)
   float cov = 0.0;
   vec3 col = vec3(0.0);
+  ivec2 pi = ivec2(gl_FragCoord.xy);
   if (uV.w > 0.0) {
-    ivec2 pi = ivec2(gl_FragCoord.xy);
+    float qz = max(dot(v0, uQF.xyz), 1e-4);
+    vec2 qs = vec2(uV.x * 0.5 + uV.z * dot(v0, uQR.xyz) / qz, uV.y * 0.5 - uV.z * dot(v0, uQU.xyz) / qz) / uV.xy * S;
+    pi = clamp(ivec2(floor(qs)), ivec2(0), ivec2(S) - 1);
     if (zDecode(texelFetch(uPZ, pi, 0)) > 0.0) { cov = uV.w; col = texelFetch(uPC, pi, 0).rgb; }
   }
   // lamps at night: the waves stretch a bright light's reflection into a streak down the water (what the texels over and under it have past a lamp's brightness, added)
   vec3 streak = vec3(0.0);
   if (uV.w > 0.0 && uO.z > 0.0) {
-    ivec2 pi = ivec2(gl_FragCoord.xy), top = ivec2(uO.xy) - 1;
+    ivec2 top = ivec2(uO.xy) - 1;
     for (int k = 1; k <= ${STREAK}; k++) {
       float w = 1.0 - float(k) / ${f(STREAK + 1)};
       vec3 a = texelFetch(uPC, clamp(pi + ivec2(0, k), ivec2(0), top), 0).rgb, b = texelFetch(uPC, clamp(pi - ivec2(0, k), ivec2(0), top), 0).rgb;

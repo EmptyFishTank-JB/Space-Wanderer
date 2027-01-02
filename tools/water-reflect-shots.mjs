@@ -64,7 +64,7 @@ try {
       for (const level of LEVELS) {
         const r = await page.evaluate(([n, s, level, frames, warm, parts]) => window.waterReflect.render(n, { s, k: 1, n: frames, warm, level, parts }), [name, SCALE, level, FRAMES, WARM, PARTS]);
         t[level] = r.frame.median; line(name, level, r);
-        console.log(`${name.padEnd(14)} ${level.padEnd(6)} frame ${JSON.stringify(r.frame)}  cpu ${r.cpuMs} ms  reflect.ms ${JSON.stringify(r.reflectMs)}${r.partsCpu ? `  parts cpu ${JSON.stringify(r.partsCpu)}` : ''}`);
+        console.log(`${name.padEnd(14)} ${level.padEnd(6)} frame ${JSON.stringify(r.frame)}  cpu ${r.cpuMs} ms  reflect.ms ${JSON.stringify(r.reflectMs)} reused ${r.reused}/${r.frame.n}${r.partsCpu ? `  parts cpu ${JSON.stringify(r.partsCpu)}` : ''}`);
       }
       const d = (l) => (t[l] == null ? '' : `, ${l} ${t[l]} (${t[l] - t.off >= 0 ? '+' : ''}${(t[l] - t.off).toFixed(1)})`);
       console.log(`${name.padEnd(14)} frame ms (median of ${FRAMES} after ${WARM} warm) off ${t.off}${d('low')}${d('high')}`);

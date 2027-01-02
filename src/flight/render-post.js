@@ -1082,6 +1082,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the seabed only where there is a sea: without one, ground under the datum (a low plain, a basin) is dry ground, and was drawn as a floor in the dark under water)
     const run = { hand: this.handK ?? 1, plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     if (!c.body.seas) run.seabed = false;
+    if (o.post.reflectView) run.reflect = true; // (the water's reflected view: its own records, no seabed, water-reflect-view.js)
     const ok = G.drawGround(R, run, o);
     if (ok) this.groundAhead(c);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
