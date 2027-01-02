@@ -848,7 +848,7 @@ function ringGeom(b, sysSeed) {
   const h = strHash(`${sysSeed}:${b.id}:ring`);
   // a world made by hand with rings of its own (Mavis 1102's: authored.js): its edges and its count of ringlets; or its
   // real bands and gaps (Sol's worlds': sol.js), read by ringProfile
-  if (b.ring) return { flat: 0.32, tilt: 0.14, inner: b.ring.inner, outer: b.ring.outer, ringlets: b.ring.ringlets, tint: b.ring.tint || [198, 190, 206], bands: b.ring.bands, gaps: b.ring.gaps };
+  if (b.ring) return { flat: 0.32, tilt: 0.14, inner: b.ring.inner, outer: b.ring.outer, ringlets: b.ring.ringlets, tint: b.ring.tint || [198, 190, 206], bands: b.ring.bands, gaps: b.ring.gaps, authored: true };
   return { flat: 0.18 + hash(h, 1) * 0.22, tilt: (hash(h, 2) - 0.5) * 0.5, inner: 1.35, outer: 2.2 + hash(h, 3) * 0.4, tint: mix([200, 185, 160], [170, 175, 185], hash(h, 4)) };
 }
 

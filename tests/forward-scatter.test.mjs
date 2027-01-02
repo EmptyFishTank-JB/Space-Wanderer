@@ -20,6 +20,7 @@ import { packProfile, MAX_B } from '../src/flight/gpu-rings.js';
 import { RING_FS } from '../src/flight/gpu-rings-glsl.js';
 import { GIANT_FS } from '../src/flight/gpu-giant-glsl.js';
 import { ringOf, rocksNear, rockAt } from '../src/flight/rings.js';
+import { setDefaultRingVersion } from '../src/flight/ring-version.js'; setDefaultRingVersion(1); // (these tests pin ring version 1's solid rocks, rocksNear's own cells; version 2's (the field's) are tests/ring-field.test.mjs)
 import { v3 } from '../src/flight/world3d.js';
 import { ortho } from '../src/flight/craft.js';
 

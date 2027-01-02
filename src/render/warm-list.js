@@ -27,6 +27,8 @@ import { GpuCityLife, gpuCityLife } from '../flight/gpu-city-life-draw.js';
 import { GpuStreet, gpuStreet } from '../flight/gpu-street-draw.js';
 import { GpuLights, gpuLights } from '../flight/gpu-lights-draw.js';
 import { GpuProps, gpuProps } from '../flight/gpu-props-draw.js';
+import { GpuRingRocks, gpuRingRocks } from '../flight/gpu-ring-rocks-draw.js';
+import { poolSteps } from '../flight/ring-rock-shapes.js';
 import { GpuPrecip, gpuPrecip } from '../flight/gpu-precip.js';
 import { GpuFlora, gpuFlora } from '../flight/gpu-flora.js';
 import { floraAssets, floraSettled } from '../flight/flora-assets.js';
@@ -52,6 +54,9 @@ export const WARM_LIST = [
   { id: 'streets', name: 'STREETS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuStreet(d), run: () => !!gpuStreet() },
   { id: 'lights', name: 'LIGHTS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuLights(d), run: () => !!gpuLights() },
   { id: 'props', name: 'TRACKSIDE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuProps(d), run: () => !!gpuProps() },
+  // (the rings' and belts' rocks, docs/ring-rocks/README.md: the program, then the pool of 64 shapes made a shape a frame (0.2 s at once) and its table queued for the card)
+  { id: 'ring-rocks', name: 'RING ROCKS', card: 'worlds', kind: 'tables', wanted: onCard, make: (d) => new GpuRingRocks(d), run: () => !!gpuRingRocks(),
+    *more() { for (const _ of poolSteps(0)) yield; const D = gpuRingRocks(); for (let i = 0; D && !D.tableReady() && i < 600; i++) yield; } },
   { id: 'precip', name: 'RAIN AND SNOW', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuPrecip(d), run: () => !!gpuPrecip() },
   { id: 'giant-clouds', name: 'GIANT CLOUDS', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => new CloudMap(d), run: () => { const A = gpuAir(); return !!(A && A.cloudMap()); } }, // (the air's cloud map: its program and its half-float array, made the first time a giant's air is marched)
   // (the 3D lightning's and the wisps' programs, built on the first flash, the first wisps, in a giant's air: 20 ms stopped on the strike's frame on SwiftShader. docs/engine/giant-perf.md)

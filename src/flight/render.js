@@ -559,6 +559,7 @@ export class SpaceRenderer {
     // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard. The ones a black hole's lens bends were drawn
     // here, above, before the lens; the rest are the card's as anywhere: drawn after the lens either way, so the order is the processor's. They all stayed here once:
     // SpaceRenderer.oldFallbacks, docs/engine/models-card.md)
+    this.ringField = this.ringRocksPlan(o); // (a ring's or a belt's field of rocks the card draws (render-post.js ringRocksOnCard): then the models' pass leaves the ring's rocks to it)
     if ((bent.length && SpaceRenderer.oldFallbacks) || !this.sceneOnCard(o, stations, rest)) {
       for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
       // (a race's track handed over for the card (o.track: src/flight/gpu-track.js) that the card did not draw: the processor's own version of it, at the processor's budgets;
@@ -569,12 +570,13 @@ export class SpaceRenderer {
     }
     if (o.props) this.propsOnCard(o); // (a course from a file's trackside pieces: the card's alone, GPU-first; the processor draws none)
     this.cityOnCard(o, near); // (a settled world's city, near it: the card's alone, GPU-first; the processor draws none)
+    if (this.ringField) this.ringRocksOnCard(o); // (the ring's rocks, pebbles to mountains, and the solid ones among them: the card's alone, docs/ring-rocks/README.md)
     this.cloudFadeOnCard(o); // (what was drawn after the clouds fades into them)
     this.lightsOnCard(o); // (the settled worlds' night lights and the haze over their cities, from orbit to the ground: the card's alone)
     this.gradeOnCard(o); // (the light's grade on Kelvaris and Nyxar: the card's alone)
     this.shadows(o);
     this.plumes(o);
-    if (o.rocks && o.rocks.length) { this.rocks(o); this.beltHaze(o); }
+    if (o.rocks && o.rocks.length) { if (!(this.ringField && this.ringField.drawn)) this.rocks(o); this.beltHaze(o); }
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
     t0 = performance.now(); this.halos(o); tm('halos', t0);
@@ -775,6 +777,8 @@ export class SpaceRenderer {
   /** The stations, models and rocks on the graphics card in one pass (render-post.js): false here, and where the card isn't chosen or can't draw them: the caller draws them. */
   sceneOnCard() { return false; }
   propsOnCard() { return false; }
+  ringRocksPlan() { return null; }
+  ringRocksOnCard() { return false; }
   cityOnCard() { return false; }
   cloudFadeOnCard() {}
   lightsOnCard() { return false; }

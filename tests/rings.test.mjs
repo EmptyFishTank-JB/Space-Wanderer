@@ -5,6 +5,7 @@ import { data, fresh } from './helpers.mjs';
 import { systemScene, v3, advance } from '../src/flight/world3d.js';
 import { neighbors } from '../src/space/galaxy.js';
 import { ringOf, ringAt, ringDensity, ringLocal, rocksNear, rockAt, sitesIn, sitesInSystem, INTENSITY } from '../src/flight/rings.js';
+import { setDefaultRingVersion } from '../src/flight/ring-version.js'; setDefaultRingVersion(1); // (these tests pin ring version 1's solid rocks, rocksNear's own cells; version 2's (the field's) are tests/ring-field.test.mjs)
 
 function ringed() {
   const s = fresh('rings-tests'), seed = s.space.galaxySeed;

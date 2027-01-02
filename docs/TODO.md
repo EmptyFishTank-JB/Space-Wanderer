@@ -186,6 +186,8 @@ Nothing here moves until the owner answers or the Blender session delivers. (Ent
 
 ### Checks on the owner's real card
 
+- **The rings' rocks on the RTX** (`docs/ring-rocks/README.md`, 2026-12-31): `node tools/ring-rocks-shots.mjs --realgpu --time --before` (Saturn, Mavis 1102, Thal 3903 g, Ker 3867 h's resource site, the main belt's cluster, the catalog). Check 60 fps at 1X HIGH inside a ring and at a site (up to about 2,900 rocks, 345k triangles at Ker 3867 h's site), the shape table's prefetch (no hitch the first time a ring is in view) and the look of ice in full sun (bloom).
+
 Everything built on SwiftShader and marked untested on a real card is waiting for the RTX; these are the checks, with the rerun commands:
 
 - [ ] **Lamps behind hulls and the starbursts on the card** (2026-12-31, `docs/lamp-occlusion/README.md`): `node tools/lamp-occlusion-shots.mjs --realgpu --preset ULTRA --time --out docs/lamp-occlusion/rtx-ultra` and `--preset HIGH --out docs/lamp-occlusion/rtx-high` (each picture before and after from one state; about 2 minutes). Look that no glare shows through the survey ship from below or behind, the thrusters' streams sit on the nozzles with no blob, the canisters throw no starburst, the star still has its cross; the frame's time before and after in `numbers.json`. In play: a lamp sliding behind a hull fades out over a few pixels, and races' dust and spray still read on HIGH.
@@ -723,6 +725,8 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
       blowing dust, with a spaceport set into it (a tower, a ship pad and a rover pad, a garage ramp). More to come.
 
 ### Graphics
+
+- **The rings' rocks, next steps** (`docs/ring-rocks/README.md`): the radar on ring version 2 (about four times as many solid rocks; show the big ones, or fade by size); the solid rocks' columns made ahead of a drop into a ring (10 to 15 ms once on arrival now); propeller-like wakes round the biggest moonlets and the ring's spokes; frost and the sparkle on the field's rocks tuned on the RTX; the Blender preview run once to judge the kinds (`tools/blender/ring_rocks/ring_rocks_preview.py`).
 
 - [ ] **Diffraction of sunlight in the atmosphere** (owner note, 2026-12-27, for later): the optics light makes passing
       small drops and ice in the air: coronas (colored rings close round the sun or a moon through thin cloud), glories

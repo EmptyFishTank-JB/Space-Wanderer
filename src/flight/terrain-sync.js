@@ -6,6 +6,10 @@ import { dirOf } from './geo.js';
 import { versionOf, reconcilePins, TERRAIN_V2 } from './terrain-version.js';
 import { hasScatter, MARK_CLEAR } from './scatter.js';
 import { syncFloraPads } from './flora-collide.js';
+import { reconcileRingPins } from './ring-version.js';
+import { ringAt } from './rings.js';
+import { beltClusters } from './belts.js';
+import { toWorld } from './craft.js';
 import { PARKED_MARK } from './rover-parked.js';
 
 /**
@@ -41,4 +45,10 @@ export function syncTerrain(session, eye) {
   for (const id of reconcilePins(session, eye)) { const b = session.scene.byId[id]; if (b) b._dry = b._imp = b._riv = b._v3 = undefined; } // (a world moved to another version: its version 3 ground's tables are made again, version 4's on the planet generator's plates)
   syncClearings(session, eye);
   syncFloraPads(session.scene, [session.ship, session.skiff]); // (the plants under a ship's hull: flora-collide.js)
+  // (a ring held on the version it was saved on, no craft of yours in it any more: the default again, ring-version.js)
+  if (session.ringPins && Object.keys(session.ringPins).length) {
+    const sc = session.scene, at = (c) => (c && c.fr && Array.isArray(c.p) && c.mode !== 'docked' && c.fr.kind !== 'station' ? ringAt(sc, toWorld(sc, c.fr, c.p), 8) : null);
+    const bodyOf = (id) => sc.byId[id] || (beltClusters(sc).find((c) => c.ring.body.id === id) || {}).ring?.body || null;
+    for (const id of reconcileRingPins(session, at, bodyOf)) { const b = bodyOf(id); if (b) b._ringField = undefined; } // (its field made again: its sites are the new version's, ring-field.js; the eye has left the ring, its columns fade in)
+  }
 }
