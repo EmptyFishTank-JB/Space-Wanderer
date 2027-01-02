@@ -21,6 +21,7 @@ import { mapView, microTier } from '../src/flight/galview.js';
 const resetGpuBubbles = () => {}; // (2026-12-29: the card's glass bubbles, src/render/gpu/bubbles-gl.js, were removed with the bubble view: nothing to reset)
 import { live as gfxLive } from '../src/render/graphics.js';
 import { MW } from '../src/space/milkyway.js';
+import { dropShadow } from '../src/render/gpu/state-cache.js'; // (for the frame's passes test: the stand-in's cached state forgotten)
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -177,6 +178,7 @@ test('the frame\'s passes: the labels and panels last, scissored first to the ma
   ui.cam.dist = 160; // (zoomed out: the region's disc shows)
   gal.mw.view = mapView(ui.cam, { w: 426, h: 240 });
   const log = []; GL_LOG.length = 0;
+  dropShadow(GL); // (the state cache, src/render/gpu/state-cache.js, skips a scissor the stand-in already has from the test before: forgotten so this frame's calls are all logged)
   drawGalaxy(ctx2d(log), gal, ui, null, null, { w: 426, h: 240 });
   const scis = GL_LOG.filter((x) => x.startsWith('scissor:'));
   const win = `scissor:0,${240 - (18 + 240 - 36)},${426 - 108},${240 - 36}`;

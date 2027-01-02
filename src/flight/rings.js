@@ -8,7 +8,9 @@
 import { ringGeom, ringletK, ringProfile, ringRocks, ringBandAt, ringGapAt } from '../render/celestial.js';
 import { hash, strHash } from '../render/gfx.js';
 import { v3 } from './world3d.js';
-import { clusterAt, beltSites } from './belts.js';
+import { clusterAt, beltSites, beltClusters } from './belts.js';
+import { ringVersionOf, RING_V2 } from './ring-version.js';
+import { fieldOf, fieldSolidsNear, structDensity } from './ring-field.js';
 
 export const ROCK_CELL = 1.2; // km: the grid the rocks are laid out on
 export const RING_THICK = 0.9; // km: how thick the ring is at its densest
@@ -29,13 +31,14 @@ export function ringOf(scene, b) {
   if (!b || !b.rings || b.kind === 'star') return null;
   const g = ringGeom(b.b, scene.texSeed);
   const [e1, e2, axis] = b.basis;
-  const ring = { body: b, axis, e1, e2, inner: g.inner * b.R, outer: g.outer * b.R, tint: g.tint, ringlets: g.ringlets || 0, geom: g, name: g.bands ? `${b.name}'s rings` : `${b.name} A Ring` };
+  const ring = { scene, body: b, axis, e1, e2, inner: g.inner * b.R, outer: g.outer * b.R, tint: g.tint, ringlets: g.ringlets || 0, geom: g, name: g.bands ? `${b.name}'s rings` : `${b.name} A Ring` };
   if (g.bands) ring.nameAt = (rr) => { const x = rr / b.R, at = ringGapAt(g, x) || ringBandAt(g, x); return at ? (at.name.startsWith(b.name) ? at.name : `${b.name}'s ${at.name}`) : ring.name; };
   return ring;
 }
 /** How thick the ring's rocks are at a distance rr (km) from its world: its bands, its gap, thinning at the edges. Matches the ring as it's drawn. */
 export function ringDensity(ring, rr) {
   if (ring.density) return ring.density(rr); // (an asteroid cluster in a belt: belts.js)
+  if (ringVersionOf(ring) === RING_V2) return structDensity(ring, rr); // (ring version 2: the ring's structure as the card draws it, its gaps empty: ring-field.js)
   const x = rr / ring.body.R, inner = ring.inner / ring.body.R, outer = ring.outer / ring.body.R;
   if (x <= inner || x >= outer) return 0;
   // (real rings, Sol's: each band's own, none in a gap or a band of dust; celestial.js ringRocks)
@@ -65,6 +68,34 @@ export function ringAt(scene, W, slab = 30) {
   return clusterAt(scene, W, slab); // (or a belt's cluster, laid out as a ring is)
 }
 
+/** The farthest a ring's field is drawn from its layer (km): at least its biggest shell's reach (ring-field.js reachKm of its largest size: 393 km; tests/ring-field.test.mjs). */
+export const FIELD_KM = 400;
+/**
+ * The ring (or a belt's cluster) whose rocks the eye at world point W may see, the nearest, or null: { ring, x, y, z, rr } (rings.js ringLocal's), within
+ * FIELD_KM of its layer and of its edges. For the card's field of rocks (ring-field.js), which reaches much farther than the solid rocks round a craft.
+ */
+export function ringFieldAt(scene, W) {
+  let best = null;
+  for (const b of scene.bodies) {
+    if (!b.rings) continue;
+    const ring = ringOf(scene, b);
+    if (!ring) continue;
+    const L = ringLocal(ring, W);
+    if (Math.abs(L.z) < FIELD_KM && L.rr > ring.inner - FIELD_KM && L.rr < ring.outer + FIELD_KM && (!best || Math.abs(L.z) < Math.abs(best.z))) best = { ring, ...L };
+  }
+  if (best) return best;
+  for (const c of beltClusters(scene)) {
+    const d = v3.sub(W, c.p);
+    if (Math.abs(d[2]) < FIELD_KM && Math.hypot(d[0], d[1]) < c.ring.outer + FIELD_KM) return { ring: c.ring, x: d[0], y: d[1], z: d[2], rr: Math.hypot(d[0], d[1]), cluster: c };
+  }
+  return null;
+}
+/** The resource sites in a ring the field thickens round: a world's (sitesIn), a cluster's own (belts.js: its ring's site). The same for the picture and the touch. */
+export function fieldSites(scene, ring) {
+  if (ring.cluster) return ring.site ? [ring.site] : [];
+  return scene && scene.sys ? sitesIn(scene, ring.body) : [];
+}
+
 /** The resource extraction sites in a world's ring: [{ id, name, intensity, ring, local: [x, y, z], p (world) }]. */
 export function sitesIn(scene, b) {
   const ring = ringOf(scene, b);
@@ -74,7 +105,7 @@ export function sitesIn(scene, b) {
   for (let i = 0; i < n; i++) {
     // in a dense band: a few tries for the place, the densest kept
     let best = null;
-    for (let t = 0; t < 6; t++) {
+    for (let t = 0, tries = ringVersionOf(ring) === RING_V2 ? 24 : 6; t < tries; t++) { // (ring version 2: more tries, its rings' structure has narrow dense parts)
       const rr = ring.inner + (ring.outer - ring.inner) * (0.12 + 0.76 * hash(h, 10 + i * 13 + t * 2)), a = hash(h, 11 + i * 13 + t * 2) * Math.PI * 2;
       const k = ringDensity(ring, rr);
       if (!best || k > best.k) best = { rr, a, k };
@@ -97,6 +128,8 @@ export function sitesInSystem(scene) {
  */
 export function rocksNear(ring, W, range, sites = []) {
   const L = ringLocal(ring, W), out = [];
+  // (ring version 2: the field's own bodies, 20 m and up, are the solid rocks: what is drawn is what is there, ring-version.js)
+  if (ringVersionOf(ring) === RING_V2) return fieldSolidsNear(ring, fieldOf(ring, ring.scene || null), L, W, range, (x, y, z) => toWorld(ring, x, y, z));
   const thick = ring.thick ?? RING_THICK;
   if (Math.abs(L.z) > range + thick) return out;
   const C = ROCK_CELL, i0 = Math.floor((L.x - range) / C), i1 = Math.floor((L.x + range) / C), j0 = Math.floor((L.y - range) / C), j1 = Math.floor((L.y + range) / C);

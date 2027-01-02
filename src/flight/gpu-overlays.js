@@ -88,13 +88,13 @@ export class OverlayList {
     return [(f[0] + r[0] * a + u[0] * b) / n, (f[1] + r[1] * a + u[1] * b) / n, (f[2] + r[2] * a + u[2] * b) / n];
   }
   /** A ship in gravitational cruise: its head and the point behind it (eye-relative m; back null where it is behind the eye), how fast (0..1) and how near (0..1). */
-  streak(head, back, fast, near, bent = false) {
+  streak(head, back, fast, near, bent = false, seen = 1) {
     if (this.ns >= OV.streaks) { this.dropped++; return; }
     if ((this.ns + 1) * OV.floats > this.S.length) { const g = new Float64Array(this.S.length * 2); g.set(this.S); this.S = g; }
     const o = this.ns++ * OV.floats, S = this.S;
     S[o] = head[0]; S[o + 1] = head[1]; S[o + 2] = head[2]; S[o + 3] = fast;
     S[o + 4] = back ? back[0] : 0; S[o + 5] = back ? back[1] : 0; S[o + 6] = back ? back[2] : 0; S[o + 7] = near;
-    S[o + 8] = back ? 1 : 0; S[o + 9] = bent ? 1 : 0; S[o + 10] = 0; S[o + 11] = 0; // (bent: seen through the lens, drawn by its own pass: gpu-overlays-glsl.js STREAK_BENT_FS)
+    S[o + 8] = back ? 1 : 0; S[o + 9] = bent ? 1 : 0; S[o + 10] = 1 - Math.min(1, Math.max(0, seen)); S[o + 11] = 0; // (bent: seen through the lens, drawn by its own pass: gpu-overlays-glsl.js STREAK_BENT_FS; [10]: how much of it a giant's air hides, 0 none)
   }
   /** A soft light at eye-relative meters P: radius r (render-scale pixels), color c (0..255), level a, added; testIz >= 0: shown only where the frame's depth at its pixel is no nearer than that (the star's glare). */
   glow(P, r, c, a, testIz = -1, over = false) {

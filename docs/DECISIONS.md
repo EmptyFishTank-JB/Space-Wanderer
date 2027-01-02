@@ -12,6 +12,33 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-31: the rings' rocks are one field, drawn and solid; what is solid is versioned, the look is not (Claude)
+
+- **What:** the rings round (`docs/ring-rocks/README.md`, owner 2026-12-31: "same treatment that planets got with flora"). A pool of 64 space-rock shapes in five kinds (potato, elongated, contact binary, shard, rubble pile), made in code on the cube-face lattice as the ground's rock pool is, four LODs with the dithered crossfade; five materials (water ice, dirty ice, silicate, carbonaceous, iron-nickel) mixed by each ring's temperature and tint; a field streamed round the eye in twelve octave shells (0.5 m to 2 km) by a broken power law; a generated ring's structure as a band and gap table in Sol's form (Saturn-like or Uranus-like); sparkle, the layer's haze and a near carpet on the card's sheet. Card only; the processor keeps its rocks and sheet.
+- **Why one field for the picture and the touch (ring version 2):** what is drawn is what a hull knocks into and a laser mines. A field drawn over the old solid list would show house-sized rocks you fly through and leave solid ones the picture does not match.
+- **Why versioned:** version 2 moves the solid rocks (their density follows the made structure; the layer is the ring's own thickness; the field's bodies 20 m and up are the solid set). A ring a craft is in when saved keeps its version until no craft of yours is in it (save pins, as the terrain's). The look is not versioned, as with the terrain's materials.
+- **Why the small octaves are thinned:** the true numbers (q 2.2 to the pebbles) would be hundreds of thousands of rocks a frame. Each octave is held to about 170 rows a frame; the big bodies follow the true law. The sheet and its haze stand for the rest.
+- **Why the pool is made in code, not Blender:** the card rebuilds every vertex from a radius table (no vertex buffers, no per-rock data), so a shape must be a radial function on the lattice. A Blender mesh would have to be resampled to it anyway. Blender is the preview (`tools/blender/ring_rocks/ring_rocks_preview.py`), as for the ground's pool.
+- **Rejected:** the gameplay `rocksNear` list drawn with new shapes and nothing more (no pebbles, no mountains, no layer); GPU-side LOD selection (WebGL2 has no compute shaders or base instance: the plan is the processor's, 0.3 ms); a time-based fade for new columns (a paused clock never filled the field: frames instead); changing `packProfile` for generated rings (the processor's twin tests pin it: the card's own look is applied in `gpu-rings-draw.js cardPlan`).
+- **Left for the owner:** the RTX run; the radar showing about four times as many rocks on version 2; ice in full sun bright enough to catch the bloom. *Source: Claude, the owner's request of 2026-12-31.*
+
+## 2026-12-31: a job pool of module workers for the deterministic generation; the game's page cross-origin isolated; the catch-up beside the loading screen (Claude)
+
+- **What:** the smoothness push's workers round (`docs/engine/workers.md`). `src/jobs/pool.js`: `hardwareConcurrency - 2` module workers (at most 8), jobs by kind
+  (`src/jobs/kinds.js`) with priorities, an affinity key, cancelling, transfers. A generated world's plates and faces, then its drainage and base map, then its fine
+  map, and the plain worlds' maps are made there (`world-prep.js`, `src/jobs/world-jobs.js`), every world in reach at once; a jump's destination's plates are
+  sent for from its records before its scene is built (`continuum.js`, `prefetchPlates`). A returning player's catch-up runs on a worker in the same chunks
+  (`catchUp`'s `runChunk`, `src/jobs/sim-jobs.js`) while the page mounts and its loading screen runs (`bootSimulation({ defer })`, the SHIP LIFE item). The game's
+  page is served cross-origin isolated (COOP/COEP from `electron/main.js` and `sw.js`, CORP on its files), so the workers share their cancel flags.
+- **Why:** the owner's 16 cores sat idle while the main thread stepped seconds of world building a few milliseconds a frame, and up to two minutes of ship life
+  before anything showed. The same code on the same inputs gives the same bytes (every job is checked against the main thread's result, `tests/jobs.test.mjs`);
+  the main thread's way stays as the fallback and for `?jobs=0`.
+- **Rejected:** moving `systemScene` (a few milliseconds, its bodies carry closures) and the lanes (5 ms); the ground's rings and plant cells for now (their heights
+  read the live body: next, from a scene snapshot, TODO); the developer pages isolated (they load other sites' files); OfflineAudioContext work in a worker (it
+  does not exist there: a room's samples could be, the ConvolverNode's setup cannot). *Source: the owner (2026-12-30: "making the engine stronger and ultra
+  efficient"); Claude for how.*
+
+---
 ## 2026-12-31: the system map's selector is locked at the middle of every view; target ahead goes by the reticle, not the camera's middle (owner, Claude)
 
 - **What:** the owner, playing with a controller: "lock the round morphing selector to the center of the screen like how it behaves on the galaxy map. Same thing for when in planet zoom view", and
@@ -924,3 +951,73 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   the light adapted to (power 0.6, 0.3 to 2.5): 1 when settled, so the game's look is kept and only changes of light show (a dazzle that settles in about a second, a dark
   that opens over a few). Frozen where little is lit, so space stays black.
 - **Where the walk's cover or a byte frame ends the picture, the grade pass carries the exposure** (metered on the finished picture). The aft camera's frames leave the eye alone.
+## 2026-12-31: the card frame's architecture (docs/engine/gpu-frame-map.md)
+
+- **One state cache on each WebGL context** (`src/render/gpu/state-cache.js`, put on in `context.js` and `mapgl.js`): passes keep setting the state they need without knowing what came
+  before, and the cache drops the calls that change nothing. A new pass need not track state itself. The active texture unit is sent only when something depends on it (a bind that
+  goes through, a texture upload or parameter, a query). Code that changes GL state behind the context object (another object for the same context) must call `dropShadow(gl)`.
+- **A texture unit let go (`bindTexture(t, null)`) is held until something could see it**, and dropped when the unit is bound again first. Passes go on letting their inputs go after
+  each draw (the guard against sampling what a pass draws into); the cache makes that free.
+- **In a frame's chain, `begin` copies only where the two slots differ** (`GpuFrame.dirty`), and the whole picture whenever that is not certain: after a full pass, a pass that touched
+  the scissor, a slot made newest by hand (`F.cur = ...`), an upload of everything. A pass that draws outside its scissor box must touch the scissor to do it (all do today), or call
+  `begin` with `full`.
+- **Every frame-architecture change has a switch in `ENGINE`** (`state-cache.js`: cache, unbind, boxes, streams), on by default, so `tools/gpu-frame-audit.mjs --ab` compares the
+  pictures byte for byte in one page. A change that alters a byte of the picture is a bug in this layer.
+- **No uniform buffer, no pass merging, no narrower targets for now**: measured (83 to 134 uniform calls a frame; the post's passes read the neighbors of the one before; the targets'
+  formats are the float frame's and the processor's own) and left as they are. The real card's per-pass GPU times (`--realgpu`) decide what comes next.
+## 2026-12-31: sky light on ships, stations and models (docs/skylight/README.md)
+
+- **The hulls are lit by the game's own drawn surroundings**, never a photo sky: stars and band, the worlds' disks (lit and night sides, their air's rim), a world's ring, the air you are in,
+  drawn into a 32 px cube on the card a few times a second (`gpu-skylight.js`), with SH9 for the diffuse light and four blurred levels for the reflections. No readbacks. The star's light stays the hulls' direct light.
+- **With it on, deep space is dark on a shadowed side**: the flat ambient in space is `SKY.amb` 0.03 instead of 0.14 (realism). Hangar, cockpit and drum interiors keep their own lights. In a giant's air the air's per-pixel light stays the diffuse light.
+- **Planetshine keeps the diffuse light of the worlds it picks**. The cube marks their share and the SH projection leaves it out, so nothing is counted twice. Both use the same colors (`planetshine.js albedoAt`).
+- **The SKY LIGHT row**: OFF / LOW (diffuse) / HIGH (with reflections). LOW and MEDIUM presets take LOW, HIGH and ULTRA take HIGH.
+- **A `.glb` material's roughness and metalness reach the shader** (record texel 10). Other faces take a roughness by kind (hull 0.75, built 0.6, station 0.7, glass 0.06).
+
+
+## 2026-12-31: temporal anti-aliasing and temporal upscaling (docs/taa/README.md)
+
+- **The jitter is a turn of the camera, not a shift of each pass's projection**: every pass, the card's and the processor's, is jittered alike with nothing
+  changed in any of them, and the resolve undoes the turn exactly (a homography). A new pass needs nothing to take part.
+- **Motion from depth plus up to 16 rigid spheres** (the models by their frames, the cockpit by the craft's, stations by their spin, the near worlds by
+  their spin and orbit), written P' = P + E P + t from doubles; no velocity buffer in any pass. Particles, the sea's waves, flora's sway and the herds
+  rely on the clip box.
+- **TAA at 1X is the still mode** (no jitter, no resampling, no sharpening): the pixel look stays. No preset sets TAA; the presets are as they were.
+- **The upscale is a RENDER SCALE choice** for each offered scale over 1X (half the scale, to a half step); the scales past 2X stay disabled (owner,
+  2026-12-22), and appear with their FROM choices when `SCALE_MAX_ENABLED` is raised.
+- **Flight views only**: walking (the interior is a screen-space cover with no depth), an upscale draws at its output scale and TAA falls back to FXAA.
+- *Source: Claude, built on SwiftShader; numbers and look for the owner to judge on the RTX.*
+
+## 2026-12-31: the card's memory and compressed textures (docs/engine/memory.md)
+
+- **The card's memory is budgeted per category from an estimate of the card's size** (`src/render/gpu/residency.js`): WebGL does not report it, so the renderer's name is
+  looked up in a table of common cards, else 2 GB; the setting `space-wanderer.vramMb` (or `?vram=`) overrides. The game takes 60% of it. Under budget nothing is evicted, and
+  nothing used in the last 300 frames ever is, so the picture does not change; an evicted resource comes back through the upload queue when next wanted.
+- **The models' atlas is no longer the whole 8192 square from the start**: it grows on the card as its shelves fill (a copy on the card, no readback). Rejected: a free-list
+  atlas that lets textures go (the shelves' places are baked into the meshes' records; growing is enough while the station's atlases are the big ones).
+- **Palette-baked model atlases go to the card as indices and a palette** (lossless: the same bytes for a quarter of the memory), not BC7. **BC7 (our own encoder, checked
+  against the card's decoder) is for textures with more than 256 colors**: Blender exports and the `.glb` loader's textures; a flat block is exact, the rest within a few
+  levels (47 to 51 dB on the drum's atlases). Only UNORM formats: the game's colors are sRGB bytes read as they are.
+- **Basis Universal is not built in**: its transcoder is Apache-2.0 and could go in a worker, but its encoder could not be run to make a test file, and an untested
+  transcoder was not shipped. A Basis file is refused with a message, as Draco is. BC7 needs no transcoder on desktop cards (every one since about 2012, and SwiftShader).
+## 2026-12-31: the giants' storms as real storms (docs/giant-storms/README.md)
+
+- **A giant's storm is an oval the bands flow round, not a swirl on top** (the owner: the great storm "looks like a swirl that was just overlaid"). The card reads the bands'
+  label at the far-field streamline through each point (the flow past an obstacle), colors the storm by its kind from its own band's colors (a red oval, a white oval, a dark spot,
+  a cyclone's folded region), gives it a turbulent wake on its strongest-sheared flank and convective puffs, and lights it as the bands. Spiral arms are for rocky worlds' hurricanes
+  (and a giant's polar cyclone clusters, not drawn yet). `src/flight/giant-storm.js`.
+- **Card only**: the processor's giant keeps its wall, eye and arms. The system map's giants are painted with the card's storms (the float64 twin) whichever renderer flies.
+- **The weather is unchanged**: the storms' places, sizes and winds, the great storm's eye and bands in the air's settings and its lightning stay `greatstorm.js`'s, so the map's
+  ring, the lightning and the targets sit on the drawn storm. Turning the great storm's weather into an anticyclone too is left to the owner.
+- **A painted storm keeps its paint** (Jupiter's red spot), **except a dark spot**, which is a hole in the deck and is drawn over the paint.
+
+## 2027-01-02: the effects and the far ships in a giant's air (docs/air-occlusion/README.md)
+
+- **In a giant's air the card's effects go in after the air's pass, not before it.** The beams, the plumes' discs, the lamps' halos and the trails are dimmed by the air between each
+  and the eye, at each fragment's own distance. They were laid in first and fogged by whatever stood behind them, which painted them out over the giant's disk and in deep cloud.
+- **The air's fog map is the one source for that fog**: the march's records and the clear air's aerial perspective, asked once a frame per ray at 12 log-spaced distances
+  (`gpu-air.js FOG`), combined as the air's pass combines them. An effect that covers what is behind it (a beam, the trails' smoke) also gets back the air's light before it; added
+  light is only dimmed. The single reach and color the trails had is kept only where there is no map.
+- **A streak of a ship in gravitational cruise is seen through the air** by the same ray the star's glare and the flashes take (`A.through`).
+- The processor's frame is unchanged (card only, per the owner's direction). `SpaceRenderer.oldAirFx` is the old order, for before and after pictures.
+

@@ -4,6 +4,7 @@
 // and extensions, and what the watchdog and the context-loss handler did. Importable in Node: nothing runs as it loads; instrumentGl() is what context.js puts on a context it makes.
 
 import { angleBackendOf } from './backend-ui.js';
+import { residencyReport } from './residency.js';
 
 /** The numbers kept (a day of play never grows them past these). */
 const MAX_PROGRAMS = 200, MAX_EVENTS = 80;
@@ -148,6 +149,7 @@ export function gpuDiagnosticsText(d = gpuDiagnostics(), shell = null) {
   if (d.choice) L.push(`the game's choice: ${JSON.stringify(d.choice)}`);
   if (d.warm) L.push(`warm-up: ${JSON.stringify(d.warm)}`);
   if (d.atlas) L.push(`models atlas: ${JSON.stringify(d.atlas)}`);
+  { const R = residencyReport(8); L.push(`card memory (residency.js): ${R.mb} MB registered, ${Object.entries(R.byCategory).map(([k, v]) => `${k} ${v.mb}`).join(', ')}; budgets ${JSON.stringify(R.budgetMb)} MB of a ${R.card.mb} MB card (${R.card.source}); evictions ${R.evictions}`); for (const t of R.top) L.push(`  ${String(t.mb).padStart(8)} MB  ${t.label} (${t.category}, ${t.n})`); }
   L.push('', `PROGRAMS BUILT: ${d.totals.programs}, ${d.totals.buildMs} ms in all (compile + link + the wait for the result), the slowest ${d.totals.slowestMs} ms; warm-up ${d.totals.warmMs} ms wall time`);
   L.push('  (a program: the warm-up step it was built in, fragment source characters and loops, compile / link / wait ms)');
   for (const p of d.programs.slice(0, 25)) L.push(`  ${String(p.totalMs).padStart(7)} ms  ${String(p.label).padEnd(14)} fs ${String(p.fsChars).padStart(6)} chars ${String(p.fsLoops).padStart(3)} loops  compile ${p.compileMs}  link ${p.linkMs}  wait ${p.waitMs}  ${p.ok === false ? 'FAILED' : ''}`);

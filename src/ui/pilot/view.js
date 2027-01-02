@@ -39,7 +39,7 @@ import { newLag, stepLag } from '../../flight/camlag.js';
 import { getSystem } from '../../space/system.js';
 import { settlersOf, settlerAt } from '../../flight/settlers.js';
 import { oceanLod } from '../../flight/oceanstation.js';
-import { cabHud, gfx, quantOf, live as gfxLive } from '../../render/graphics.js';
+import { cabHud, gfx, quantOf, live as gfxLive, scaleOut } from '../../render/graphics.js';
 import { frameState, gpuFrameWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted } from '../../render/gpu/context.js';
 import { goalPoint } from '../../flight/missions.js';
 import { strHash } from '../../render/gfx.js';
@@ -162,7 +162,7 @@ export function viewOps(pl) {
   /** The Beetle's windshield readouts, drawn from the rover's numbers (src/flight/roverscreens.js): its live textures, the model draws them on the glass where the layout puts them. */
   function roverScreens(c) {
     // (the cab HUD's placement and the render scale make its textures: made again when either changes; the finer the picture, the finer the font and the gauges: src/flight/hudfont.js)
-    const hs = (() => { const v = gfx('renderScale') === 'auto' ? gfxLive.scale : gfx('renderScale'); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), place = cabHud(), holo = place === 'hologram', screen = place === 'screen', lens = lensK(fovRad()), cfg = `${hs}|${place}|${lensStep(fovRad())}`; // (and the FIELD OF VIEW: a texel to a picture pixel at its lens; screen: the flat display, src/flight/roverhud.js)
+    const hs = (() => { const v = scaleOut() === 'auto' ? gfxLive.scale : scaleOut(); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), place = cabHud(), holo = place === 'hologram', screen = place === 'screen', lens = lensK(fovRad()), cfg = `${hs}|${place}|${lensStep(fovRad())}`; // (and the FIELD OF VIEW: a texel to a picture pixel at its lens; screen: the flat display, src/flight/roverhud.js)
     if (pl.session.roverScreens && pl.session.roverScreens.cfg !== cfg) pl.session.roverScreens = null;
     const S = pl.session.roverScreens || (pl.session.roverScreens = Object.assign(newRoverScreens(beetleModel() && beetleModel().layout, hudStyle(), { scale: hs, holo, screen, lens }), { cfg }));
     // (the aft camera drawn by the card into its own texture, card-feed.js: the tile samples it there, nothing read back; else the processor's picture, read for the tile)
@@ -385,7 +385,7 @@ export function viewOps(pl) {
    */
   function postOpts(c, cam) {
     const chase = !!pl.flying && pl.session[pl.flying] === c && (pl.session.views[pl.flying] === 'chase' || pl.session.views[pl.flying] === 'free'); // (the free camera too: in focus at your craft)
-    return { tone: gfx('tone'), grade: gfx('grade'), autoExposure: gfx('autoExposure'), bloom: gfx('bloom') | 0, baked: gfx('bakedLight'), planetshine: gfx('planetshine'), fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(pl.W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), seabed: gpuSeabedWanted(gfxLive.renderer), fill: gpuFillWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
+    return { tone: gfx('tone'), grade: gfx('grade'), autoExposure: gfx('autoExposure'), bloom: gfx('bloom') | 0, baked: gfx('bakedLight'), planetshine: gfx('planetshine'), skyLight: gfx('skyLight'), fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(pl.W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), seabed: gpuSeabedWanted(gfxLive.renderer), fill: gpuFillWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
   }
   /**
    * The one GPU frame (src/flight/render-post.js: every pass of the card in one frame, nothing read back): with RENDERER on GPU and a

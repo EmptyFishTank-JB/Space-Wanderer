@@ -64,7 +64,7 @@ test('sceneOnCard hands an empty plan to leftOnly, and the old fallback is only 
   const post = read('src/flight/render-post.js'), rend = read('src/flight/render.js');
   assert.match(post, /const left = SpaceRenderer\.oldFallbacks \? null : \{\};/);
   assert.match(post, /if \(!plan\) return left && left\.cpu \? this\.leftOnly\(o, left\) : false;/);
-  assert.match(post, /rockShapes: SpaceRenderer\.shapes\(\), [^\n]*, left \}\);/, 'the plan is asked for its leftovers');
+  assert.match(post, /rockShapes: SpaceRenderer\.shapes\(\), [^\n]*, left(, radii)? \}\);/, 'the plan is asked for its leftovers'); // (edited at the TAA merge: the plan's options now end with TAA's radii after left)
   // (a black hole's lens: the bent models drawn before it on the processor, the rest the card's)
   assert.match(rend, /if \(\(bent\.length && SpaceRenderer\.oldFallbacks\) \|\| !this\.sceneOnCard\(o, stations, rest\)\) \{/);
   assert.doesNotMatch(rend, /if \(bent\.length \|\| !this\.sceneOnCard/);

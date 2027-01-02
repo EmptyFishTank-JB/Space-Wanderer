@@ -45,8 +45,10 @@ layout(location = 1) in vec4 aB;
 layout(location = 2) in vec4 aC;
 flat out vec4 vH;   // the head's pixel, the tail's direction
 flat out vec4 vP;   // length, near, fast, depth (1 / z)
+flat out float vK;  // how much of it a giant's air lets through (aC.z: how much it hides)
 void main() {
   ${STREAK_SETUP}
+  vK = 1.0 - aC.z;
   if (!ok) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   vec2 n = vec2(-t.y, t.x);
   if (t == vec2(0.0)) { t = vec2(1.0, 0.0); n = vec2(0.0, 1.0); }
@@ -90,11 +92,12 @@ export const STREAK_FS = `${OV_HEAD}
 ${STREAK_LIGHT}
 flat in vec4 vH;
 flat in vec4 vP;
+flat in float vK;
 layout(location = 0) out vec4 oColor;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   if (zDecode(texelFetch(uBaseZ, P, 0)) > vP.w) discard; // (nothing nearer than the ship in the way)
-  vec3 add = streakLight(vec2(float(P.x) + 0.5, float(P.y) + 0.5), vH.xy, vH.zw, vP.x, vP.y, 1.0);
+  vec3 add = streakLight(vec2(float(P.x) + 0.5, float(P.y) + 0.5), vH.xy, vH.zw, vP.x, vP.y, 1.0) * vK;
   if (add.r + add.g + add.b <= 0.0) discard;
   oColor = vec4(add / 255.0, 0.0);
 }`;

@@ -1,0 +1,307 @@
+{
+ "card": "SwiftShader (software: frame times are not the game's)",
+ "ice": {
+  "systemId": "mw1:-1.0.0.11",
+  "bodyId": "p5",
+  "made": "remade"
+ },
+ "scenarios": {
+  "space-lasers": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 29.2
+    },
+    "flight": {
+     "t": 3.91,
+     "alt": 450.3,
+     "air": true,
+     "airCard": true,
+     "fog": null,
+     "fx": {
+      "rings": 0,
+      "discs": 2032,
+      "lines": 15,
+      "draws": 4,
+      "bytes": 116304,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 29.2
+    },
+    "flight": {
+     "t": 5.41,
+     "alt": 450.3,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 1946,
+      "lines": 15,
+      "draws": 4,
+      "bytes": 112176,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   }
+  },
+  "space-chase": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 29.2
+    },
+    "flight": {
+     "t": 6.91,
+     "alt": 449.9,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 1944,
+      "lines": 15,
+      "draws": 4,
+      "bytes": 112080,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 29.2
+    },
+    "flight": {
+     "t": 8.41,
+     "alt": 449.9,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 2018,
+      "lines": 15,
+      "draws": 4,
+      "bytes": 115632,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   }
+  },
+  "space-far": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 29.2
+    },
+    "flight": {
+     "t": 9.91,
+     "alt": 1500.3,
+     "air": false,
+     "airCard": false,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 30,
+      "discs": 2130,
+      "lines": 155,
+      "draws": 5,
+      "bytes": 130032,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 29.3
+    },
+    "flight": {
+     "t": 11.41,
+     "alt": 1500.3,
+     "air": false,
+     "airCard": false,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 30,
+      "discs": 2108,
+      "lines": 155,
+      "draws": 5,
+      "bytes": 128976,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   }
+  },
+  "air-farship": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 24.5
+    },
+    "flight": {
+     "t": 12.91,
+     "alt": 71.7,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 1583,
+      "lines": 10,
+      "draws": 5,
+      "bytes": 103536,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    },
+    "heldMs": {
+     "frames": 13,
+     "median": 227.8,
+     "p90": 274.4
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 24.5
+    },
+    "flight": {
+     "t": 14.41,
+     "alt": 71.7,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 1469,
+      "lines": 11,
+      "draws": 5,
+      "bytes": 98112,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    },
+    "heldMs": {
+     "frames": 18,
+     "median": 168,
+     "p90": 220.8
+    },
+    "fogMapMs": {
+     "drawn": true,
+     "ms": 3.97,
+     "size": [
+      648,
+      30
+     ],
+     "readMs": 0.9
+    }
+   }
+  },
+  "air-deep": {
+   "before": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 24.5
+    },
+    "flight": {
+     "t": 15.91,
+     "alt": 15.1,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 2363,
+      "lines": 15,
+      "draws": 4,
+      "bytes": 141216,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   },
+   "after": {
+    "place": {
+     "name": "Gauss 2724 f",
+     "sunEl": 24.5
+    },
+    "flight": {
+     "t": 17.41,
+     "alt": 15.1,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 648,
+      "h": 30
+     },
+     "fx": {
+      "rings": 0,
+      "discs": 2387,
+      "lines": 15,
+      "draws": 4,
+      "bytes": 142368,
+      "smoke": null,
+      "smokeBytes": null
+     },
+     "readbacks": 0,
+     "syncs": []
+    }
+   }
+  }
+ },
+ "errors": []
+}

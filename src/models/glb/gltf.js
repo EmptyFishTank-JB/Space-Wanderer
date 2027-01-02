@@ -10,11 +10,13 @@
 // KHR_draco_mesh_compression is refused with a message that says what to do instead (docs/engine/glb-loader.md: why no Draco decoder).
 // Everything stays in the FILE's own axes here; bake.js turns it into the game's (axes.js).
 
+import { parseKtx2 } from '../../render/gpu/ktx2.js'; // (a texture's KTX2 header: texturesOf)
+
 export const GLB_MAGIC = 0x46546c67; // 'glTF'
 const CHUNK_JSON = 0x4e4f534a, CHUNK_BIN = 0x004e4942;
 
 /** The extensions this reader understands (a file whose extensionsRequired names another is refused). */
-export const SUPPORTED_EXT = new Set(['EXT_mesh_gpu_instancing', 'KHR_mesh_quantization', 'EXT_meshopt_compression', 'KHR_meshopt_compression', 'KHR_materials_emissive_strength', 'KHR_lights_punctual', 'KHR_materials_unlit', 'KHR_texture_transform', 'KHR_materials_specular', 'KHR_materials_ior']);
+export const SUPPORTED_EXT = new Set(['EXT_mesh_gpu_instancing', 'KHR_mesh_quantization', 'EXT_meshopt_compression', 'KHR_meshopt_compression', 'KHR_materials_emissive_strength', 'KHR_lights_punctual', 'KHR_materials_unlit', 'KHR_texture_transform', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_texture_basisu']);
 
 /** An error in a .glb, with what to do about it where there is something. */
 export class GlbError extends Error { constructor(msg) { super(msg); this.name = 'GlbError'; } }
@@ -181,7 +183,7 @@ export function parseGltf(json, bin, opts = {}) {
   const materials = (json.materials || []).map((m, i) => {
     const pbr = m.pbrMetallicRoughness || {}, bc = pbr.baseColorFactor || [1, 1, 1, 1], ex = m.extensions || {};
     const es = ex.KHR_materials_emissive_strength ? ex.KHR_materials_emissive_strength.emissiveStrength : 1, ef = m.emissiveFactor || [0, 0, 0];
-    return { name: m.name || `material${i}`, base: bc.slice(), emissive: ef.map((v) => v * es), metallic: pbr.metallicFactor ?? 1, roughness: pbr.roughnessFactor ?? 1, doubleSided: !!m.doubleSided, alphaMode: m.alphaMode || 'OPAQUE', unlit: !!ex.KHR_materials_unlit, extras: m.extras || null, textured: !!(pbr.baseColorTexture) };
+    return { name: m.name || `material${i}`, base: bc.slice(), emissive: ef.map((v) => v * es), metallic: pbr.metallicFactor ?? 1, roughness: pbr.roughnessFactor ?? 1, doubleSided: !!m.doubleSided, alphaMode: m.alphaMode || 'OPAQUE', unlit: !!ex.KHR_materials_unlit, extras: m.extras || null, textured: !!(pbr.baseColorTexture), baseColorTexture: pbr.baseColorTexture ? pbr.baseColorTexture.index : -1 };
   });
   const meshes = (json.meshes || []).map((m, mi) => ({
     name: m.name || `mesh${mi}`, extras: m.extras || null,
@@ -233,7 +235,28 @@ export function parseGltf(json, bin, opts = {}) {
   for (const r of roots) walk(r, M4.id(), -1);
   const lights = lightsExt.map((l, i) => ({ name: l.name || `light${i}`, type: l.type, color: l.color || [1, 1, 1], intensity: l.intensity ?? 1, range: l.range ?? 0, spot: l.spot || null }));
   Object.assign(stats, D.stats);
-  return { meshes, materials, nodes: nodes.filter((n) => n.world), lights, asset: json.asset || {}, extras: { ...(json.asset && json.asset.extras), ...(json.extras || {}), ...(scene && scene.extras) }, stats };
+  return { meshes, materials, textures: texturesOf(json, D), nodes: nodes.filter((n) => n.world), lights, asset: json.asset || {}, extras: { ...(json.asset && json.asset.extras), ...(json.extras || {}), ...(scene && scene.extras) }, stats };
+}
+
+/**
+ * The file's textures (docs/engine/memory.md): each glTF texture's image, a KTX2 one (KHR_texture_basisu's source, or an image of mimeType image/ktx2) read as far
+ * as its header (src/render/gpu/ktx2.js: its format, its size, whether it is Basis Universal), a PNG, JPEG or WebP one as its bytes. The bytes are views into the
+ * file (no copy). Not drawn yet: a .glb's faces are flat colors on the card (docs/engine/glb-loader.md); this is what a textured face will read.
+ */
+function texturesOf(json, D) {
+  const imgs = json.images || [];
+  return (json.textures || []).map((t, i) => {
+    const src = t.extensions && t.extensions.KHR_texture_basisu ? t.extensions.KHR_texture_basisu.source : t.source;
+    const im = imgs[src];
+    if (!im) return { index: i, error: 'no image' };
+    let bytes = null;
+    try { bytes = im.bufferView != null ? D.view(im.bufferView).u8 : im.uri ? dataUri(im.uri) : null; } catch (e) { return { index: i, error: String(e.message || e) }; }
+    if (!bytes) return { index: i, name: im.name || '', error: `an external image (${im.uri}): export as one .glb` };
+    const mime = im.mimeType || (bytes[0] === 0xab && bytes[1] === 0x4b ? 'image/ktx2' : bytes[0] === 0x89 ? 'image/png' : bytes[0] === 0xff ? 'image/jpeg' : 'application/octet-stream');
+    const out = { index: i, name: im.name || '', mime, bytes, sampler: t.sampler ?? -1 };
+    if (mime === 'image/ktx2') { try { const k = parseKtx2(bytes); Object.assign(out, { w: k.w, h: k.h, vkFormat: k.vkFormat, format: k.format ? k.format.name : null, basis: k.basis, levels: k.levels.length }); } catch (e) { out.error = String(e.message || e); } }
+    return out;
+  });
 }
 
 /** A .glb's bytes read whole: readGlb then parseGltf. */

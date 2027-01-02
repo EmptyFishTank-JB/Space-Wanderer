@@ -27,6 +27,8 @@ import { GpuCityLife, gpuCityLife } from '../flight/gpu-city-life-draw.js';
 import { GpuStreet, gpuStreet } from '../flight/gpu-street-draw.js';
 import { GpuLights, gpuLights } from '../flight/gpu-lights-draw.js';
 import { GpuProps, gpuProps } from '../flight/gpu-props-draw.js';
+import { GpuRingRocks, gpuRingRocks } from '../flight/gpu-ring-rocks-draw.js';
+import { poolSteps } from '../flight/ring-rock-shapes.js';
 import { GpuPrecip, gpuPrecip } from '../flight/gpu-precip.js';
 import { GpuFlora, gpuFlora } from '../flight/gpu-flora.js';
 import { floraAssets, floraSettled } from '../flight/flora-assets.js';
@@ -37,6 +39,7 @@ import { MAT_N } from '../flight/gpu-terrain-materials.js';
 import { gpuAir, GpuAir } from '../flight/gpu-air-draw.js';
 import { warmFlashes } from '../flight/gpu-lightning-draw.js';
 import { CloudMap } from '../flight/gpu-cloudmap-draw.js';
+import { GpuTaa, gpuTaa } from './gpu/taa-gl.js';
 
 /** The worlds' card is drawing: the GPU chosen and its warm-up done. */
 const onCard = (env) => !!(env && env.renderer && env.renderer.path === 'gpu');
@@ -47,15 +50,19 @@ export const WARM_LIST = [
   // the worlds' card: what a world, a city or a race builds on first use
   { id: 'flora', name: 'FLORA', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && floraWanted(e.search) && gpuFeatureOn('ground'), ready: () => { floraAssets(); return floraSettled(); },
     make: (d) => { const A = floraAssets(); if (A) new GpuFlora(d, A); }, run: () => !!gpuFlora() },
+  { id: 'taa', name: 'TEMPORAL AA', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuTaa(d), run: () => !!gpuTaa() }, // (TAA and the upscale's resolve: built ahead, so switching them on never stops for a compile)
   { id: 'city', name: 'CITIES', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuCity(d), run: () => !!gpuCity() },
   { id: 'city-life', name: 'CITY LIFE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuCityLife(d), run: () => !!gpuCityLife() },
   { id: 'streets', name: 'STREETS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuStreet(d), run: () => !!gpuStreet() },
   { id: 'lights', name: 'LIGHTS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuLights(d), run: () => !!gpuLights() },
   { id: 'props', name: 'TRACKSIDE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuProps(d), run: () => !!gpuProps() },
+  // (the rings' and belts' rocks, docs/ring-rocks/README.md: the program, then the pool of 64 shapes made a shape a frame (0.2 s at once) and its table queued for the card)
+  { id: 'ring-rocks', name: 'RING ROCKS', card: 'worlds', kind: 'tables', wanted: onCard, make: (d) => new GpuRingRocks(d), run: () => !!gpuRingRocks(),
+    *more() { for (const _ of poolSteps(0)) yield; const D = gpuRingRocks(); for (let i = 0; D && !D.tableReady() && i < 600; i++) yield; } },
   { id: 'precip', name: 'RAIN AND SNOW', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuPrecip(d), run: () => !!gpuPrecip() },
   { id: 'giant-clouds', name: 'GIANT CLOUDS', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => new CloudMap(d), run: () => { const A = gpuAir(); return !!(A && A.cloudMap()); } }, // (the air's cloud map: its program and its half-float array, made the first time a giant's air is marched)
   // (the 3D lightning's and the wisps' programs, built on the first flash, the first wisps, in a giant's air: 20 ms stopped on the strike's frame on SwiftShader. docs/engine/giant-perf.md)
-  { id: 'giant-lightning', name: 'LIGHTNING', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => { const g = new GpuAir(d); warmFlashes(g); g.wispProg(); }, run: () => { const A = gpuAir(); return !!(A && warmFlashes(A) && A.wispProg()); } },
+  { id: 'giant-lightning', name: 'LIGHTNING', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => { const g = new GpuAir(d); warmFlashes(g); g.wispProg(); g.fogProg(); }, run: () => { const A = gpuAir(); return !!(A && warmFlashes(A) && A.wispProg() && A.fogProg()); } }, // (fogProg: the air's fog map for the effects in it, docs/air-occlusion/README.md)
   { id: 'terrain', name: 'TERRAIN', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && terrainWanted(e.search), make: (d) => new GpuTerrain(d), run: () => !!gpuTerrain(),
     *more() { const T = gpuTerrain(); for (let i = 0; T && T.mats && T.mats.count < MAT_N && i < 100000; i++) { T.mats.step(); yield; } } },
   // the galaxy map's own card
