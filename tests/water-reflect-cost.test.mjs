@@ -1,7 +1,7 @@
 // The water reflections' cost (docs/water-reflect/README.md "Cost", docs/engine/water-reflect-perf.md): what keeps the reflected view near a millisecond. The ground's frame records of the
 // reflected view kept apart from the main view's (they undid each other's holds every frame), its seabed left out, the records' texture sent only when they changed; the view drawn at half
-// rate where nothing in it moves (the camera's turn taken out by the resolve: reprojected); no view where no water is on the picture, or where it would be empty; the view's models at the
-// main view's levels of detail. Node checks the pure parts and the wiring.
+// rate where nothing in it moves (the camera's turn taken out by the resolve: reprojected); no view where no water is on the picture, or where it would be empty; the view's memory of its
+// models' levels of detail its own. Node checks the pure parts and the wiring.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -131,7 +131,7 @@ test('the resolve looks the view up where the axes it was drawn with send the ra
 });
 
 // ───────── the wiring ─────────
-test('the wiring: the reflected view\'s own records and texture, the upload only on a change, reuse and the skips, the main view\'s levels of detail, shared sky light and planetshine', () => {
+test('the wiring: the reflected view\'s own records and texture, the upload only on a change, reuse and the skips, the models\' levels remembered apart, shared sky light and planetshine', () => {
   const draw = src('src/flight/gpu-ground-draw.js'), view = src('src/flight/water-reflect-view.js'), models = src('src/flight/gpu-models.js'), post = src('src/flight/render-post.js');
   assert.ok(/rec: 'reflect', dry: true/.test(draw) && /this\.dynR \|\|= this\.dynTex\(\)/.test(draw), 'its own records and texture');
   assert.ok(/if \(dynBuf\.changed \|\| dynBuf\.sentRows !== rows\)/.test(draw), 'sent only when changed');
@@ -140,5 +140,7 @@ test('the wiring: the reflected view\'s own records and texture, the upload only
   assert.ok(/waterShare\(/.test(view) && /S\.empty = true/.test(view), 'no water on the picture, or nothing to draw: no view');
   assert.ok(/openSea\(near, o\)/.test(view) && /dryTris\(S\) > 0/.test(view), 'open water: no ground');
   assert.ok(/skylightOf\(o\)/.test(view) && /this\.psFrom/.test(view) && /ringRockPoolReady\(0\) \? super\.ringRocksPlan/.test(view));
-  assert.ok((models.match(/env\.lodFocal \|\| view\.FOCAL/g) || []).length === 2 && /lodFocal: this\.lodFocal/.test(post), 'the models\' levels by the main view\'s lens');
+  assert.ok(/tag: env\.lodTag/.test(models) && /\+ \(env\.lodTag \|\| ''\)/.test(models) && /lodTag: this\.lodTag/.test(post) && /lodTag = '~reflect'/.test(view), 'the models\' levels remembered apart');
+  assert.equal((src('src/models/index.js').match(/\+ \(v\.tag \|\| ''\)/g) || []).length, 2, 'the built ships\' and the tower\'s plans take the tag');
+  assert.ok(/if \(!run\.reflect && \(c\.overG/.test(src('src/flight/gpu-flora.js')), 'the far trees\' list gathered by the main view alone');
 });

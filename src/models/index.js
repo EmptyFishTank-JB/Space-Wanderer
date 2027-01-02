@@ -92,7 +92,7 @@ export function hdMeshOf(m, v, classic) {
   if (m.mesh === 'base' && classic) {
     const mod = hdModel('control-tower');
     if (!mod) return null;
-    const plan = planFor(mod, pxOf(mod.size.height, v), key != null ? `base:${key}` : 'base'), src0 = classic.baseMesh();
+    const plan = planFor(mod, pxOf(mod.size.height, v), (key != null ? `base:${key}` : 'base') + (v.tag || '')), src0 = classic.baseMesh(); // (v.tag: a second view's own memory, the water's reflected view's)
     const of = (lod) => {
       let c = baseCache.get(lod);
       if (!c || c.classic !== src0) { c = { classic: src0, polys: composeBase(src0, hdPolys('control-tower', lod)) }; baseCache.set(lod, c); }
@@ -106,7 +106,7 @@ export function hdMeshOf(m, v, classic) {
   if (HD_SHIPS.includes(id)) {
     const mod = hdModel(id);
     if (!mod) return null;
-    const plan = planFor(mod, pxOf(mod.size.length, v), key != null ? `${id}:${key}` : id);
+    const plan = planFor(mod, pxOf(mod.size.length, v), (key != null ? `${id}:${key}` : id) + (v.tag || ''));
     const of = (lod) => ({ label: `${id}:hd${lod}`, src: hdPolys(id, lod), kind: 'poly', unique: true, hd: lod });
     const r = of(plan.lod);
     if (plan.other !== undefined) r.blend = { ...of(plan.other), t: plan.t }; // (both LODs are drawn, the finer by the share t of a screen-door dither: planScene)

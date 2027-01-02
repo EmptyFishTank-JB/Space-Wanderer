@@ -237,7 +237,9 @@ export class GpuFlora {
     }
     // (the far list is gathered only from FAR_GATHER_K times its reach over the ground down: its trees fade out past FAR_REACH of the eye (gpu-flora-glsl.js), so from higher none of them shows,
     // and a descent from orbit gathered it every frame of the way down, 2.5 ms a frame (7.5 with none standing yet))
-    if ((c.overG ?? 0) * 1000 <= FAR_REACH * FAR_GATHER_K && F.farFrame(body, c.eyeB, c.tex)) {
+    // (not from the water's reflected view (run.reflect): its eye, mirrored under the water, is twice the eye's height from the real one, past the list's ANCHOR_MOVE from 125 m up, and each
+    // view would start the list again every frame; it draws the main view's list, gathered round the point straight over its eye)
+    if (!run.reflect && (c.overG ?? 0) * 1000 <= FAR_REACH * FAR_GATHER_K && F.farFrame(body, c.eyeB, c.tex)) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.farBuf); gl.bufferData(gl.ARRAY_BUFFER, F.far.buf, gl.STATIC_DRAW);
       this.farN = F.far.n; this.farAnchor = F.far.anchor; this.farBody = body;
     }

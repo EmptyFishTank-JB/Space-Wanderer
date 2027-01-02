@@ -779,7 +779,7 @@ export function planScene(store, o, env) {
     if (env.ps) I.sun = env.ps.ecl; // (a world's shadow: the floodlit sides' star light)
     // the built drum (Blender: src/models/hd/drum*.js, drumhd.js) in the LOD its size in the picture asks for, a dithered crossfade between two where it is changing, and the hangar near the slot;
     // until it has loaded (or with ?models=classic) the hand-coded one
-    const parts = stationParts(st.type, I.dm, env.lodFocal || view.FOCAL, st.id || st.type, I.front, I.inside); // (env.lodFocal: the water's reflected view picks the main view's LODs, water-reflect-view.js)
+    const parts = stationParts(st.type, I.dm, view.FOCAL, (st.id || st.type) + (env.lodTag || ''), I.front, I.inside); // (env.lodTag: a second view's own memory of the LODs it picks, the water's reflected view's: water-reflect-view.js)
     if (!parts) { items.push({ I, entry: store.mesh(`station:${st.type}`, env.M.stationMesh(st.type)) }); continue; }
     const use = card ? streamParts(parts, (l) => card.readyMesh(l), (q) => card.wantMesh(q), stationPrefetchParts(st.type), st.id || st.type, streamNow()) : parts; // (a LOD not on the card yet: a coarser one in its place, then crossfaded)
     for (const q of use) items.push({ I: q.t !== undefined ? { ...I, dither: q.fine ? q.t : -q.t } : I, entry: store.mesh(q.label, q.src, q.kind), blend: q.t !== undefined && !q.fine });
@@ -794,7 +794,7 @@ export function planScene(store, o, env) {
     if (gs) { gctx = gctx || glbFrame(store, view); if (gs.items(I, gctx, items, o.t) || m.mesh === 'glb') { on.push(m); continue; } }
     // the Blender Knockbell (src/fauna/, gpu-skin.js): its body bends, so it is posed each frame into the dynamic stream rather than drawn as a mesh as it stands
     if (m.mesh === 'fauna' && m.kb && m.sp === 'knockbell' && !KNOCKBELL.procedural) { skins.push({ I, m }); on.push(m); continue; }
-    const s = meshOf(m, env.M, { dm: I.dm, focal: env.lodFocal || view.FOCAL, w: view.W, q: I.q });
+    const s = meshOf(m, env.M, { dm: I.dm, focal: view.FOCAL, w: view.W, q: I.q, tag: env.lodTag });
     if (!s) { cpu.push(m); continue; }
     items.push({ I, m, entry: TS && TRACK_MESHES.has(m.mesh) ? TS.partOf(s.src) : store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
     if (s.blend) {

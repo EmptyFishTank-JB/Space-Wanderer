@@ -182,6 +182,15 @@ function viewClass(Base) {
     openSea(near, o) {
       const body = near.body;
       if (!body.seas || !body.relief) return false;
+      // (the answer kept while the real eye stays within half a meter: the rings round it are the same ones)
+      const M = this.seaMemo, e = this.eyeP, P = o.post || {}, look = `${!!P.crisp}${!!(P.crisp && P.seabed)}`; // (look: what the rings' statics are made for)
+      if (M && e && M.body === body && M.look === look && Math.hypot(e[0] - M.e[0], e[1] - M.e[1], e[2] - M.e[2]) * 1000 < 0.5) return M.v;
+      const v = this.openSeaNow(near, o);
+      if (e) this.seaMemo = { body, look, e: e.slice(), v };
+      return v;
+    }
+    openSeaNow(near, o) {
+      const body = near.body;
       const c = this.groundNumbers(near, o, null), P = o.post || {};
       if (!c) return false;
       const k = { body, tex: c.tex, nearAlt: near.alt, rockC: c.rock, crisp: !!P.crisp, seabed: !!(P.crisp && P.seabed) };
@@ -201,9 +210,9 @@ function viewClass(Base) {
       this.stats.planetshine = null;
       return { ecl: m.ecl, U: psUniforms(m.F, o.cam), F: m.F };
     }
-    /** The models: at the main view's levels of detail (the focal length it picks them by: lodFocal), so no level is made for the reflection alone (a first frame's hitch) and the two views'
-     *  memory of each model's level (src/models/index.js planFor, by the model's id) agrees. */
-    sceneOnCard(o, stations, rest) { this.lodFocal = this.R.focal / (this.lodScale || 1); return super.sceneOnCard(o, stations, rest); }
+    /** The models: each one's level of detail remembered apart from the main view's (src/models/index.js planFor keeps the size it last picked by, by the model's id: the two views, at
+     *  two focal lengths, moved each other's memory every frame, near a level's edge the main view's pick with it). */
+    lodTag = '~reflect';
     /** The ring's rocks: none near water; and the pool of their shapes is left to the main view to make (a page opened straight into flight makes it a shape a frame). */
     ringRocksPlan(o) { return ringRockPoolReady(0) ? super.ringRocksPlan(o) : null; }
     /** The ground on the card, or none (never the processor's: it would bring the frame back). */
@@ -276,6 +285,7 @@ export function reflectBefore(main, Base, ctx, o, scale) {
     return;
   }
   const V = S.view, near = nearOf(o.scene, o.cam);
+  V.eyeP = o.cam.p;
   // (nothing for the view to draw: no model, no station near enough to be more than a speck, no ground out of the sea (open water's rings are all seabed, clipped away): an empty view, which
   // the resolve reads as a view with nothing in it (no pixel of it covered), so none is drawn)
   if (!(o.models && o.models.length) && !stationNear(o.scene, o.cam.p) && (!near || near.body !== a.body || V.openSea(near, o))) {
@@ -285,7 +295,7 @@ export function reflectBefore(main, Base, ctx, o, scale) {
   }
   S.empty = false;
   if (!S.ctx || S.ctx.canvas.width !== size.w || S.ctx.canvas.height !== size.h) S.ctx = makeCanvas(size.w, size.h).getContext('2d'); // (drawn on only where the card is lost under the view)
-  V.nearFixed = near; V.waterBody = a.body; V.lodScale = level.scale;
+  V.nearFixed = near; V.waterBody = a.body; V.eyeP = o.cam.p;
   V.psFrom = S.eyeWas && v3.len(v3.sub(S.eyeWas, o.cam.p)) < 0.5 ? main.psNow : null; // (the main view's planetshine of its last frame, where its eye has not jumped since)
   const om = {
     ...o, cam: a.mirror, cockpit: null, spots: null, props: null, rocks: null, orbits: false, speedCues: null, cover: null, nightVision: false, jump: null, track: o.track,
