@@ -5,9 +5,20 @@
 // before this screen existed still holds. Pure apart from that storage: the renderers read each setting where they use
 // it, every frame (gfx(id)).
 import { renderScale, setRenderScale, RENDER_SCALES } from './ui.js';
+import { upScaleOf, UP_RATIO } from './taa.js';
 import { filmPart, setFilmPart, FILM_PARTS, FILM_LOOKS, FILM_NAMES } from './film.js';
 
 const KEY = 'space-wanderer.graphics';
+
+/** A render scale's name on screen. */
+const scaleName = (s) => (s === 4 ? '4X 720P' : s === 6 ? '6X 1080P' : `${s}X`);
+/**
+ * The render scale's upscale choices (temporal upscaling, docs/taa/README.md): the output scale drawn at upScaleOf(it) (half of it, to a half step) and
+ * rebuilt at the output's size from the jittered frames before ('up2': 640x360 from 320x180). One for each offered scale over 1X.
+ */
+export const UP_VALUES = RENDER_SCALES.filter((s) => s > 1).map((s) => `up${s}`);
+/** The output scale of an upscale value ('up2': 2), or 0. */
+export const upOut = (v) => (typeof v === 'string' && v.startsWith('up') ? +v.slice(2) : 0);
 
 /**
  * The settings: id, label, the values it takes and their names on screen, and a line on what it does. First the ones
@@ -16,8 +27,8 @@ const KEY = 'space-wanderer.graphics';
  * used by itself, and where it can't run the processor draws (src/render/gpu/choose.js).
  */
 export const GFX = [
-  { id: 'renderScale', label: 'RENDER SCALE', values: [...RENDER_SCALES, 'auto'], names: [...RENDER_SCALES.map((s) => (s === 4 ? '4X 720P' : s === 6 ? '6X 1080P' : `${s}X`)), 'AUTO'], note: 'MORE PIXELS ACROSS THE SAME VIEW: SHARPER, SLOWER' },
-  { id: 'aa', label: 'ANTI-ALIASING', values: ['off', 'fxaa', 'ssaa'], names: ['OFF', 'FXAA', 'SSAA 2X'], note: 'FXAA: EDGES SMOOTHED AFTER. SSAA: DRAWN TWICE AS FINE, AVERAGED DOWN (SLOW)' },
+  { id: 'renderScale', label: 'RENDER SCALE', values: [...RENDER_SCALES, ...UP_VALUES, 'auto'], names: [...RENDER_SCALES.map(scaleName), ...UP_VALUES.map((v) => `${scaleName(upOut(v))} FROM ${upScaleOf(upOut(v))}X`), 'AUTO'], note: 'MORE PIXELS ACROSS THE SAME VIEW: SHARPER, SLOWER. FROM: DRAWN SMALLER, REBUILT' },
+  { id: 'aa', label: 'ANTI-ALIASING', values: ['off', 'fxaa', 'ssaa', 'taa'], names: ['OFF', 'FXAA', 'SSAA 2X', 'TAA'], note: 'FXAA: EDGES SMOOTHED. SSAA: DRAWN 2X FINER, SLOW. TAA: FROM THE LAST FRAMES' },
   { id: 'bloom', label: 'BLOOM', values: [0, 1, 2], names: ['OFF', 'LOW', 'HIGH'], note: 'BRIGHT LIGHTS GLOW INTO WHAT IS AROUND THEM' },
   { id: 'fog', label: 'FOG AND HAZE', values: ['faces', 'pixels'], names: ['GROUND', 'ALL'], note: 'ALL: SHIPS AND PORTS IN A WORLD\'S AIR, AND BIG HALLS, FADE WITH DISTANCE TOO' },
   { id: 'shafts', label: 'LIGHT SHAFTS', values: [false, true], names: ['OFF', 'ON'], note: 'RAYS OF THE STAR\'S LIGHT PAST WHATEVER STANDS IN FRONT OF IT' },
@@ -64,16 +75,17 @@ export const PRESET_NAMES = Object.keys(PRESETS);
 
 /** A new player's settings: the picture as it always was (the render scale and the film's parts from their own keys), on the processor. */
 const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, tone: 'filmic', bakedLight: true, planetshine: true, skyLight: 2, navGrid: false, renderer: 'software' };
-let held = { ...DEFAULTS }, auto = false;
+let held = { ...DEFAULTS }, auto = false, upTo = 0; // (upTo: the upscale choice's output scale, 0 for none: its render scale is kept under the render scale's own key)
 try {
   const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');
   if (s && typeof s === 'object') {
     for (const id of Object.keys(DEFAULTS)) if (BY_ID[id].values.includes(s[id])) held[id] = s[id];
     auto = s.autoScale === true;
+    if (!auto && UP_VALUES.includes(`up${s.upTo}`) && renderScale() === s.upTo) upTo = s.upTo; // (only with the render scale it was made at: a scale changed since leaves no upscale)
   }
 } catch { /* a private window, or a value that won't parse: the defaults */ }
 function keep() {
-  try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, JSON.stringify({ ...held, autoScale: auto })); } catch { /* fine */ }
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, JSON.stringify({ ...held, autoScale: auto, ...(upTo ? { upTo } : {}) })); } catch { /* fine */ }
 }
 
 // ── the GPU guard ──
@@ -126,7 +138,7 @@ export function setCabHud(v) { if (!CAB_HUDS.includes(v)) return cabHudNow; cabH
 
 /** A setting's value now (the render scale's is 'auto' while the game picks it). */
 export function gfx(id) {
-  if (id === 'renderScale') return auto ? 'auto' : renderScale();
+  if (id === 'renderScale') return auto ? 'auto' : upTo ? `up${upTo}` : renderScale();
   if (FILM_PARTS.includes(id)) return filmPart(id);
   return held[id];
 }
@@ -136,11 +148,24 @@ export const gfxAll = () => Object.fromEntries(GFX.map((r) => [r.id, gfx(r.id)])
 export function setGfx(id, v) {
   const row = BY_ID[id];
   if (!row || !row.values.includes(v)) return row ? gfx(id) : undefined;
-  if (id === 'renderScale') { auto = v === 'auto'; if (!auto) setRenderScale(v); keep(); }
+  if (id === 'renderScale') { auto = v === 'auto'; upTo = upOut(v); if (!auto) setRenderScale(upTo || v); keep(); }
   else if (FILM_PARTS.includes(id)) setFilmPart(id, v);
   else { held[id] = v; keep(); if (id === 'renderer' && v === 'gpu') armGpuGuard(); }
   return gfx(id);
 }
+/** The render scale's output scale as a number (an upscale's output, the scale set), or 'auto': what the HUD's grid and the notes go by. */
+export function scaleOut(v = gfx('renderScale')) { return v === 'auto' ? 'auto' : upOut(v) || v; }
+/**
+ * The upscale under way: { out (the output scale), ratio } or null. The setting's (its output the render scale, ratio UP_RATIO), or the page's
+ * ?taau=R (R the drawn share, 0.3 to 1: with ?rscale=N the scales past 2X can be measured, never kept).
+ */
+export function upPlan(search = (globalThis.location && globalThis.location.search) || '') {
+  const m = /[?&]taau=([\d.]+)/.exec(search || ''), r = m ? parseFloat(m[1]) : NaN;
+  if (r >= 0.3 && r < 1) return { out: renderScale(), ratio: r };
+  return upTo && !auto ? { out: upTo, ratio: UP_RATIO } : null;
+}
+/** The RENDER SCALE row's note for an upscale value: what it draws and what it costs. px: a scale's picture size as text. */
+export const upNote = (v, px) => { const o = upOut(v), i = upScaleOf(o); return `${o}X FROM ${i}X: ${px(o)} REBUILT FROM ${px(i)} OVER THE LAST FRAMES`; };
 /** The next or the previous value of a row (d: +1 or -1), round in a loop. */
 export function stepGfx(id, d) {
   const row = BY_ID[id], i = row.values.indexOf(gfx(id));

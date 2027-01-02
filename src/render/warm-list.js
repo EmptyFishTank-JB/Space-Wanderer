@@ -39,6 +39,7 @@ import { MAT_N } from '../flight/gpu-terrain-materials.js';
 import { gpuAir, GpuAir } from '../flight/gpu-air-draw.js';
 import { warmFlashes } from '../flight/gpu-lightning-draw.js';
 import { CloudMap } from '../flight/gpu-cloudmap-draw.js';
+import { GpuTaa, gpuTaa } from './gpu/taa-gl.js';
 
 /** The worlds' card is drawing: the GPU chosen and its warm-up done. */
 const onCard = (env) => !!(env && env.renderer && env.renderer.path === 'gpu');
@@ -49,6 +50,7 @@ export const WARM_LIST = [
   // the worlds' card: what a world, a city or a race builds on first use
   { id: 'flora', name: 'FLORA', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && floraWanted(e.search) && gpuFeatureOn('ground'), ready: () => { floraAssets(); return floraSettled(); },
     make: (d) => { const A = floraAssets(); if (A) new GpuFlora(d, A); }, run: () => !!gpuFlora() },
+  { id: 'taa', name: 'TEMPORAL AA', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuTaa(d), run: () => !!gpuTaa() }, // (TAA and the upscale's resolve: built ahead, so switching them on never stops for a compile)
   { id: 'city', name: 'CITIES', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuCity(d), run: () => !!gpuCity() },
   { id: 'city-life', name: 'CITY LIFE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuCityLife(d), run: () => !!gpuCityLife() },
   { id: 'streets', name: 'STREETS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuStreet(d), run: () => !!gpuStreet() },
