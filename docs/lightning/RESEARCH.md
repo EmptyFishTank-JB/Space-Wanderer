@@ -240,7 +240,7 @@ flashes too.
 Those within 27 km are **heard**, faintly (a short level channel at their place through `thunderFrom`, softer). The 12 slots: the 3D flashes' own lights first, then these by
 nearness and brightness. Cost: ~0.01 ms of processor time a frame; nothing new on the card.
 
-## 10. What a channel looks like up close, and the card's ribbon (added 2027-01-02: built)
+## 10. What a channel looks like up close, and the card's ribbon (added 2027-01-02: built; the realism behind ?bolt=real, the default the classic look with its dots fixed)
 
 The owner, in Mavis 1102's great storm: "I would like the points where the lightning changes direction to not be as apparent little bright dots. Is there any way we can make
 the lightning even more realistic?" The dots were our drawing's, not the physics': each stretch was its own capsule (round ends), so at every kink two ends overlapped under added

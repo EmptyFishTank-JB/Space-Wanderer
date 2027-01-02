@@ -4,11 +4,13 @@
 // the same flash; the afterglow's warmth; the sprites' and elves' pieces linked too; and, in a copy of the shader's sums, a kink no brighter than the channel beside it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newFlash, flashStep, packFlashes, RIBBON, SEG } from '../src/flight/lightning3d.js';
+import { newFlash, flashStep, packFlashes, eachLit, RIBBON, BOLT, SEG } from '../src/flight/lightning3d.js';
 import { packTles } from '../src/flight/tle3d.js';
 import { extOf, capOf, linkRows, setRowExt } from '../src/flight/ribbon-rows.js';
 import { cloudBands } from '../src/flight/atmosphere.js';
 
+assert.equal(BOLT.real, false, 'the classic look by default (the owner likes it; ?bolt=real for the research\'s)');
+BOLT.real = true; // (the research's look for the tests below but the classic's own)
 const B = cloudBands({ id: 'test', referenceTempK: 165 / 0.8459677419354839 }, 24.8, 2);
 const R = 69000, OB = [R + 3, 0, 0], up = [1, 0, 0], ahead = [0, 1, 0], right = [0, 0, -1];
 function struck(o, t0 = 10) {
@@ -162,4 +164,29 @@ test('the side rows: linkRows links only what meets to the bit; setRowExt writes
   assert.deepEqual([...E.subarray(c * 4, c * 4 + 3)], [2, 1, 10], 'row 0 knows row 1');
   assert.deepEqual([...E.subarray(8, 11)], [5, 5, 10], 'row 2 alone');
   assert.equal(E[c * 4 + 3], 0.25); assert.equal(E[c * 8], 2);
+});
+
+test('the classic look (the default): one piece a stretch, each its own brightness blended through its joints, no warmth, no glow rows; joined and faded in the same', () => {
+  BOLT.real = false;
+  try {
+    const F = struck({ seed: 5, kind: 'down', dist: 8, toward: ahead }), st = F.plan.strokes;
+    flashStep(F, F.strikeAt + 0.002);
+    const P = packFlashes([F], view());
+    let lit = 0, Lsum = 0;
+    eachLit(F, (o, L) => { lit++; Lsum += L; });
+    assert.equal(P.n, P.nC, 'no glow rows: the card draws the glow on the cores');
+    assert.equal(P.nC, lit, `one piece a stretch (${lit})`);
+    let linked = 0, Lrows = 0;
+    for (let r = 0; r < P.nC; r++) {
+      const x = row(P, r);
+      Lrows += 0.5 * (x.La + x.Lb);
+      assert.equal(x.warm, 0);
+      if (r + 1 < P.nC && same(x.b, row(P, r + 1).a)) { linked++; assert.ok(Math.abs(row(P, r + 1).La - x.Lb) < 1e-5 * (1 + x.Lb)); }
+    }
+    assert.ok(linked > 0.8 * P.nC, `${linked} of ${P.nC} linked`);
+    assert.ok(Math.abs(Lrows / Lsum - 1) < 0.25, `about as bright as before (${(Lrows / Lsum).toFixed(2)} of eachLit's light)`);
+    flashStep(F, F.strikeAt + st[st.length - 1].t + 0.07);
+    const Q = packFlashes([F], view());
+    for (let r = 0; r < Q.nC; r++) assert.equal(row(Q, r).warm, 0, 'no afterglow color in the classic');
+  } finally { BOLT.real = true; }
 });

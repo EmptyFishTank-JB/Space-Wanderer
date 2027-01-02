@@ -10,7 +10,7 @@
 // twice as bright, over the glare's threshold, a cross on every kink). The light and width run smoothly from one end to the other, so no joint steps either; a chain's own
 // ends stay round. Two draws (uMode): the cores on the finest pieces, the glows on coarser ones (the scattered light does not follow the ~10 m kinks, and a wide glow's cut
 // at a short piece's bisectors would cross its neighbors'). A channel inside cloud keeps little of its core (the cloud before it takes it, as T^1.5) and its glow spreads wide:
-// crisp only in clear air. The cloud's transmittance before it is worked out at each piece's ends in the vertex shader (four rays' records searched: the pass's dearest part,
+// crisp only in clear air (that and the glow's width by current and light are the research's look, uLook.x; the classic keeps the old core and glow). The cloud's transmittance before it is worked out at each piece's ends in the vertex shader (four rays' records searched: the pass's dearest part,
 // once a piece now instead of at every pixel of its glow).
 import { AIR_HEAD, AIR_RECS, AIR_LOOKUP } from './gpu-air-glsl.js';
 
@@ -26,6 +26,7 @@ uniform vec4 uV;          // the frame's width, height, the focal length (px), t
 uniform vec4 uC;          // the picture's middle x y, the core's gain, the glow's widest (px at 320)
 uniform int uOff;         // the first row this draw reads
 uniform int uMode;        // 0 the cores, 1 the glows
+uniform vec4 uLook;       // 1 the research's look (lightning3d.js BOLT.real), 0 the classic; the far channel's dimmest
 flat out vec4 vS;         // the piece's ends on the picture (px)
 flat out vec4 vM;         // its joints' bisectors (the normal at a, the normal at b; zero where a chain ends: a round end)
 flat out vec4 vK;         // its light at a, at b, its core's half-width at a, at b (px)
@@ -65,13 +66,13 @@ void main() {
   float lmax = max(pv.w, b.w), cw = max(c0, c1) * (1.0 + 0.6 * min(lmax, 1.5));
   // (the cloud before each end, and so how wide its glow spreads: the quad only as wide as that; uC.w the widest, inside thick cloud)
   vT = vec2(cloudT(s0, length(p0) * 0.001), cloudT(s1, length(p1) * 0.001));
-  float pad = uMode == 0 ? 3.0 * cw + 1.0 : 2.6 * glowW(min(vT.x, vT.y), 3.0, max(lmax, 0.0), sc) + 1.0;
+  float pad = uMode == 0 ? 3.0 * cw + 1.0 : uLook.x > 0.5 ? 2.6 * glowW(min(vT.x, vT.y), 3.0, max(lmax, 0.0), sc) + 1.0 : uC.w * (1.0 + 0.5 * (sc - 1.0)) + cw; // (classic: the old quad, the glow cut at its edge)
   int id = gl_VertexID % 6;
   vec2 uv = vec2((id == 1 || id == 4 || id == 5) ? 1.0 : 0.0, (id == 2 || id == 3 || id == 5) ? 1.0 : 0.0);
   vec2 q = s0 - dir * pad + dir * (len + 2.0 * pad) * uv.x + nrm * pad * (uv.y * 2.0 - 1.0);
   vec3 pc = mix(p0, p1, clamp(uv.x, 0.0, 1.0));
-  // (a far channel a little fainter, as a line far under a pixel is; not much: its light is far over white, so even a sliver of a pixel's worth still blazes)
-  float far = clamp(2.5 / max(length(pc) * 0.001, 0.1), 0.55, 1.0);
+  // (a far channel a little fainter, as a line far under a pixel is; the research's look not much (0.55): its light is far over white, so even a sliver of a pixel still blazes)
+  float far = clamp(2.5 / max(length(pc) * 0.001, 0.1), uLook.y, 1.0);
   vS = vec4(s0, s1); vM = vec4(m0, m1);
   vK = vec4(pv.w * far, b.w * far, c0, c1);
   vP = q; vZ = pc.z;
@@ -84,6 +85,7 @@ ${AIR_LOOKUP}
 uniform vec4 uV;
 uniform vec4 uC;
 uniform int uMode;
+uniform vec4 uLook;
 uniform vec3 uTint;       // the glow's color
 uniform vec3 uTint2;      // the second color's glow
 uniform vec3 uCore;       // the core's color (a flash's white)
@@ -108,8 +110,10 @@ void main() {
   float l2 = dot(dv, dv), t = l2 > 1e-6 ? clamp(dot(vP - p0, dv) / l2, 0.0, 1.0) : 0.0, d = length(vP - (p0 + dv * t)), sc = max(uV.w, 1.0);
   float L = mix(vK.x, vK.y, t), cw = mix(vK.z, vK.w, t) * (1.0 + 0.6 * min(L, 1.5));
   // (past the profile's reach: nothing to add, before the costly lookups)
-  float T = mix(vT.x, vT.y, t), cur = clamp(mix(vK.z, vK.w, t) / max(0.55 * (1.0 + 0.5 * (sc - 1.0)), 1e-3), 1.0, 3.0), hw = glowW(T, cur, L, sc);
-  if (d > (uMode == 0 ? 3.0 * cw : 2.6 * hw)) discard;
+  bool real = uLook.x > 0.5;
+  float T = mix(vT.x, vT.y, t), cur = clamp(mix(vK.z, vK.w, t) / max(0.55 * (1.0 + 0.5 * (sc - 1.0)), 1e-3), 1.0, 3.0);
+  float hw = real ? glowW(T, cur, L, sc) : (1.3 + 5.0 * (1.0 - T)) * (1.0 + 0.5 * (sc - 1.0)); // (classic: the old glow's width)
+  if (d > (uMode == 0 ? 3.0 * cw : real ? 2.6 * hw : uC.w * (1.0 + 0.5 * (sc - 1.0)) + cw)) discard;
   ivec2 P = ivec2(gl_FragCoord.xy);
   vec2 px = vec2(P) + 0.5;
   // (hidden behind something solid drawn nearer; the air's own depth, where its cloud is too thick to see through, is not solid: its transmittance below says how much shows)
@@ -128,7 +132,7 @@ void main() {
   if (uMode == 0) {
     // the core: sharp, the channel itself, as much as the cloud lets through (inside cloud little of it: the cloud's scattering takes the sharp line first)
     // (a bright stroke reads wider than its channel: the eye's and the lens's spread of a light far above white)
-    float core = exp(-0.5 * (d * d) / (cw * cw)) * T * sqrt(T);
+    float core = exp(-0.5 * (d * d) / (cw * cw)) * T * (real ? sqrt(T) : 1.0);
     c = mix(mix(uCore, uCore2, vH.x), uWarmCore, vH.y) * (core * L * uC.z);
   } else {
     // the glow: the air near it lit, and the cloud before it spreading it (wider and softer the thicker; a thick cloud swallows it, the march's own light taking over);

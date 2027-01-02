@@ -641,6 +641,14 @@ export function nearestKm(F, OB) {
  * about this long (the scattered light does not follow the finest kinks); budget: the most core pieces a frame (past it every stretch halved once less); levels: the most
  * halvings; bright: the light's unevenness along a channel (its slow and quick parts, km) and how much; cool: s for the channel's afterglow to turn from white-blue to red.
  */
+/**
+ * Which look the card's lightning has (the owner: "I actually like the way the lightning looks except for the little dots", 2027-01-02). real false (the default, ?bolt=classic):
+ * the look as it was (one piece a stretch, each stretch's own brightness, the old core and glow), only joined as one ribbon, so no dot at a kink or a fork. real true
+ * (?bolt=real): the research's look (RIBBON: kinks at every scale, smooth light along the channel, core and glow, the afterglow; gpu-lightning-draw.js FLASH_REAL).
+ */
+export const BOLT = { real: false };
+try { if (new URLSearchParams((globalThis.location && globalThis.location.search) || '').get('bolt') === 'real') BOLT.real = true; } catch { /* no address */ }
+
 export const RIBBON = { px: 4, m: 8, jag: 0.2, glowPx: 14, budget: 1800, levels: 7, bright: { slowKm: 0.45, fastKm: 0.08, slow: 0.28, fast: 0.12 }, cool: 0.03 };
 
 const RB = { ord: new Int32Array(8192), lv: new Uint8Array(8192), L: new Float32Array(8192), fl: new Int32Array(8192), pts: new Float64Array(3 * 257), cam: new Float64Array(3 * 257), lp: new Float64Array(257), hp: new Float64Array(257), glow: null };
@@ -667,10 +675,12 @@ function warmOf(F) {
  * warmth, the half-width at b). Each channel laid as chains end to end (layOut's chainOf), each stretch halved with seeded sideways pushes (fixed on the channel, so it does not
  * crawl as you move) until its pieces are RIBBON.px on the picture or RIBBON.m long; the light smooth along it (each joint's the mean of its two stretches', times a slow
  * unevenness along the channel that each stroke redraws), a branch's fading in from its fork. Rows [0, nC) the cores (the finest pieces), [nC, n) the glows (coarser).
+ * That is BOLT.real's; the classic look (the default) keeps one piece a stretch, each stretch's own brightness (blended through its joints), no warmth and no glow rows (the
+ * card draws the glow on the cores' pieces, as before), joined and faded in at the forks the same way.
  * Returns { data, n, nC }.
  */
 export function packFlashes(flashes, view, out = new Float32Array(4096 * 8), cap = 4096) {
-  const { OB, f, r, u } = view, Fc = view.focal || 0, tx = view.tx || Infinity, ty = view.ty || Infinity, Rb = RIBBON;
+  const real = BOLT.real, { OB, f, r, u } = view, Fc = view.focal || 0, tx = view.tx || Infinity, ty = view.ty || Infinity, Rb = RIBBON;
   const E = extOf(out);
   // pass 1: each lit stretch's light and how many halvings it needs
   let m = 0, total = 0;
@@ -680,13 +690,13 @@ export function packFlashes(flashes, view, out = new Float32Array(4096 * 8), cap
     if (!F || !F.b3 || !F.segs || !F.ph || !F.chain) continue;
     const d0 = [F.C[0] - OB[0], F.C[1] - OB[1], F.C[2] - OB[2]];
     const cam = (ax) => [ax[0] * r[0] + ax[1] * r[1] + ax[2] * r[2], ax[0] * u[0] + ax[1] * u[1] + ax[2] * u[2], ax[0] * f[0] + ax[1] * f[1] + ax[2] * f[2]];
-    const X = { F, c0: cam(d0), ce: cam(F.e), cs: cam(F.s), cn: cam(F.n), warm: warmOf(F), si: 0, from: m };
+    const X = { F, c0: cam(d0), ce: cam(F.e), cs: cam(F.s), cn: cam(F.n), warm: real ? warmOf(F) : 0, si: 0, from: m };
     if (F.ph.ks) for (let i = 0; i < F.ph.ks.length; i++) if (F.ph.dt >= F.plan.strokes[i].t) X.si = i;
     live.push(X);
     const S = F.segs, ord = F.chain.order, lead = F.hitStep / F.rate, c0 = X.c0, ce = X.ce, cs = X.cs, cn = X.cn;
     for (let j = 0; j < ord.length; j++) {
       if (m >= RB.ord.length) break;
-      const o = ord[j] * SEG, L = litOf(F, o, F.ph, lead);
+      const o = ord[j] * SEG, L = real ? litOf(F, o, F.ph, lead) : litOf(F, o, F.ph, lead) * (0.7 + 0.6 * h01(F.seed, o, 17)); // (classic: each stretch's own brightness, as eachLit's; blended through its joints below)
       RB.ord[m] = j; RB.L[m] = L; RB.fl[m] = fi; RB.lv[m] = 255;
       if (L >= 0.006) {
         // (where its ends fall on the picture: m from the eye)
@@ -701,7 +711,7 @@ export function packFlashes(flashes, view, out = new Float32Array(4096 * 8), cap
           lv = Fc ? Math.ceil(Math.log2(Math.max(1, (Fc * Math.hypot(xa - xb, ya - yb)) / Rb.px))) : Rb.levels;
         } else lv = Rb.levels;
         if (keep) {
-          lv = Math.max(0, Math.min(lv, Rb.levels, Math.floor(Math.log2(Math.max(1, (lenKm * 1000) / Rb.m)))));
+          lv = real ? Math.max(0, Math.min(lv, Rb.levels, Math.floor(Math.log2(Math.max(1, (lenKm * 1000) / Rb.m))))) : 0; // (classic: one piece a stretch)
           RB.lv[m] = lv; total += 1 << lv;
         }
       }
@@ -756,13 +766,13 @@ export function packFlashes(flashes, view, out = new Float32Array(4096 * 8), cap
       for (let i = 0; i <= N; i++) {
         const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], u01 = i / N, arc = arc0 + lenKm * u01;
         Q[i * 3] = (c0[0] + ce[0] * x + cs[0] * y + cn[0] * z) * 1000; Q[i * 3 + 1] = (c0[1] + ce[1] * x + cs[1] * y + cn[1] * z) * 1000; Q[i * 3 + 2] = (c0[2] + ce[2] * x + cs[2] * y + cn[2] * z) * 1000;
-        Lp[i] = (La + (Lb - La) * u01) * Math.max(0.2, 0.86 + Bk.slow * noise1(arc / Bk.slowKm, nSeed) + Bk.fast * noise1(arc / Bk.fastKm, nSeed + 1));
+        Lp[i] = (La + (Lb - La) * u01) * (real ? Math.max(0.2, 0.86 + Bk.slow * noise1(arc / Bk.slowKm, nSeed) + Bk.fast * noise1(arc / Bk.fastKm, nSeed + 1)) : 1);
         Hp[i] = hwa + (hwb - hwa) * u01;
       }
       // the cores: every piece; the glows: every fourth joint (the pieces ~RIBBON.glowPx on the picture)
       for (let i = 0; i < N && n < cap; i++) put(out, EO, capO, n++, i, i + 1, warm);
       const gs = 1 << Math.min(lv, gsL);
-      for (let i = 0; i < N && ng < glowCap; i += gs) put(G, GE, capG, ng++, i, i + gs, warm);
+      if (real) for (let i = 0; i < N && ng < glowCap; i += gs) put(G, GE, capG, ng++, i, i + gs, warm); // (classic: the glow on the cores' own pieces, as it was: gpu-lightning-draw.js)
     }
   }
   const nC = n;

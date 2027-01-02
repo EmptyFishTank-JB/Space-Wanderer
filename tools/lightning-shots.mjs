@@ -9,9 +9,10 @@
 //   from between the decks and from inside the deck, a megaflash's, the ice giant's), and the deck's hidden flashes (frames with no 3D flash: what the old flickers became).
 //
 //   And (2027-01-02, the owner's "the points where it changes direction show as little bright dots") the channel as one ribbon: --only ribbon pictures a near bolt, a far
-//   one, one entering the deck overhead, a spider mid-walk, a re-strike and the afterglow, each name prefixed by --tag (before / after: the same frames before and after a change).
+//   one, one entering the deck overhead, a spider mid-walk, a re-strike and the afterglow, each name prefixed by --tag (before / after: the same frames before and after a change);
+//   --bolt real draws the research's look (?bolt=real in the game), classic (the default) the look the owner likes, its dots gone.
 //
-//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow|ribbon|ribboncost] [--tag after] [--reps 3] [--rounds 6]
+//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow|ribbon|ribboncost] [--tag after] [--bolt classic|real] [--reps 3] [--rounds 6]
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -42,7 +43,7 @@ const p = await (await browser.newContext({ viewport: { width: 1000, height: 600
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-await p.goto(`http://127.0.0.1:${srv.address().port}/dev/giant-shots.html?gpu=1`);
+await p.goto(`http://127.0.0.1:${srv.address().port}/dev/giant-shots.html?gpu=1&bolt=${opt('--bolt', 'classic')}`); // (--bolt real: the research's look, lightning3d.js BOLT)
 await p.waitForFunction(() => window.giantShotsReady, null, { timeout: 240000 });
 
 const save = (name, url) => { const f = path.join(outDir, `${name}.png`); fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64')); return f; };
