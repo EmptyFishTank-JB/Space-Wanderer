@@ -150,3 +150,49 @@ The `-off` twins are drawn at their own moment, so their hidden flashes differ: 
 - **The far deep flashes** are faint by design (the ice giant's haze swallows them past ~150 km); say if you want them brighter or nearer (`bgDist`, `GIANT_LIGHTNING.uranus.bg`).
 - **The hidden flashes' thunder** adds a soft rumble bed in a storm (Mavis's play test: 169 thunders for 42 bolts in 128 s of full storm). Say if it's too busy (`glowThunder`'s loudness).
 - **Rough**: all of this is card-only (the processor path keeps its picture; its thunder and hull sounds play either way). The megaflash's breakdown model is coarse (cells ~7 km).
+
+## The channel as a ribbon (added 2027-01-02)
+
+The owner, in the great storm: bright dots at every kink, each with its own little cross of glare; far bolts straight segments with corners; a square glare blob where a big bolt
+enters the cloud. Then: "I actually like the way the lightning looks except for the little dots, but I am curious to see how you make it more realistic." The cause of the dots:
+each stretch was drawn as its own capsule, round at both ends, so at every kink two ends overlapped under added light (twice as bright, past the glare's cross threshold of 1.6
+times white with the core gain of 3.2). RESEARCH.md section 10 has what real channels show.
+
+**Two looks, switchable** (lightning3d.js `BOLT`): the default is **classic**, today's look with the dots gone; `?bolt=real` in the address turns on the **realistic** layer, so
+both can be compared in play. Card only; the processor keeps its picture either way.
+
+Both (the fix):
+- **One ribbon a channel** (lightning3d.js `packFlashes`, `chainOf`; ribbon-rows.js; gpu-lightning-glsl.js): the tree laid as chains end to end, each piece knowing the pieces
+  before and after it and keeping only its side of each joint's bisector, so the pieces tile the channel with no overlap. The light and width run smoothly through every joint;
+  a branch fades in from its fork (no dot there either); a chain's own ends stay round. The sprites' and elves' pieces (an elf's ring) are linked the same way.
+- **The cloud looked up per piece**: the cloud's transmittance before the channel is worked out per piece end in the vertex shader, no longer at every pixel of every glow
+  (about 9 times fewer record searches); pieces wholly off the picture are left out.
+
+Classic (default): one piece a stretch as before, each stretch's own brightness (the same seeded spread as before, now blended through its joints instead of stepping), the old
+core (gain 3.2), glow (7 px, drawn on the same pieces) and far dimming (0.4), no warmth. Timing, restrikes, thunder and the light slots untouched.
+
+Realistic (`?bolt=real`, `FLASH_REAL`, `RIBBON`):
+- **Kinks at every scale**: each stretch halved with seeded sideways pushes until its pieces are ~4 px on the picture or 8 m long, so no straight piece shows at any distance;
+  the kinks fixed on the channel (finer ones only add as you near); at most 1,800 core pieces a frame (past it every stretch halved once less).
+- **Light along the channel**: a slow unevenness (0.45 km and 0.08 km) redrawn at each stroke; branches dimmer and thinner by their current; restrikes down the same channel (as before).
+- **Core and glow**: core gain 1.7, so a stroke sits at white or a little over and the glare's cross is left to what is truly blinding (a near first stroke, a superbolt); the
+  glow on coarser pieces (~14 px), wider for more cloud before it and a stronger current; inside cloud the core fades as T^1.5 and the glow spreads (crisp only in clear air);
+  a far channel dimmed to 0.55 at most.
+- **Afterglow**: the channel's light between strokes turns from white-blue to a faint orange-red as it cools (`RIBBON.cool` 30 ms).
+- Processor: ~0.1-0.3 ms a frame for a bolt on screen (Node median), 0.44 ms with a whole near bolt at the budget (classic: a few hundredths). No readbacks in either.
+
+### Shots (SwiftShader; `node tools/lightning-shots.mjs --only ribbon --tag classic --bolt classic`, `--tag real --bolt real`; add `--realgpu` for the card)
+- `ribbon-before-classic-real.png`: three columns, before (the dots), classic fixed (the default), realistic; top to bottom: a bolt 4 km off, one 40 km off, one leaving the main
+  deck's base overhead (looking up), a spider mid-walk, the second stroke down the same channel, the afterglow 70 ms after the last stroke, a bolt 5 km off from inside the deck.
+- `ribbon-zoom.png`: the near, deck and far bolts enlarged, the same three columns.
+- Cost pairs (`--only ribboncost`: each view with its flash and without, in turns, the median difference): on SwiftShader the pairs scatter by +/-25 ms, too much to see this
+  pass in; run it on the card: `node tools/lightning-shots.mjs --only ribboncost --tag classic --rounds 8 --realgpu` (and `--tag real --bolt real`).
+
+### For the owner to judge
+- Classic: whether any joint still shows a dot (on the card, at 1X HIGH). The big and far bolts lose the overexposed blob they had where the channel enters the cloud: that blob
+  was the same overlap as the dots (a far bolt's pieces are 1-3 px long, so nearly every pixel was a doubled joint), so it goes with them. Say if you want that far glow back as
+  a deliberate glow (`FLASH_LOOK.glowPx`, or a stronger glow for far channels).
+- Realistic (`?bolt=real`): whether it reads as more real; brightness (`FLASH_REAL.core`; 2.2 gives glare crosses on near strokes again, along the channel), kink scale
+  (`RIBBON.px` 4, `RIBBON.jag` 0.2), the afterglow color (our reading of a cooling channel, not a measured color: `FLASH_REAL.warmCore`).
+- Pick one and it becomes the default (`BOLT.real`), or keep both as a setting.
+- **Rough**: the spider's leader phase is faint by design (leaders are far dimmer than strokes); the processor path still draws the old beaded lines.
