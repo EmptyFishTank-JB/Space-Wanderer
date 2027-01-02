@@ -9,7 +9,7 @@ import { packTles } from '../src/flight/tle3d.js';
 import { extOf, capOf, linkRows, setRowExt } from '../src/flight/ribbon-rows.js';
 import { cloudBands } from '../src/flight/atmosphere.js';
 
-assert.equal(BOLT.real, false, 'the classic look by default (the owner likes it; ?bolt=real for the research\'s)');
+assert.equal(BOLT.real, true, 'the research\'s look by default (the owner: "whatever makes it more real"; ?bolt=classic for the earlier)'); // (edited 2027-01-02: the default is now the realistic look)
 BOLT.real = true; // (the research's look for the tests below but the classic's own)
 const B = cloudBands({ id: 'test', referenceTempK: 165 / 0.8459677419354839 }, 24.8, 2);
 const R = 69000, OB = [R + 3, 0, 0], up = [1, 0, 0], ahead = [0, 1, 0], right = [0, 0, -1];

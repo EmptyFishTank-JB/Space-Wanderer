@@ -158,8 +158,8 @@ enters the cloud. Then: "I actually like the way the lightning looks except for 
 each stretch was drawn as its own capsule, round at both ends, so at every kink two ends overlapped under added light (twice as bright, past the glare's cross threshold of 1.6
 times white with the core gain of 3.2). RESEARCH.md section 10 has what real channels show.
 
-**Two looks, switchable** (lightning3d.js `BOLT`): the default is **classic**, today's look with the dots gone; `?bolt=real` in the address turns on the **realistic** layer, so
-both can be compared in play. Card only; the processor keeps its picture either way.
+**Two looks, switchable** (lightning3d.js `BOLT`): the default is **realistic** (the owner, 2027-01-02: "the lightning, whatever makes it more real"); `?bolt=classic` in the address
+brings back the earlier look with the dots gone, so both can be compared in play. Card only; the processor keeps its picture either way.
 
 Both (the fix):
 - **One ribbon a channel** (lightning3d.js `packFlashes`, `chainOf`; ribbon-rows.js; gpu-lightning-glsl.js): the tree laid as chains end to end, each piece knowing the pieces

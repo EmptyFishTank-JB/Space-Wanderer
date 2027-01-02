@@ -13,6 +13,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2027-01-02: the realistic lightning is the default; gravity drive's altitude rule kept (the owner)
+
+- **Lightning:** the owner, on the two looks: "the lightning, whatever makes it more real". `BOLT.real` now defaults to true (kinks at every scale, smooth light
+  along the channel, diffuse inside cloud with its glow brightest where the channel enters, the cooling afterglow). `?bolt=classic` keeps the earlier look for
+  comparison. This overturns the classic default in the lightning entry of the same day. Its packing cost (0.1-0.3 ms a bolt on screen, 0.44 ms at the budget)
+  is accepted for now; the RTX run decides whether `RIBBON`'s budget needs trimming.
+- **Gravity drive altitude:** the owner keeps the climb rule as it is (`dropAltitude` in craft.js: a giant's floor is 0.06% of its radius, at least 60 km, plus
+  15%; Mavis about 99 km, the ice giant 69 km). Rejected: the top of each world's atmosphere as the limit.
+
 ## 2027-01-02: water reflections: a planar reflected view clipped under the water, a march for far water, one texture the water reads (Claude)
 
 - The reflected view is the flight renderer itself (a subclass, as the aft camera), drawn from the mirrored eye into its own frame before the main view: every pass the ground and the models have is reused, the mirrored axes line the picture up with the main view, and no pass culls by winding. It draws the ground and the models only; the sky, its clouds and the star's glint stay the water's own terms (they know its roughness and Fresnel).

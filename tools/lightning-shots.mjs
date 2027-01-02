@@ -10,7 +10,7 @@
 //
 //   And (2027-01-02, the owner's "the points where it changes direction show as little bright dots") the channel as one ribbon: --only ribbon pictures a near bolt, a far
 //   one, one entering the deck overhead, a spider mid-walk, a re-strike and the afterglow, each name prefixed by --tag (before / after: the same frames before and after a change);
-//   --bolt real draws the research's look (?bolt=real in the game), classic (the default) the look the owner likes, its dots gone.
+//   --bolt real draws the research's look (?bolt=real in the game), classic the earlier look, its dots gone (the tool's default, for the before pictures; the game's default is real since 2027-01-02).
 //
 //   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow|ribbon|ribboncost] [--tag after] [--bolt classic|real] [--reps 3] [--rounds 6]
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.

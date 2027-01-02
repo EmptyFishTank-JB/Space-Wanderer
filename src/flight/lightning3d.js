@@ -642,12 +642,12 @@ export function nearestKm(F, OB) {
  * halvings; bright: the light's unevenness along a channel (its slow and quick parts, km) and how much; cool: s for the channel's afterglow to turn from white-blue to red.
  */
 /**
- * Which look the card's lightning has (the owner: "I actually like the way the lightning looks except for the little dots", 2027-01-02). real false (the default, ?bolt=classic):
- * the look as it was (one piece a stretch, each stretch's own brightness, the old core and glow), only joined as one ribbon, so no dot at a kink or a fork. real true
- * (?bolt=real): the research's look (RIBBON: kinks at every scale, smooth light along the channel, core and glow, the afterglow; gpu-lightning-draw.js FLASH_REAL).
+ * Which look the card's lightning has. real true (the default since the owner's "the lightning, whatever makes it more real", 2027-01-02; ?bolt=real): the research's
+ * look (RIBBON: kinks at every scale, smooth light along the channel, core and glow, diffuse in cloud, the afterglow; gpu-lightning-draw.js FLASH_REAL). real false
+ * (?bolt=classic, for comparison): the earlier look (one piece a stretch, each stretch's own brightness, the old core and glow), joined as one ribbon, so no dot at a kink.
  */
-export const BOLT = { real: false };
-try { if (new URLSearchParams((globalThis.location && globalThis.location.search) || '').get('bolt') === 'real') BOLT.real = true; } catch { /* no address */ }
+export const BOLT = { real: true };
+try { const b = new URLSearchParams((globalThis.location && globalThis.location.search) || '').get('bolt'); if (b === 'classic') BOLT.real = false; else if (b === 'real') BOLT.real = true; } catch { /* no address */ }
 
 export const RIBBON = { px: 4, m: 8, jag: 0.2, glowPx: 14, budget: 1800, levels: 7, bright: { slowKm: 0.45, fastKm: 0.08, slow: 0.28, fast: 0.12 }, cool: 0.03 };
 
