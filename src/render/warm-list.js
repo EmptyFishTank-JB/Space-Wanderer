@@ -55,7 +55,7 @@ export const WARM_LIST = [
   { id: 'precip', name: 'RAIN AND SNOW', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuPrecip(d), run: () => !!gpuPrecip() },
   { id: 'giant-clouds', name: 'GIANT CLOUDS', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => new CloudMap(d), run: () => { const A = gpuAir(); return !!(A && A.cloudMap()); } }, // (the air's cloud map: its program and its half-float array, made the first time a giant's air is marched)
   // (the 3D lightning's and the wisps' programs, built on the first flash, the first wisps, in a giant's air: 20 ms stopped on the strike's frame on SwiftShader. docs/engine/giant-perf.md)
-  { id: 'giant-lightning', name: 'LIGHTNING', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => { const g = new GpuAir(d); warmFlashes(g); g.wispProg(); }, run: () => { const A = gpuAir(); return !!(A && warmFlashes(A) && A.wispProg()); } },
+  { id: 'giant-lightning', name: 'LIGHTNING', card: 'worlds', kind: 'shaders', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => { const g = new GpuAir(d); warmFlashes(g); g.wispProg(); g.fogProg(); }, run: () => { const A = gpuAir(); return !!(A && warmFlashes(A) && A.wispProg() && A.fogProg()); } }, // (fogProg: the air's fog map for the effects in it, docs/air-occlusion/README.md)
   { id: 'terrain', name: 'TERRAIN', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && terrainWanted(e.search), make: (d) => new GpuTerrain(d), run: () => !!gpuTerrain(),
     *more() { const T = gpuTerrain(); for (let i = 0; T && T.mats && T.mats.count < MAT_N && i < 100000; i++) { T.mats.step(); yield; } } },
   // the galaxy map's own card

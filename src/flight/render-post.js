@@ -192,6 +192,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.leftovers = {}; // (the flight frame's leftovers (stage 5c) that went to the card this frame, by name: belt, lights, jets, creatures, faded)
     this.layerMs = 0; this.inTimed = false; this.ovStats = null; this.OV = null; // (the processor's own time drawing and recording into the layers this frame: opaque, blend, particles; stats.gpuFrame.layerMs)
     this.airCard = null; // (a giant's air marched on the card this frame, stage 5d: airMarch)
+    this.fxHold = false; this.airFog = null; // (in a giant's air on the card: the particle list held back until the air is laid, then laid in with the air's fog map: airLay, docs/air-occlusion/README.md)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     this.wxFrame(o); // (the weather at the eye, for the ground's passes and the rain: unified terrain stage 4)
     this.seaLookOn(o); // (the card's sea look: the weather's murk on its haze, the moon's glitter: sea-look.js)
@@ -200,7 +201,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       if (e !== FRAME_LOST && !F.poisoned) throw e;
       lost = true;
     } finally {
-      F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
+      F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false; this.fxHold = false; this.airFog = null;
       setFrameWx(null); setGlassWx(null); // (the weather is this frame's: a frame the processor draws has none)
       this.stats.gpuFrame = { ...F.counts, pictures: F.pictures || 0, sentPictures: F.pictureNames ? [...F.pictureNames] : [], tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers, layerMs: +this.layerMs.toFixed(3), overlays: this.ovStats || null, fx: this.fxLast || null };
       // (what came back from the card, or waited for it, that the frame's own trips don't count: anyone's readPixels, a buffer read, a sync, the card's picture copied
@@ -270,8 +271,8 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
   /** The layers laid into the frame on the card (the raster up first if the processor drew since): opaque, then blended. */
   flushLayers() {
-    const F = this.F, lay = this.lay;
-    if (!F || !lay || (!lay.dirty && !lay.fdDirty && lay.bl.empty && (!lay.fx || lay.fx.empty) && (!lay.pt || lay.pt.empty)) || this.inLayer) return;
+    const F = this.F, lay = this.lay, fxWait = this.fxHold; // (fxWait: in a giant's air on the card, the particles wait for the air's pass: airLay)
+    if (!F || !lay || (!lay.dirty && !lay.fdDirty && lay.bl.empty && (!lay.fx || lay.fx.empty || fxWait) && (!lay.pt || lay.pt.empty)) || this.inLayer) return;
     try {
       F.size(this.R.w, this.R.h);
       F.upload(this.R);
@@ -293,8 +294,10 @@ export class GraphicsRenderer extends SpaceRenderer {
         lay.pt.clear();
       }
       if (!lay.bl.empty) { this.G.C.blendList(F, lay.bl); lay.bl.clear(); }
-      if (lay.fx && !lay.fx.empty) {
-        // (the particles, projected and added by the card from the camera's axes: gpu-fx-draw.js; where it fails the same ones are laid in on the processor)
+      if (lay.fx && !lay.fx.empty && !fxWait) {
+        // (the particles, projected and added by the card from the camera's axes: gpu-fx-draw.js; where it fails the same ones are laid in on the processor. In a giant's air, after its pass, each dimmed
+        // by the air before it from the air's fog map: airLay)
+        lay.fx.air = this.airFog || null;
         const D = gpuFx(), ok = D && D.particles(lay.fx);
         if (ok) { const L = D.last, A = this.fxLast || { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0 }; this.fxLast = { rings: A.rings + L.rings, discs: A.discs + L.discs, lines: A.lines + L.lines, draws: A.draws + L.draws, bytes: A.bytes + L.bytes, smoke: A.smoke + L.smoke, smokeBytes: A.smokeBytes + L.smokeBytes }; } else this.fxLast = null; // (a frame's sum over its flushes)
         if (!ok) { lay.fx.toBlend(lay.bl); this.G.C.blendList(F, lay.bl); lay.bl.clear(); }
@@ -363,6 +366,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   gpuTail(ctx, o, air) {
     const { F, C, X } = this.G, R = this.R, P = o.post, fx = X && P.fx ? P.fx : null;
+    this.fxHold = false; // (nothing held past the frame's end, whatever happened to the air's pass)
     this.flushLayers();
     F.size(R.w, R.h); // (a frame with no pass of the card in it: the frame is as big as the picture still)
     F.upload(R);
@@ -674,6 +678,9 @@ export class GraphicsRenderer extends SpaceRenderer {
       return super.airMarch(A, Fm, b);
     }
     this.airCard = { GA, Fm: Fc, own: Fm, A };
+    // (the effects recorded from here to the air's pass (the plumes' discs, the lamps' halos, the beams) are held back and laid in after it, each fogged by its own distance: airLay. They were laid in
+    // before it, and the pass fogged them by the depth behind them: over the giant's disk, or deep cloud, painted out. SpaceRenderer.oldAirFx: as before)
+    this.fxHold = !SpaceRenderer.oldAirFx;
     A.hides = () => false; // (the rings alone, drawn over everything the air is laid on after: the card's ring pass shades them whatever the air, the air fogs them by their depth)
     A.through = (x, y, s) => this.airProbe(x, y, s)[3];
     A.fog = (x, y, s, out) => { const q = this.airProbe(x, y, s); out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = q[4]; return out; };
@@ -719,6 +726,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       C.GA.over(this.forCard());
     } catch (e) {
       // (the card failed on the pass: the frame back, the processor marches the air and lays it on, as before)
+      this.fxHold = false;
       C.GA.failed(e);
       if (!this.F.recover(this.R)) throw FRAME_LOST;
       this.mergeLayers();
@@ -726,6 +734,13 @@ export class GraphicsRenderer extends SpaceRenderer {
       delete F.A.through; delete F.A.fog; delete F.A.hides;
       F.A.march(C.own);
       return super.airLay(o, F);
+    }
+    // (the air laid: the effects held back go in next, at the next laying of the layers, each dimmed by the air before it and the air's light before it added, from the fog map drawn here: the
+    // march's steps and the clear air's aerial perspective at a dozen distances a ray, gpu-air-draw.js fogMap. A card that can't draw it lays them in unfogged, still over the air)
+    if (this.fxHold) {
+      this.fxHold = false;
+      try { this.airFog = C.GA.fogMap(); } catch (e) { this.airFog = null; C.GA.fogBroke = true; console.warn('The air\'s fog map failed: the effects in a giant\'s air are laid in unfogged.', e); }
+      this.stats.airFog = this.airFog ? { w: this.airFog.nbx * this.airFog.n, h: this.airFog.nby } : null;
     }
   }
   /** The specks and glows in the air are fogged by one ray each and recorded as blends laid in by depth after the air (the frame stays on the card); the lightning is the card's pass. */

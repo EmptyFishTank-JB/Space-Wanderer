@@ -12,6 +12,8 @@ import { glError } from '../render/gpu/gl-check.js';
 import { sizedPair } from '../render/gpu/size-pair.js';
 
 const MAX_FAILS = 3;
+/** The units the air's fog map is read from (gpu-fx-glsl.js AIR_FOG: what is drawn into it, gpu-air-draw.js fogMap): apart from the frame's depth (0); the smoke's haze pass binds its own 1..3 before it draws. */
+export const AIR_UNITS = { L: 2, T: 3 };
 export class GpuFx {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
@@ -22,7 +24,8 @@ export class GpuFx {
       const p = build(gl, vs, fs, dev.zMode, `fx ${n}`);
       gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 0);
       if (n === 'haze') for (const [k, v] of [['uBg', 1], ['uD0', 2], ['uD1', 3]]) gl.uniform1i(gl.getUniformLocation(p, k), v);
-      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU'), amb: gl.getUniformLocation(p, 'uAmb'), ps: gl.getUniformLocation(p, 'uPs'), fog: gl.getUniformLocation(p, 'uFog') } };
+      for (const [k, v] of [['uAirL', AIR_UNITS.L], ['uAirT', AIR_UNITS.T]]) { const l = gl.getUniformLocation(p, k); if (l) gl.uniform1i(l, v); } // (the air's fog map: gpu-fx-glsl.js AIR_FOG)
+      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU'), amb: gl.getUniformLocation(p, 'uAmb'), ps: gl.getUniformLocation(p, 'uPs'), fog: gl.getUniformLocation(p, 'uFog'), airG: gl.getUniformLocation(p, 'uAirG'), airS: gl.getUniformLocation(p, 'uAirS') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -88,7 +91,13 @@ export class GpuFx {
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     let draws = 0, bytes = 0;
-    const set = (P) => { gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale ?? v.W / 320); gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u); };
+    // (in a giant's air: the air's fog map this frame, list.air (render-post.js flushLayers), its two textures bound for the discs, lines and ribbons to read; none: their uAirG says off)
+    const A = list.air && list.air.tL ? list.air : null;
+    if (A) { gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.L); gl.bindTexture(gl.TEXTURE_2D, A.tL); gl.activeTexture(gl.TEXTURE0 + AIR_UNITS.T); gl.bindTexture(gl.TEXTURE_2D, A.tT); }
+    const set = (P) => {
+      gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale ?? v.W / 320); gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);
+      if (P.u.airG) { if (A) { gl.uniform4f(P.u.airG, A.nbx, A.nby, A.step, 1); gl.uniform4f(P.u.airS, A.s0, A.lr, A.n, 0); } else gl.uniform4f(P.u.airG, 1, 1, 1, 0); }
+    };
     if (list.nr) {
       // (the rings first: the orbit lines and the wells' shells are mixed in under the light the rest adds)
       const data = new Float32Array(list.Rg.subarray(0, list.nr * FX.ringFloats));
