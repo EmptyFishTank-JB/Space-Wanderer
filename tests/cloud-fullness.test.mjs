@@ -7,7 +7,7 @@ import { data } from './helpers.mjs';
 import { WX, cuBaseOf, lclOf, stratusTopOf, cloudTurns, cloudOffOf, weatherClock, congestusShare, fogPoolOf, fogCover, poolRun } from '../src/flight/weather.js';
 import { WXG, coarseGround, NearGround, latticeOf, originOf, smoothTile } from '../src/flight/wx-ground.js';
 import { WX_LIB, WXG_TEX } from '../src/flight/gpu-cloud-wx-glsl.js';
-import { SEA_FS_CLOUDL, SEA_FS_VEIL } from '../src/flight/gpu-cloud-layers-glsl.js';
+import { SEA_FS_CLOUDL, SEA_FS_CLOUDF, SEA_FS_VEIL } from '../src/flight/gpu-cloud-layers-glsl.js'; // (SEA_FS_CLOUDF: the fogs' own pass, docs/engine/d3d-shaders.md)
 import { SH } from '../src/flight/gpu-sea.js';
 import { TAB } from '../src/flight/gpu-ocean.js';
 import { systemScene, relief, atLatLon, advance } from '../src/flight/world3d.js';
@@ -140,7 +140,7 @@ test('the pooled fog: the integral is the layer\'s own, its knob per world, on c
   assert.ok(fogCover(0.85, 0.05, 0.2, 0.1) > 0.8, 'a clear dawn');
   assert.equal(fogCover(0.85, 0.6, 0.2, 0.1), 0, 'burnt off at noon');
   assert.equal(fogCover(0.85, 0.05, 0.9, 0.1), 0, 'not under a system');
-  assert.ok(/wxPool\(o, v,/.test(SEA_FS_CLOUDL) && /smoothstep\(0\.14, 0\.42, lamG\)/.test(SEA_FS_CLOUDL));
+  assert.ok(/wxPool\(o, v,/.test(SEA_FS_CLOUDF) && /smoothstep\(0\.14, 0\.42, lamG\)/.test(SEA_FS_CLOUDF)); // (the fogs are a pass of their own before the march now: docs/engine/d3d-shaders.md)
 });
 
 test('what is drawn after the clouds fades into them: after the city, by the march\'s own targets, your craft kept', () => {

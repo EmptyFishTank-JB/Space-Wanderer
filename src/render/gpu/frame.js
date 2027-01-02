@@ -67,10 +67,27 @@ vec4 zEncode(float z) { uint u = floatBitsToUint(z); return vec4(float(u & 255u)
  */
 export const NO_UNROLL_UNIFORM = 'uniform highp int uNoUnroll;';
 const LOOP_RE = /for\s*\(\s*int\s+(\w+)\s*=\s*([^;{}]+?);\s*\1\s*(<=|<)\s*([^;{}&|?!=<>]+?)\s*;/g;
-export function noUnroll(src) {
-  if (/\bgl_Position\b/.test(src) || src.includes(NO_UNROLL_UNIFORM)) return src; // (a vertex shader's loops are small; and never twice)
+// (a down-count, `for (int i = A; i >= B; i--)`: its bound lowered by the same 0)
+const DOWN_RE = /for\s*\(\s*int\s+(\w+)\s*=\s*([^;{}]+?);\s*\1\s*(>=|>)\s*([^;{}&|?!=<>]+?)\s*;(\s*(?:\1\s*--|--\s*\1)\s*\))/g;
+/**
+ * Which loops noUnroll hides, by the card's backend (setLoopRule, from the real renderer's name when the context is made; docs/engine/d3d-shaders.md):
+ *   'd3d'  Direct3D (ANGLE's D3D11 and D3D9 backends, Chrome's and Electron's default on Windows), and a card whose name is not known: every counted loop, vertex shaders and down-counts too,
+ *          since FXC writes out every loop whose count it can see (the near sea's vertex shader had a 7 x 7 shore search and 16-train loops);
+ *   'gl'   every other backend (OpenGL, Vulkan, Metal, SwiftShader): a fragment shader's up-counting loops only, as before the Direct3D work. Their compilers unroll well and fast, and a vertex
+ *          loop they can unroll draws faster (the sea's vertex shader: about half a millisecond a frame on an RTX 3060 Ti, by the OpenGL backend).
+ */
+let loopRule = 'd3d';
+export const loopRuleOf = (renderer) => (!renderer || /Direct3D|\bD3D(9|1[01])/i.test(String(renderer)) ? 'd3d' : 'gl');
+export function setLoopRule(renderer) { const q = typeof location !== 'undefined' && /[?&]looprule=(d3d|gl|none)\b/.exec(location.search || ''), r = q ? q[1] : loopRuleOf(renderer); // (?looprule=d3d|gl|none: that one, whatever the card; none hides no loop, for comparing frame times on a card that unrolls well)
+   if (r !== loopRule) { loopRule = r; leanCache.clear(); } return loopRule; }
+export const loopRuleNow = () => loopRule;
+export function noUnroll(src, rule = loopRule) {
+  if (src.includes(NO_UNROLL_UNIFORM)) return src; // (never twice)
+  if (rule === 'none') return src;
+  if (rule !== 'd3d' && /\bgl_Position\b/.test(src)) return src; // (a vertex shader's loops: left to a compiler that unrolls them well)
   let n = 0;
-  const out = src.replace(LOOP_RE, (m, v, a, op, b) => { n++; return `for (int ${v} = ${a}; ${v} ${op} (${b}) + uNoUnroll;`; });
+  let out = src.replace(LOOP_RE, (m, v, a, op, b) => { n++; return `for (int ${v} = ${a}; ${v} ${op} (${b}) + uNoUnroll;`; });
+  if (rule === 'd3d') out = out.replace(DOWN_RE, (m, v, a, op, b, inc) => { n++; return `for (int ${v} = ${a}; ${v} ${op} (${b}) - uNoUnroll;${inc}`; });
   if (!n) return src;
   const at = src.indexOf('\n', src.indexOf('#version'));
   return at < 0 ? src : out.slice(0, at + 1) + NO_UNROLL_UNIFORM + '\n' + out.slice(at + 1);
@@ -85,7 +102,7 @@ export const withZ = (src, mode) => { const z = src.split(Z_PLACEHOLDER).join(zG
 const leanCache = new Map();
 export function withZLean(src, mode, keep = []) {
   if (typeof location !== 'undefined' && /[?&]strip=0\b/.test(location.search || '')) return withZ(src, mode);
-  const key = mode + '\u0001' + src;
+  const key = loopRule + mode + '\u0001' + src;
   let out = leanCache.get(key);
   if (out === undefined) {
     const z = stripGlsl(src.split(Z_PLACEHOLDER).join(zGlsl(mode)), keep);

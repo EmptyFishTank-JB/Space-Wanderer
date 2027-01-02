@@ -10,6 +10,12 @@ import { FLASH_WRAP } from './card-time.js';
 import { WX, tropopauseOf, KNOB_ORDER } from './weather.js';
 import { WXG } from './wx-ground.js';
 import { TAB } from './gpu-ocean.js';
+import { WXN_SIDE } from './wx-noise.js';
+/** ?wxhash=1: the noise's lattice hashed in the shader instead of fetched (the same lattice: for comparing the two's draw time on a card). ?wxhash=2: the lattice before round 2, hashed and not
+ * repeating (main's billows exactly: the table equals it only on lattice points 0..127 of each axis, and is uncorrelated with it elsewhere, round 3 of docs/engine/d3d-shaders.md), for the owner's
+ * comparison of the look (the builds are round 1's slow ones then). */
+const WXN_MODE = typeof location !== 'undefined' ? (/[?&]wxhash=([12])\b/.exec(location.search || '') || [])[1] || '' : '';
+const WXN_HASHED = !!WXN_MODE;
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /** A genus's share from the world's knobs (weather.js weatherKnobsOf): 1 + its slot. */
@@ -112,22 +118,31 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float zg = wxGround(f).x;
   float rh = max(length(tm.xy), 0.05);
   w.ev = vec3(-tm.y, tm.x, 0.0) / rh; w.nv = cross(tm, w.ev);
-  w.wl = wxWind(sl, 0.0); w.wm = wxWind(sl, 1.0); w.wh = wxWind(sl, 2.0);
+  for (int k = 0; k < 3; k++) { vec2 wk = wxWind(sl, float(k)); if (k == 0) w.wl = wk; else if (k == 1) w.wm = wk; else w.wh = wk; } // (the three levels' winds: one call, Direct3D builds each call as a copy)
   float cl = max(sqrt(max(1.0 - sl * sl, 0.0)), 0.2);
   float zUp = wxCoarse(f - vec2(w.wl.x / cl, w.wl.y) * 1.3);
   // sea share over a wider ring (the marine air)
-  float seaW = 0.4 * sea + 0.15 * (wxSeaAt(f + vec2(2.5, 0.0)) + wxSeaAt(f - vec2(2.5, 0.0)) + wxSeaAt(f + vec2(0.0, 2.5)) + wxSeaAt(f - vec2(0.0, 2.5)));
+  float ring = 0.0; // (the four texels' shares in their old order, one call: f - (2.5, 0) is f + (-2.5, 0) to the bit)
+  for (int k = 0; k < 4; k++) { float sk = wxSeaAt(f + (k == 0 ? vec2(2.5, 0.0) : k == 1 ? vec2(-2.5, 0.0) : k == 2 ? vec2(0.0, 2.5) : vec2(0.0, -2.5))); ring = k == 0 ? sk : ring + sk; }
+  float seaW = 0.4 * sea + 0.15 * ring;
   // (the mask is a 0 or 1 byte, so it reads as 0 or 1/255: terrain version 4 takes it as the share it is, versions 1 to 3 as the clouds have always had it: weather.js seaShareScale)
   if (uS[SH_CLW4].x > 1.5) { sea = min(sea * uS[SH_CLW4].x, 1.0); seaW = min(seaW * uS[SH_CLW4].x, 1.0); }
   vec3 fc = texelFetch(uFace, ivec2(min(int(f.x - TEX_W * floor(f.x / TEX_W)), TEX_WI - 1), int(clamp(f.y, 0.0, TEX_H - 1.001))), 0).rgb;
   float dry = clamp((fc.r - fc.g) * 4.0 + (fc.r - fc.b) * 0.9 - 0.12, 0.0, 1.0) * (1.0 - sea);
   float iceG = smoothstep(0.78, 0.9, min(min(fc.r, fc.g), fc.b)) * (1.0 - sea);
-  float mpB = (FLAGS & CLOUDS) != 0 ? cloudCover(f.x + OFF, f.y, 1e9, 1) : 0.0;
+  float mpB = (FLAGS & CLOUDS) != 0 ? cloudBase(f.x + OFF, f.y) : 0.0;
   float thick = K3.w, ice = K3.z;
   float tw = uS[SH_CLV7].w;
   vec3 ps = wxDrift(tm * Rm, 1.25);
-  float n1 = 0.62 * c3n3(vec3(ps.xy / 1.9e6, ps.z / 1.9e6 + tw)) + 0.38 * c3n3(vec3(ps.xy / 0.75e6 + 5.1, ps.z / 0.75e6 + tw * 2.0));
-  float nH = c3n3(vec3(ps.xy / 1.2e6 + 9.3, ps.z / 1.2e6 + 4.0 + tw * 0.7)), nI = c3n3(vec3(ps.xy / 0.4e6 + 2.7, ps.z / 0.4e6 + 8.1 + tw * 1.4));
+  // (the system's five slow noises in one loop with one call of c3n3, each at its own scale and offset as before; the cold front's ridge's is the last)
+  float nA = 0.0, nB = 0.0, nH = 0.0, nI = 0.0, nR = 0.0;
+  for (int k = 0; k < 5; k++) {
+    vec3 pk = k == 0 ? vec3(ps.xy / 1.9e6, ps.z / 1.9e6 + tw) : k == 1 ? vec3(ps.xy / 0.75e6 + 5.1, ps.z / 0.75e6 + tw * 2.0) : k == 2 ? vec3(ps.xy / 1.2e6 + 9.3, ps.z / 1.2e6 + 4.0 + tw * 0.7)
+      : k == 3 ? vec3(ps.xy / 0.4e6 + 2.7, ps.z / 0.4e6 + 8.1 + tw * 1.4) : vec3(ps.xy / 0.55e6 + 21.0, ps.z / 0.55e6 + tw * 1.6);
+    float nk = c3n3(pk);
+    if (k == 0) nA = nk; else if (k == 1) nB = nk; else if (k == 2) nH = nk; else if (k == 3) nI = nk; else nR = nk;
+  }
+  float n1 = 0.62 * nA + 0.38 * nB;
   float itcz = exp(-sl * sl / 0.045), trk = exp(-wxSq((al - 0.75) / 0.2)), sub = exp(-wxSq((al - 0.45) / 0.14));
   float lift = clamp(dot(gr, w.wl) * 70.0, -1.0, 1.0), lee = clamp((zUp - zt) / 1800.0, 0.0, 1.0) * (1.0 - sea);
   float hum = 0.32 + 0.3 * itcz + 0.25 * trk - 0.28 * sub + 0.32 * seaW + 0.55 * (mpB - 0.3) - 0.42 * dry + 0.45 * (nH - 0.5) + 0.28 * max(lift, 0.0) - 0.4 * lee;
@@ -159,7 +174,7 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   w.cCu = clamp(ins * (1.0 - w.cNs) * smoothstep(0.15, 0.5, hum), 0.0, 1.0);
   w.cCg = thick > 0.5 ? 0.0 : WX_CGP * smoothstep(0.38, 0.62, ins) * smoothstep(0.35, 0.65, hum) * (1.0 - w.cNs);
   // the cold front's line: a ridge of a second noise inside the system, and the wet tropics' afternoon towers
-  float rd = 1.0 - abs(2.0 * c3n3(vec3(ps.xy / 0.55e6 + 21.0, ps.z / 0.55e6 + tw * 1.6)) - 1.0);
+  float rd = 1.0 - abs(2.0 * nR - 1.0);
   w.cCb = clamp(max(smoothstep(0.82, 0.95, rd) * smoothstep(0.45, 0.7, sys) * (1.0 - smoothstep(0.95, 1.0, sys)) * (0.35 + 0.65 * ins), itcz * hum * ins * 0.9) * smoothstep(0.25, 0.5, ins + 0.3 * hum), 0.0, 1.0);
   if (thick > 0.5) w.cCb = 0.0;
   // (the world's share of each genus: weather.js knobMix; stratus and stratocumulus come from the map's cover, so theirs is taken where they are drawn)
@@ -185,20 +200,13 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   return w;
 }
 
-float cbCellsId(float gx, float gy, int s, float pr, float bil, float soft, out float idOut) {
-  int i0 = int(floor(gx)), j0 = int(floor(gy));
-  float best = 0.0;
-  idOut = 0.0;
-  for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
-    int i = i0 + di, j = j0 + dj;
-    if (hash3(i, j, s) > pr) continue;
-    float cx = float(i) + 0.15 + 0.7 * hash3(i, j, s + 2), cy = float(j) + 0.15 + 0.7 * hash3(i, j, s + 4), R = 0.2 + 0.25 * hash3(i, j, s + 6);
-    float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
-    if (v > 0.0) { float c = v >= 1.0 ? 1.0 : v * v * (3.0 - 2.0 * v); if (c > best) { best = c; idOut = hash3(i, j, s + 8); } }
-  }
-  return best;
+// one cell of a cumulus lattice (wxFine's, wxAnvil's, wx-here.js cbCells' twin): its cover at (gx, gy) cells where it beats best, and its id (no loop in here: the loops that walk the cells are flat)
+void cbCellStep(float gx, float gy, int i, int j, int s, float pr, float bil, float soft, inout float best, inout float id) {
+  if (hash3(i, j, s) > pr) return;
+  float cx = float(i) + 0.15 + 0.7 * hash3(i, j, s + 2), cy = float(j) + 0.15 + 0.7 * hash3(i, j, s + 4), R = 0.2 + 0.25 * hash3(i, j, s + 6);
+  float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
+  if (v > 0.0) { float c = v >= 1.0 ? 1.0 : v * v * (3.0 - 2.0 * v); if (c > best) { best = c; id = hash3(i, j, s + 8); } }
 }
-float cbCells(float gx, float gy, int s, float pr, float bil, float soft) { float id; return cbCellsId(gx, gy, s, pr, bil, soft, id); }
 // the covers of a column that wait on the pixel's footprint: the map's, the cumulus's, the storm's (the old deck's), the cumulonimbus cells (and the anvil's spread downwind, worked out where it is read)
 // (mpKnown: the map's cover where a neighbor within a kilometer or two has it already: a light tap reuses it instead of walking the map's octaves; negative: work it out)
 WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w, float mpKnown) {
@@ -210,37 +218,61 @@ WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w, float mpKnown) {
   else if ((FLAGS & CLOUDS) != 0) q.mp = cloudCover(f.x + OFF, f.y, foot, oct);
   if ((FLAGS & CUMULUS) != 0) q.cu = cumulusAt(q.cxy.x, q.cxy.y, foot / 1000.0);
   // the weather's own fair-weather cumulus (a world with no cumulus look has none of the old field): cells where the air is unstable and humid, their share by the column's cover, the mean beyond the footprint's resolve
-  if (w.cCu > 0.02) {
-    float fk = foot / 1000.0 / CU_KM, mean = 0.1 * w.cCu, own = mean;
-    if (fk < 0.4) {
-      float bil = detailN(q.cxy.x / 0.45 + 13.1, q.cxy.y / 0.45 + 7.7) - 0.5;
-      float clus = detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1); // (in clusters and gaps)
-      own = cbCells(q.cxy.x / CU_KM, q.cxy.y / CU_KM, 601, 0.6 * w.cCu * (0.4 + 1.2 * clus), bil, 0.5 + fk * 0.8) * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
-      if (fk > 0.12) own += (mean - own) * ((fk - 0.12) / 0.28);
-    }
-    q.cu = max(q.cu, own);
-  }
   if ((FLAGS & STORM) != 0) q.st = stormCover(tm);
-  // the congestus: big cumulus on a coarse grid of cells, in the same clusters
-  if (w.cCg > 0.02) {
-    float fk = foot / 1000.0 / WX_CGC, clus = detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1);
-    float bil = detailN(q.cxy.x / 1.3 + 8.3, q.cxy.y / 1.3 + 4.7) - 0.5;
-    if (fk < 0.6) q.cg = cbCellsId(q.cxy.x / WX_CGC, q.cxy.y / WX_CGC, 933, w.cCg * smoothstep(0.3, 0.75, clus) * 2.0, bil, 0.8 + fk, q.cgid);
-  }
-  if (w.cCb > 0.02) {
-    float bil = detailN(q.cxy.x / 0.9 + 3.3, q.cxy.y / 0.9 + 1.7) - 0.5;
-    q.cb = cbCellsId(q.cxy.x / (CU_KM * WX_CELL), q.cxy.y / (CU_KM * WX_CELL), 811, WX_CBP * w.cCb, bil, 1.15, q.cbid);
+  // the cells of three kinds in one flat loop over their cells (cbCellStep: Direct3D's compiler builds each call as a copy; docs/engine/d3d-shaders.md), each with its arguments and its own billow as before:
+  //   k 0, the weather's own fair-weather cumulus: cells where the air is unstable and humid, their share by the column's cover, the mean beyond the footprint's resolve
+  //   k 1, the congestus: big cumulus on a coarse grid of cells, in the same clusters;  k 2, the cumulonimbus
+  float fkU = foot / 1000.0 / CU_KM, fkG = foot / 1000.0 / WX_CGC, meanU = 0.1 * w.cCu;
+  float clus = w.cCu > 0.02 || w.cCg > 0.02 ? detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1) : 0.0; // (in clusters and gaps)
+  if (w.cCu > 0.02 && !(fkU < 0.4)) q.cu = max(q.cu, meanU);
+  // (the 27 cells in one flat loop, the three kinds' nine each in turn, di fastest: a kind's own numbers are set at its first cell, its result kept at its last, as the old calls returned it)
+  bool on = false;
+  float best = 0.0, id = 0.0, gx = 0.0, gy = 0.0, pr = 0.0, bil = 0.0, soft = 1.0;
+  int ci = 0, cj = 0, cs = 0;
+  for (int n = 0; n < 27; n++) {
+    int k = n / 9, m = n - 9 * k;
+    if (m == 0) {
+      on = k == 0 ? w.cCu > 0.02 && fkU < 0.4 : k == 1 ? w.cCg > 0.02 && fkG < 0.6 : w.cCb > 0.02;
+      best = 0.0; id = 0.0;
+      if (on) {
+        float kd = k == 0 ? 0.45 : k == 1 ? 1.3 : 0.9, cell = k == 0 ? CU_KM : k == 1 ? WX_CGC : CU_KM * WX_CELL;
+        bil = detailN(q.cxy.x / kd + (k == 0 ? 13.1 : k == 1 ? 8.3 : 3.3), q.cxy.y / kd + (k == 0 ? 7.7 : k == 1 ? 4.7 : 1.7)) - 0.5;
+        pr = k == 0 ? 0.6 * w.cCu * (0.4 + 1.2 * clus) : k == 1 ? w.cCg * smoothstep(0.3, 0.75, clus) * 2.0 : WX_CBP * w.cCb;
+        soft = k == 0 ? 0.5 + fkU * 0.8 : k == 1 ? 0.8 + fkG : 1.15;
+        cs = k == 0 ? 601 : k == 1 ? 933 : 811;
+        gx = q.cxy.x / cell; gy = q.cxy.y / cell; ci = int(floor(gx)); cj = int(floor(gy));
+      }
+    }
+    if (!on) continue;
+    cbCellStep(gx, gy, ci + m % 3 - 1, cj + m / 3 - 1, cs, pr, bil, soft, best, id);
+    if (m == 8) {
+      if (k == 0) {
+        float own = best * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
+        if (fkU > 0.12) own += (meanU - own) * ((fkU - 0.12) / 0.28);
+        q.cu = max(q.cu, own);
+      } else if (k == 1) { q.cg = best; q.cgid = id; }
+      else { q.cb = best; q.cbid = id; }
+    }
   }
   return q;
 }
 // the anvil's cover at a column: the cells upwind spread downwind (the high wind), thinning with the distance
 float wxAnvil(in WxF q, in Wx w) {
   float a = q.cb;
-  for (int m = 1; m < 4; m++) {
-    float d = float(m) * 5.5 / (CU_KM * WX_CELL);
-    a = max(a, cbCells(q.cxy.x / (CU_KM * WX_CELL) - w.wh.x * d, q.cxy.y / (CU_KM * WX_CELL) - w.wh.y * d, 811, WX_CBP * w.cCb, 0.0, 1.15) * (1.0 - 0.24 * float(m)));
+  // (three steps upwind, then the overhang half a step downwind, nine cells each: one flat loop of 36, in that order; each step's most times its weight, the most of all kept as before)
+  float best = 0.0, id = 0.0, gx = 0.0, gy = 0.0;
+  int ci = 0, cj = 0;
+  for (int n = 0; n < 36; n++) {
+    int m = n / 9 + 1, c = n - 9 * (m - 1);
+    if (c == 0) {
+      float d = float(m) * 5.5 / (CU_KM * WX_CELL);
+      gx = m < 4 ? q.cxy.x / (CU_KM * WX_CELL) - w.wh.x * d : q.cxy.x / (CU_KM * WX_CELL) + w.wh.x * 0.5 * 5.5 / (CU_KM * WX_CELL);
+      gy = m < 4 ? q.cxy.y / (CU_KM * WX_CELL) - w.wh.y * d : q.cxy.y / (CU_KM * WX_CELL) + w.wh.y * 0.5 * 5.5 / (CU_KM * WX_CELL);
+      ci = int(floor(gx)); cj = int(floor(gy)); best = 0.0;
+    }
+    cbCellStep(gx, gy, ci + c % 3 - 1, cj + c / 3 - 1, 811, WX_CBP * w.cCb, 0.0, 1.15, best, id);
+    if (c == 8) a = max(a, best * (m < 4 ? 1.0 - 0.24 * float(m) : 0.55));
   }
-  a = max(a, cbCells(q.cxy.x / (CU_KM * WX_CELL) + w.wh.x * 0.5 * 5.5 / (CU_KM * WX_CELL), q.cxy.y / (CU_KM * WX_CELL) + w.wh.y * 0.5 * 5.5 / (CU_KM * WX_CELL), 811, WX_CBP * w.cCb, 0.0, 1.15) * 0.55);
   return a;
 }
 
@@ -264,21 +296,27 @@ float wxGap(in Wx w, float h) {
 
 // the genera's own noise (a hash on the lattice: the library's table noise correlated its slices into rays on thin high layers), cells and billows
 float wxH(ivec3 c) { uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + uint(c.z) * 2147483647u; h = (h ^ (h >> 13u)) * 1274126177u; return float((h ^ (h >> 16u)) & 65535u) * 1.52587890625e-5; }
-float wxN(vec3 p) {
+// the value noise: the lattice (wxH's values, 128 cells a side, repeating: wx-noise.js) read in one filtered fetch, the smoothstep carried in the coordinate (wrapped to the table first, so the
+// coordinate stays small and exact however far out p is). textureLod: no derivatives (inside branches and loops). docs/engine/d3d-shaders.md: FXC built 39 inlined hashed copies of this for minutes.
+uniform highp sampler3D uWxN;
+${WXN_HASHED ? `float wxN(vec3 p) { // (?wxhash=1: the same lattice hashed at its 8 corners, not fetched: a comparison of the two's cost, not a picture)
   vec3 i = floor(p), t = p - i; t = t * t * (3.0 - 2.0 * t);
-  ivec3 c = ivec3(i);
-  float a = mix(mix(wxH(c), wxH(c + ivec3(1, 0, 0)), t.x), mix(wxH(c + ivec3(0, 1, 0)), wxH(c + ivec3(1, 1, 0)), t.x), t.y);
-  float b = mix(mix(wxH(c + ivec3(0, 0, 1)), wxH(c + ivec3(1, 0, 1)), t.x), mix(wxH(c + ivec3(0, 1, 1)), wxH(c + ivec3(1, 1, 1)), t.x), t.y);
+  ${WXN_MODE === '2' ? 'ivec3 c = ivec3(i), c1 = c + 1; // (?wxhash=2: not wrapped, the old lattice)' : `ivec3 c = ivec3(mod(i, ${f(WXN_SIDE)})), c1 = (c + 1) & ${WXN_SIDE - 1};`}
+  float a = mix(mix(wxH(c), wxH(ivec3(c1.x, c.y, c.z)), t.x), mix(wxH(ivec3(c.x, c1.y, c.z)), wxH(ivec3(c1.x, c1.y, c.z)), t.x), t.y);
+  float b = mix(mix(wxH(ivec3(c.x, c.y, c1.z)), wxH(ivec3(c1.x, c.y, c1.z)), t.x), mix(wxH(ivec3(c.x, c1.y, c1.z)), wxH(c1), t.x), t.y);
   return mix(a, b, t.z);
-}
+}` : `float wxN(vec3 p) {
+  vec3 i = floor(p), t = p - i;
+  return textureLod(uWxN, (mod(i, ${f(WXN_SIDE)}) + t * t * (3.0 - 2.0 * t) + 0.5) * ${f(1 / WXN_SIDE)}, 0.0).r;
+}`}
 // a billow: rounded lobes (1 at a lattice point) with creases between them (0)
 float wxBil(vec3 p) { return abs(2.0 * wxN(p) - 1.0); }
 // the nearest and second nearest feature points of a jittered lattice (each in the middle 0.7 of its cell, so the nearest is one of the 2 x 2 x 2 cells round p): (F1, F2, the nearest's id, its other hash)
 vec4 wxWor(vec3 p, int s) {
   ivec3 b = ivec3(floor(p - 0.5));
   float d1 = 9.0, d2 = 9.0, id = 0.0, id2 = 0.0;
-  for (int k = 0; k < 2; k++) for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-    ivec3 g = b + ivec3(i, j, k);
+  for (int n = 0; n < 8; n++) { // (the 2 x 2 x 2 cells in one loop, x fastest as the three nested loops had them: FXC builds three nested loops round this many times slower)
+    ivec3 g = b + ivec3(n & 1, (n >> 1) & 1, n >> 2);
     vec3 fp = vec3(g) + 0.15 + 0.7 * vec3(wxH(g + ivec3(s, 0, 0)), wxH(g + ivec3(0, s + 1, 0)), wxH(g + ivec3(0, 0, s + 2))), r = fp - p;
     float d = dot(r, r);
     if (d < d1) { d2 = d1; d1 = d; id = wxH(g + ivec3(s + 5, s + 3, s + 1)); id2 = wxH(g + ivec3(s + 9, s + 7, s + 5)); } else if (d < d2) d2 = d;

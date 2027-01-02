@@ -157,6 +157,16 @@ float detailN(float x, float y) {
 float cosLat(int j) { return max(0.05, cos((float(min(j, TEX_HI - 1)) / (TEX_H - 1.0) - 0.5) * PI)); }
 float cloudTex(int i, int j) { return floor(texelFetch(uAux, ivec2(i, j), 0).r * 255.0 + 0.5); }
 
+// the map's cover with no detail (cloudCover with a footprint no octave resolves: 1e9 m, whatever the world's size, so its octave loop adds nothing): cloudCover's own steps, no loop
+float cloudBase(float fu, float fv) {
+  if (fu < 0.0 || fu >= TEX_W) fu -= TEX_W * floor(fu / TEX_W);
+  fv = clamp(fv, 0.0, TEX_H - 1.001);
+  int i0 = min(int(fu), TEX_WI - 1), j0 = int(fv);
+  int i1 = i0 + 1 < TEX_WI ? i0 + 1 : 0;
+  float wu = fu - float(i0), wv = fv - float(j0);
+  float base = ((cloudTex(i0, j0) * (1.0 - wu) + cloudTex(i1, j0) * wu) * (1.0 - wv) + (cloudTex(i0, j0 + 1) * (1.0 - wu) + cloudTex(i1, j0 + 1) * wu) * wv) / 255.0;
+  return base <= 0.002 ? 0.0 : cl01(base);
+}
 float cloudCover(float fu, float fv, float footM, int octaves) {
   if (fu < 0.0 || fu >= TEX_W) fu -= TEX_W * floor(fu / TEX_W);
   fv = clamp(fv, 0.0, TEX_H - 1.001);
@@ -178,25 +188,25 @@ float cloudCover(float fu, float fv, float footM, int octaves) {
   return cl01(base + d * env);
 }
 
-float cuCells(float gx, float gy, int s, float bil, float soft) {
-  int i0 = int(floor(gx)), j0 = int(floor(gy));
-  float best = 0.0;
-  for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
-    int i = i0 + di, j = j0 + dj;
-    if (hash3(i, j, s) > CUP) continue;
-    float cx = float(i) + 0.12 + 0.76 * hash3(i, j, s + 2), cy = float(j) + 0.12 + 0.76 * hash3(i, j, s + 4), R = 0.16 + 0.26 * hash3(i, j, s + 6);
-    float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
-    if (v > 0.0) { float c = v >= 1.0 ? 1.0 : v * v * (3.0 - 2.0 * v); if (c > best) best = c; }
-  }
-  return best;
+// one cumulus cell of a lattice (cumulusAt's): its cloud at (gx, gy) cells, where it beats best (no loop in here: the loops that walk the cells are flat, docs/engine/d3d-shaders.md)
+void cuCellStep(float gx, float gy, int i, int j, int s, float bil, float soft, inout float best) {
+  if (hash3(i, j, s) > CUP) return;
+  float cx = float(i) + 0.12 + 0.76 * hash3(i, j, s + 2), cy = float(j) + 0.12 + 0.76 * hash3(i, j, s + 4), R = 0.16 + 0.26 * hash3(i, j, s + 6);
+  float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
+  if (v > 0.0) { float c = v >= 1.0 ? 1.0 : v * v * (3.0 - 2.0 * v); if (c > best) best = c; }
 }
+// the cumulus cover: two lattices (the second turned), the most cloud of the nine cells round the point on each, the higher of the two (sea-draw.js cumulusAt). The 18 cells in one flat loop, the
+// first lattice's nine, then the second's, di fastest, as the two calls of the old nested loops had them: the most of all 18 is the higher of the two lattices' most
 float cumulusAt(float x, float y, float footKm) {
   float fk = footKm / CU_KM;
   if (fk >= 0.4) return CUMEAN;
-  float bil = detailN(x / 0.45 + 13.1, y / 0.45 + 7.7) - 0.5, soft = 0.14 + fk * 0.8;
-  float best = cuCells(x / CU_KM, y / CU_KM, 601, bil, soft);
-  float x2 = (0.8 * x - 0.6 * y) / (CU_KM * 0.71) + 17.3, y2 = (0.6 * x + 0.8 * y) / (CU_KM * 0.71) + 5.9, b2 = cuCells(x2, y2, 701, bil, soft);
-  if (b2 > best) best = b2;
+  float bil = detailN(x / 0.45 + 13.1, y / 0.45 + 7.7) - 0.5, soft = 0.14 + fk * 0.8, best = 0.0;
+  float gx0 = x / CU_KM, gy0 = y / CU_KM, gx1 = (0.8 * x - 0.6 * y) / (CU_KM * 0.71) + 17.3, gy1 = (0.6 * x + 0.8 * y) / (CU_KM * 0.71) + 5.9;
+  int i0 = int(floor(gx0)), j0 = int(floor(gy0)), i1 = int(floor(gx1)), j1 = int(floor(gy1));
+  for (int n = 0; n < 18; n++) {
+    int k = n / 9, m = n - 9 * k;
+    cuCellStep(k == 0 ? gx0 : gx1, k == 0 ? gy0 : gy1, (k == 0 ? i0 : i1) + m % 3 - 1, (k == 0 ? j0 : j1) + m / 3 - 1, k == 0 ? 601 : 701, bil, soft, best);
+  }
   best *= 0.92;
   return fk > 0.12 ? best + (CUMEAN - best) * ((fk - 0.12) / 0.28) : best;
 }
@@ -383,7 +393,7 @@ vec3 seaFar(vec3 t, float fu, float fv, vec3 v, vec3 L, float footM, float cloud
   vec3 W = wb.xyz * waterMottle(fu, fv, footM);
   float cl0 = 0.0, lit = 1.0;
   if ((FLAGS & (CLOUDS | CUMULUS | STORM)) != 0) {
-    cl0 = (FLAGS & CLOUDS) != 0 ? cloudCover(fu + OFF, fv, 1e9, 5) : 0.0;
+    cl0 = (FLAGS & CLOUDS) != 0 ? cloudBase(fu + OFF, fv) : 0.0;
     if (lam > 0.02) {
       float s = min(CLOUD_H / 1000.0 / lam, 165.0);
       vec2 o = offTexel(t, L * s);

@@ -9,6 +9,7 @@
 // compiler won't build it, or whose limits are too small, only loses the giants (the processor draws those).
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { GIANT_VS, GIANT_FS } from './gpu-giant-glsl.js';
 import { packGiant, packField, packPaint, GIANT_FLOATS, COST_GIANT } from './gpu-giant.js';
@@ -22,14 +23,6 @@ export const SAMPLERS = { uBase: 0, uBaseZ: 1, uTab: 2, uPal: 3, uPaint: 4 };
 /** Three failures running and the card's giants are the processor's until a reload (the worlds' count is its own). */
 const MAX_FAILS = 3;
 
-function shader(gl, type, src, mode) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the giant's shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 export class GpuGiant {
   /** On a card (context.js gpuDevice's): its program, block and textures. Throws where they can't be made. */
   constructor(dev) {
@@ -37,11 +30,7 @@ export class GpuGiant {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST_GIANT.software : COST_GIANT.card;
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GIANT_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a giant');
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, GIANT_VS, dev.zMode));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, GIANT_FS, dev.zMode));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the giant's shader: ${gl.getProgramInfoLog(p)}`);
+    const p = (this.prog = buildProgram(gl, withZ(GIANT_VS, dev.zMode), withZ(GIANT_FS, dev.zMode), `the giant's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Giant'), 2);

@@ -12,7 +12,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'worlds', 'clouds')));
 const WORLDS = opt('--worlds', 'earth1:mw1:-1.-7.3.2:p4,earth2:mw1:6.-4.6.4:p2').split(',').map((s) => { const [name, ...r] = s.split(':'); return { name, body: r.pop(), system: r.join(':') }; });
-const SETS = opt('--set', 'probe').split(',');
+const SETS = opt('--set', 'probe').split(','), EXTRA_Q = opt('--q', ''); // (--q '&wxhash=2': more of the page's address, e.g. the noise before round 2 for a comparison: docs/engine/d3d-shaders.md)
 const LOOK = opt('--look', 'layers'), LOOKURL = { layers: '', low: '&cloudlayers=low', sheet: '&cloud3d=0', lowq: '&cloud3d=low' };
 const W = +opt('--w', '960'), H = +opt('--h', '540');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
@@ -40,7 +40,7 @@ const freshPage = async () => {
 const open = async (w, extra = '') => {
   if (opened === w.name + extra) return;
   opened = w.name + extra;
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${LOOKURL[LOOK] || ''}${extra}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${LOOKURL[LOOK] || ''}${extra}${EXTRA_Q}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
   await p.waitForTimeout(2500);
   await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
