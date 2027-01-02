@@ -14,6 +14,7 @@
 // and the higher output sizes to come); textures are read by the texel as the processor reads them (nearest: the look),
 // with a switch for filtered sampling (GpuModels.filtered) for when textures come with more texels than the pixels
 // they cover.
+import { SKY } from './skylight.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { v3, rotate, stationFrame, STATION, inDrum } from './world3d.js';
 import { oceanStationMesh } from './oceanmesh.js';
@@ -409,8 +410,9 @@ export function modelInstance(m, o, g) {
   if (dm > (mm === 'base' || mm === 'oceanbase' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' || mm === 'glb' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
   const inHangar = !!(m.fr && m.fr.kind === 'station');
   const L = inHangar ? e.loc(stationFrame(o.scene.station, t).u) : e.loc(v3.norm(v3.mul(m.p, -1)));
-  let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : LIGHT.ambSpace, top = 0, U = L, env = 1;
   const AF = !inHangar && g.AF;
+  // (the sky light on, skylight.js: the space's flat ambient was its stand-in; the surroundings' own light is the shader's now, so what is left everywhere is SKY.amb: deep space dark on a shadowed side. Not in the hangar, nor in a giant's air, whose light is the air's)
+  let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : g.sky && !AF ? SKY.amb : LIGHT.ambSpace, top = 0, U = L, env = 1;
   // (GPU stage 5f: where the card lights a hull from the air pixel by pixel (g.airLight), it is handed what the model has before the air has its say: sun0, amb0, and whether the air gives it its ambient (bit 2), which
   // the vertex shader passes on for the faces lit plainly; the one sample below still lights what is not (the glass, the lamps), and is the instance's light where the shader has no per-pixel air)
   const sun0 = sun, amb0 = amb, air = AF && g.airLight ? (m.amb == null ? 3 : 1) : 0;
