@@ -178,3 +178,18 @@ export function cacheGl(gl) {
 export function dropShadow(gl) { if (gl && gl.__swCache) gl.__swCache.reset(); }
 /** The context's scissor epoch (state-cache.js counts every call touching the scissor), or null where the context has no cache: frame.js then takes every pass as drawing the whole picture. */
 export const scissorEpoch = (gl) => { const c = gl && gl.__swCache; return c && typeof c.scissorEpoch === 'number' ? c.scissorEpoch : null; };
+/**
+ * What the shadow knows of a value the context answers only by waiting: getParameter(COLOR_WRITEMASK) and getParameter(SCISSOR_BOX) cross to the browser's GPU process and wait for everything queued
+ * before them (about 0.1 ms each on an idle pipeline, more behind a frame's work: tools/d3d-pack-cost.mjs). 'colorMask': [r, g, b, a] as booleans; 'scissor': [x, y, w, h]. null where it is not
+ * known (no cache on the context, or nothing set since a reset or a lost context): ask the context then. The shadow is kept with ENGINE.cache off too.
+ */
+export function shadowState(gl, what) {
+  const S = gl && gl.__swCache;
+  if (!S || !S.kv) return null;
+  if (what === 'scissor') return S.sc ? [...S.sc] : null;
+  if (what === 'colorMask') {
+    const v = S.kv.get('colorMask');
+    return typeof v === 'string' ? v.split(',').map((x) => !(x === 'false' || x === '0' || x === '' || x === 'null' || x === 'undefined' || x === 'NaN')) : null; // (as GL takes them: JavaScript's truth)
+  }
+  return null;
+}

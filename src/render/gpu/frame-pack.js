@@ -17,6 +17,7 @@
 // Everywhere else (the OpenGL backend, the Electron build's default) the passes draw both targets as before. Importable in Node: nothing runs on load.
 import { buildProgram, kickAll } from './shader-build.js';
 import { withZ, loopRuleNow, UPLOAD_UNIT } from './frame.js';
+import { shadowState } from './state-cache.js';
 
 /** The packed program's one output. */
 export const PACK_OUT = 'oFramePack';
@@ -144,6 +145,10 @@ export function releasePack(F) {
   F.pack = null;
 }
 const EMPTY = new Uint32Array([0, 0, PACK_EMPTY, 0]);
+// (the color mask and the scissor box from the state cache's shadow: asked of the context, each is a wait for the GPU process, and three or four a packed pass were the packing's whole frame cost on
+// the owner's card, 3 to 5 ms: tools/d3d-pack-cost.mjs. Asked of the context only where the shadow does not know, the first pass after a reset)
+const maskNow = (gl) => shadowState(gl, 'colorMask') || gl.getParameter(gl.COLOR_WRITEMASK);
+const boxNow = (gl) => shadowState(gl, 'scissor') || gl.getParameter(gl.SCISSOR_BOX);
 /**
  * After F.begin: the pass's packed draws go into the pack target (cleared to the marker over the pass's box: begin's scissor), with the frame's hardware depth buffer as begin left it. The pass's own
  * state (its depth test, culling) is not touched. Blending does not apply to the integer target: a packed draw is an opaque one.
@@ -152,12 +157,12 @@ export function packBegin(F) {
   const gl = F.gl, P = packTarget(F);
   gl.bindFramebuffer(gl.FRAMEBUFFER, P.fb);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-  const mask = gl.getParameter(gl.COLOR_WRITEMASK);
+  const mask = maskNow(gl);
   gl.colorMask(true, true, true, true);
   gl.clearBufferuiv(gl.COLOR, 0, EMPTY);
   gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
   // (the part cleared, so the unpack covers the same: a pass may change its scissor between, the flora's bake does)
-  F.packCut = gl.isEnabled(gl.SCISSOR_TEST) ? gl.getParameter(gl.SCISSOR_BOX) : null;
+  F.packCut = gl.isEnabled(gl.SCISSOR_TEST) ? boxNow(gl) : null;
   F.packing = true;
 }
 /** The texels the packed draws wrote, into the slot the pass draws into (its framebuffer bound again, both targets on, as begin left it); everything the unpack touches is put back. */
@@ -167,8 +172,8 @@ export function packEnd(F) {
   const u = unpackerOf(gl, F.mode, F.gen || 0);
   const was = {
     program: gl.getParameter(gl.CURRENT_PROGRAM), vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING), unit: gl.getParameter(gl.ACTIVE_TEXTURE),
-    depth: gl.isEnabled(gl.DEPTH_TEST), blend: gl.isEnabled(gl.BLEND), cull: gl.isEnabled(gl.CULL_FACE), mask: gl.getParameter(gl.COLOR_WRITEMASK),
-    cut: gl.isEnabled(gl.SCISSOR_TEST), box: gl.getParameter(gl.SCISSOR_BOX),
+    depth: gl.isEnabled(gl.DEPTH_TEST), blend: gl.isEnabled(gl.BLEND), cull: gl.isEnabled(gl.CULL_FACE), mask: maskNow(gl),
+    cut: gl.isEnabled(gl.SCISSOR_TEST), box: boxNow(gl),
   };
   const C = F.packCut;
   if (C) { gl.enable(gl.SCISSOR_TEST); gl.scissor(C[0], C[1], C[2], C[3]); } else gl.disable(gl.SCISSOR_TEST);
