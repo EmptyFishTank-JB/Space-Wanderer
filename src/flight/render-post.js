@@ -193,7 +193,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.leftovers = {}; // (the flight frame's leftovers (stage 5c) that went to the card this frame, by name: belt, lights, jets, creatures, faded)
     this.layerMs = 0; this.inTimed = false; this.ovStats = null; this.OV = null; // (the processor's own time drawing and recording into the layers this frame: opaque, blend, particles; stats.gpuFrame.layerMs)
     this.airCard = null; // (a giant's air marched on the card this frame, stage 5d: airMarch)
-    this.fxHold = false; this.airFog = null; // (in a giant's air on the card: the particle list held back until the air is laid, then laid in with the air's fog map: airLay, docs/air-occlusion/README.md)
+    this.fxHold = false; this.airFog = null; this.stats.airFog = null; // (in a giant's air on the card: the particle list held back until the air is laid, then laid in with the air's fog map: airLay, docs/air-occlusion/README.md)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     this.wxFrame(o); // (the weather at the eye, for the ground's passes and the rain: unified terrain stage 4)
     this.seaLookOn(o); // (the card's sea look: the weather's murk on its haze, the moon's glitter: sea-look.js)
