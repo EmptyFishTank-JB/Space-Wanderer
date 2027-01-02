@@ -77,8 +77,9 @@ The game clock jumps (time away, saves). Nothing is stepped from a start:
   from any chunk of time (`chunkStorms`, half a game day each) and after any jump (`tests/storm-life.test.mjs`: jumped, stepped hour by hour, back from a year ahead, fresh or warm cache).
 - **A budget**: at most `LIFE_MAX` = 12 lifecycle storms at once (the most visible), so with the weather's storm and the great storm the card's block (16 vortices) always holds them.
 
-Mean storms alive over a game year from the tests' clock (`tools/storm-life-strip.mjs`'s numbers): Jupiter 6, Mavis 1102 2.8, Saturn 2.8 (and its eruption), Neptune 4 (its Great Dark
-Spot alive 227 days of 365), the ice giant 2, Uranus 0.5, the generated giant (p9 of mw1:0.0.0.14) 2.1 (its storm alive half the year). Mergers: a few a year on Jupiter.
+Mean storms alive over a game year from the tests' clock (sampled daily): Jupiter 5.9, Mavis 1102 2.8, Saturn 2.8 (and its eruption), Neptune 4 (its Great Dark
+Spot alive 227 days of 365), the ice giant 2, Uranus 0.6, the generated giant (p9 of mw1:0.0.0.14) 2 (its storm alive half the year). Mergers: about eight a year on Jupiter,
+one or two on Mavis 1102 and Saturn, rare on the ice giants (their dark spots few and far apart).
 
 ## Which storms are permanent
 
