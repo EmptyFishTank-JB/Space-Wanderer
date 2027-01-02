@@ -881,8 +881,8 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 ## 2026-12-31: the card frame's architecture (docs/engine/gpu-frame-map.md)
 
 - **One state cache on each WebGL context** (`src/render/gpu/state-cache.js`, put on in `context.js` and `mapgl.js`): passes keep setting the state they need without knowing what came
-  before, and the cache drops the calls that change nothing. A new pass need not track state itself. Code that changes GL state behind the context object (another object for the same
-  context) must call `dropShadow(gl)`.
+  before, and the cache drops the calls that change nothing. A new pass need not track state itself. The active texture unit is sent only when something depends on it (a bind that
+  goes through, a texture upload or parameter, a query). Code that changes GL state behind the context object (another object for the same context) must call `dropShadow(gl)`.
 - **A texture unit let go (`bindTexture(t, null)`) is held until something could see it**, and dropped when the unit is bound again first. Passes go on letting their inputs go after
   each draw (the guard against sampling what a pass draws into); the cache makes that free.
 - **In a frame's chain, `begin` copies only where the two slots differ** (`GpuFrame.dirty`), and the whole picture whenever that is not certain: after a full pass, a pass that touched
