@@ -10,6 +10,7 @@ import { drainGl } from './gl-check.js';
 import { report as reportBackend } from './backend-ui.js';
 import { watchGl } from './readback-watch.js';
 import { cacheGl } from './state-cache.js';
+import { probeGl } from './gl-probe.js';
 import { residency } from './residency.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
@@ -109,6 +110,7 @@ export function gpuDevice() {
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
     watchGl(gl); // (its readbacks and waits counted into the frame's own counts: readback-watch.js)
     cacheGl(gl); // (the calls that would change nothing left out: state-cache.js)
+    probeGl(gl); // (?glprobe=1 only, dev: every call followed by getError, the first failing one reported with the state it ran in: gl-probe.js; off, nothing is wrapped)
     const d = { gl, canvas, probe: probeOf(gl), rendererTrue: rawRendererName(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
     residency.setCard(d.rendererTrue || (d.probe && d.probe.renderer) || ''); // (the budgets follow the card's memory, estimated from its name: residency.js)
     setLoopRule(d.rendererTrue); // (which loops are hidden from the compiler: Direct3D's FXC writes out every loop it can count, the other backends' unroll well: frame.js noUnroll)
