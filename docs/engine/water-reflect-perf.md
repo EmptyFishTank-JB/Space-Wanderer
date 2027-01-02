@@ -55,18 +55,22 @@ view's ground, main 242d78b3 against this branch:
 
 | View | reflect.ms main | reflect.ms now | frames reused | main ground off / HIGH, main | main ground off / HIGH, now |
 |---|---|---|---|---|---|
-| pill | 2.99 | 0.56 | 8/16 | 1.8 / 1.6 | 1.8 / 1.4 |
-| hover | 2.58 | 0.54 | 8/16 | 1.7 / 1.5 | 1.5 / 1.4 |
-| station | 2.37 | 0.64 | 8/16 | 1.5 / 1.4 | 1.6 / 1.5 |
-| station-night | 1.98 | 0.44 | 8/16 | 1.2 / 1.1 | 1.0 / 1.1 |
-| coast | 3.68 | 1.43 | 8/16 | 3.9 / 3.8 | 4.0 / 4.0 |
-| sunset | 2.42 | 0.58 | 8/16 | 1.4 / 1.4 | 1.8 / 1.7 |
-| lake | 2.49 | 1.03 | 8/16 | 0.9 / 1.7 | 1.1 / 1.2 |
+| pill | 2.99 | 0.61 | 8/16 | 1.8 / 1.6 | 2.2 / 1.8 |
+| hover | 2.58 | 0.50 | 8/16 | 1.7 / 1.5 | 2.0 / 1.2 |
+| station | 2.37 | 0.51 | 8/16 | 1.5 / 1.4 | 1.4 / 1.2 |
+| station-night | 1.98 | 0.48 | 8/16 | 1.2 / 1.1 | 1.1 / 1.1 |
+| coast | 3.68 | 1.50 | 8/16 | 3.9 / 3.8 | 4.3 / 3.9 |
+| sunset | 2.42 | 0.62 | 8/16 | 1.4 / 1.4 | 1.6 / 1.6 |
+| lake | 2.49 | 1.09 | 8/16 | 0.9 / 1.7 | 1.1 / 1.3 |
 
-On the frames that draw the view (the others cost about nothing): 0.6 to 1.8 ms over open sea, 2.2 ms in coast, 1.8 ms in lake (medians, SwiftShader's processor).
+On the frames that draw the view (the others cost about nothing): p90 1.0 to 1.8 ms over open sea, 3.5 ms in coast, 2.5 ms in lake (SwiftShader's processor). LOW costs the same as HIGH
+now (0.43 to 0.65 ms over open sea, 1.55 coast, 1.27 lake). The owner's processor measured about what this container does for the reflected view (coast 3.6 ms there on main, 3.7 here),
+so expect about these numbers for the view's processor time on the RTX run; the card's share comes on top (small: 160 x 90).
 
-The ocean pack's rework views (`node tools/ocean-pack-shots.mjs rework --reps 10`, the reflection's processor ms, mean): calmDay 4.69 to 1.17, calmHigh 3.84 to 0.70, windDay 3.07 to 0.47,
-sunset 2.02 to 0.42, moonNight 1.81 to 0.38, stormSea 2.21 to 0.35, coastReef 2.30 to 0.73, coastBeach 1.99 to 0.90, the cross views 1.4 to 1.6 to 0.55 to 0.67.
+The ocean pack's rework views (`node tools/ocean-pack-shots.mjs rework --reps 10`, the reflection's processor ms, mean of 10 frames, half of them reusing the last view): calmDay 4.69 to
+1.68, calmHigh 3.84 to 0.86, windDay 3.07 to 0.98, sunset 2.02 to 0.84, moonNight 1.81 to 0.94, stormSea 2.21 to 0.72, stormAir 1.75 to 0.70, coastReef 2.30 to 0.89, coastBeach 1.99 to 0.85,
+damianRings 1.80 to 0.63, damianNight 1.95 to 0.60, the cross views 1.4 to 1.6 to 0.66 to 0.78 (the underwater views have none). They have no models, but their outer rings reach land
+tens of kilometers off, so the view still draws a far coast (it shows in the water: not left out).
 
 ## For the owner: the RTX commands
 
@@ -77,12 +81,15 @@ node tools/ocean-pack-shots.mjs rework --realgpu --reps 30
 
 The first prints, per view and level, the frame's median, p90, p99, worst and frames over 16.7 ms after 12 warm frames (`--warm`, `--frames 30`), the processor's median, the reflected
 view's processor time and how many frames reused the last view, the per-part processor times, and the card's per-part times (ms, medians) where Chrome exposes the timer queries.
-The second prints each rework view's frame time with the processor's median and the reflection's mean processor time (`reflectMs`).
+The second prints each rework view's frame time with the processor's median, the reflection's mean processor time (`reflectMs`) and how many frames reused the last view (`reflectReused`).
 
 ## Left open
 
 - The card's own time of the view and the resolve: measured only where `EXT_disjoint_timer_query_webgl2` is exposed (not on SwiftShader): `--parts` prints it on the RTX.
-- Frame pacing: at half rate the frames alternate between drawing the view and not (about 1 ms apart on SwiftShader's processor over the coast); p90 is the drawing frame's.
+- Frame pacing: at half rate the frames alternate between drawing the view and not (about 1 ms apart on SwiftShader's processor over open sea, 2 to 3 ms over the coast); p90 is the drawing frame's.
+- The coast and the lake are still over a millisecond on the frames that draw the view (SwiftShader): its ground's rocks, pebbles and plants (`detail`, 1,300 of them on Tamsin's shore) and the
+  herds are gathered and packed again from the mirrored eye (0.35 ms), the ground pass and its cloud shade (0.5 and 0.15 ms), the models' plan (0.4 to 0.6 ms). The next step would be to take
+  the main view's lists of the last frame and move them by the eye's offset, as the planetshine is taken.
 - The flora (Tamsin's trees) is not in the shots: the dev page asks for `assets/flora/` relative to `dev/`, so the old plants are drawn there, in both the before and after pictures. In the
   game the reflected view draws the flora too. Found by reading, not measured: the far trees' list is gathered round an eye and gathered again once the eye is 250 m from that point
   (`ANCHOR_MOVE`); the mirrored eye is twice the eye's height from the real one, so from 125 m up each view would have started the list again every frame. The reflected view now draws the

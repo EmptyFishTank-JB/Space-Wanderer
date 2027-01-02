@@ -17,7 +17,8 @@ import { setClip, clearClip } from '../render/gpu/clip-plane.js';
 import { readbackWatch, takeStrays, quiet } from '../render/gpu/readback-watch.js';
 import { makeCanvas } from '../render/celestial.js';
 import { gfx } from '../render/graphics.js';
-import { v3, solid } from './world3d.js';
+import { v3, solid, rotate, relief } from './world3d.js';
+import { groundGrids } from './ground.js';
 import { reflectPlan, levelOf, viewSize, waterShare, reuseOk, snapOf, localAxes, REUSE } from './water-reflect.js';
 import { fovRad } from '../render/fov.js';
 import { staticsOf, dryTris } from './gpu-ground.js';
@@ -151,6 +152,20 @@ function stationNear(scene, p) {
   return false;
 }
 
+/**
+ * Whether every ring of the near ground round the real eye eyeP (world km) is open water: no triangle out of the sea (gpu-ground.js dryTris), each ring's statics made already (by the main
+ * view's plan; false where any is not, the safe answer: the ground is drawn). post: the frame's, for the look the statics are made for. Reads nothing of a renderer's frame (it is asked
+ * before the reflected view has drawn one).
+ */
+export function openSeaOf(near, eyeP, post) {
+  const body = near && near.body;
+  if (!body || !body.seas || !body.relief || !eyeP) return false;
+  const eyeB = rotate(v3.sub(eyeP, body.c), body.axis, -body.spin), nb = v3.norm(eyeB), P = post || {};
+  const k = { body, nearAlt: near.alt, crisp: !!P.crisp, seabed: !!(P.crisp && P.seabed) }; // (what staticsOf's lookup reads: the grid's memo by the height, and the look)
+  for (const g of groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)))) { const S = staticsOf(k, g, false); if (!S || dryTris(S) > 0) return false; }
+  return true;
+}
+
 const VIEWS = new WeakMap();
 /** The reflected view's renderer class for a flight renderer class (made once a class: render-post.js hands its GraphicsRenderer over, so this module needn't import it). */
 function viewClass(Base) {
@@ -189,14 +204,7 @@ function viewClass(Base) {
       if (e) this.seaMemo = { body, look, e: e.slice(), v };
       return v;
     }
-    openSeaNow(near, o) {
-      const body = near.body;
-      const c = this.groundNumbers(near, o, null), P = o.post || {};
-      if (!c) return false;
-      const k = { body, tex: c.tex, nearAlt: near.alt, rockC: c.rock, crisp: !!P.crisp, seabed: !!(P.crisp && P.seabed) };
-      for (const g of c.grids) { const S = staticsOf(k, g, false); if (!S || dryTris(S) > 0) return false; }
-      return true;
-    }
+    openSeaNow(near, o) { return openSeaOf(near, this.eyeP || o.cam.p, o.post); }
     /** The sky light: the main view's cube as it keeps it (the surroundings at an eye a few meters off), read with the mirrored axes; never drawn again from here. */
     skylightOf(o) {
       const lv = o.post && o.post.skyLight, G = lv && o.scene && o.cam && this.F ? gpuSkylight() : null;

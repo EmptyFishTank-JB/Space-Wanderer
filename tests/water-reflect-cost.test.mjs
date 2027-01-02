@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { staticTris, frameRecords, dryTris, TRIS, DYN_TEXELS, STAT_TEXELS } from '../src/flight/gpu-ground.js';
+import { staticTris, staticsOf, frameRecords, dryTris, TRIS, DYN_TEXELS, STAT_TEXELS } from '../src/flight/gpu-ground.js';
+import { openSeaOf } from '../src/flight/water-reflect-view.js';
 import { groundGrids } from '../src/flight/ground.js';
 import { SpaceRenderer } from '../src/flight/render.js';
 import { bodyTexture } from '../src/render/celestial.js';
@@ -67,6 +68,25 @@ test('a dry view leaves the seabed out (triangles with all three corners in the 
   assert.ok(seaDrawn > 0, 'the main view draws the seabed it faces');
   assert.equal(seaDry, 0, 'the dry view none of it');
   assert.ok(landSame, 'and the rest the same');
+});
+
+test('open sea: every ring round the real eye has no triangle out of the sea; asked before the reflected view has drawn anything, it reads only the body, the eye and the look', async () => {
+  const shots = await groundShots(data), at = (name) => { const o = shots.find((x) => x.name === name).opts(false); return { o, near: new SpaceRenderer().groundBody(o) }; };
+  const { o, near } = at('groundCoast'), body = near.body, eyeB = rotate(v3.sub(o.cam.p, body.c), body.axis, -body.spin), nb = v3.norm(eyeB);
+  const grids = groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb))), k = { body, tex: bodyTexture(body.b, o.scene.texSeed), nearAlt: near.alt, rockC: [120, 100, 90], crisp: false, seabed: false };
+  assert.equal(openSeaOf(near, o.cam.p, { crisp: false }), false, 'the rings\' statics not made yet: the safe answer (the ground is drawn)');
+  const S = grids.map((g) => staticsOf(k, g, true));
+  assert.equal(openSeaOf(near, o.cam.p, { crisp: false }), S.every((x) => dryTris(x) === 0), 'made: the coast\'s land stands out of the sea');
+  assert.equal(openSeaOf(near, o.cam.p, { crisp: false }), false);
+  const kept = S.map((x) => x.dryTris);
+  for (const x of S) x.dryTris = 0; // (every ring all open water, as far out at sea)
+  try {
+    assert.equal(openSeaOf(near, o.cam.p, { crisp: false }), true, 'open sea');
+    assert.equal(openSeaOf(near, o.cam.p, { crisp: true }), false, 'another look: its statics are not made');
+  } finally { S.forEach((x, i) => { x.dryTris = kept[i]; }); }
+  const dry = at('groundRace');
+  assert.equal(openSeaOf(dry.near, dry.o.cam.p, {}), false, 'a world without a sea');
+  assert.equal(openSeaOf(null, o.cam.p, {}), false);
 });
 
 // ───────── the water on the picture ─────────
@@ -138,7 +158,7 @@ test('the wiring: the reflected view\'s own records and texture, the upload only
   assert.ok(/if \(o\.post\.reflectView\) run\.reflect = true;/.test(post));
   assert.ok(/reuseOk\(L\.snap, o\.cam, o\.models\)/.test(view) && /L\.tick === S\.tick - 1/.test(view), 'half rate, the frame right after only');
   assert.ok(/waterShare\(/.test(view) && /S\.empty = true/.test(view), 'no water on the picture, or nothing to draw: no view');
-  assert.ok(/openSea\(near, o\)/.test(view) && /dryTris\(S\) > 0/.test(view), 'open water: no ground');
+  assert.ok(/openSea\(near, o\)/.test(view) && /dryTris\(S\) > 0/.test(view) && !/groundNumbers/.test(view), 'open water: no ground (asked without the renderer\'s frame)');
   assert.ok(/skylightOf\(o\)/.test(view) && /this\.psFrom/.test(view) && /ringRockPoolReady\(0\) \? super\.ringRocksPlan/.test(view));
   assert.ok(/tag: env\.lodTag/.test(models) && /\+ \(env\.lodTag \|\| ''\)/.test(models) && /lodTag: this\.lodTag/.test(post) && /lodTag = '~reflect'/.test(view), 'the models\' levels remembered apart');
   assert.equal((src('src/models/index.js').match(/\+ \(v\.tag \|\| ''\)/g) || []).length, 2, 'the built ships\' and the tower\'s plans take the tag');
