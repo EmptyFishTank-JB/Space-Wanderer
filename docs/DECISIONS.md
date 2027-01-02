@@ -1007,4 +1007,9 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   light is only dimmed. The single reach and color the trails had is kept only where there is no map.
 - **A streak of a ship in gravitational cruise is seen through the air** by the same ray the star's glare and the flashes take (`A.through`).
 - The processor's frame is unchanged (card only, per the owner's direction). `SpaceRenderer.oldAirFx` is the old order, for before and after pictures.
+- **On the card, what the air lets through to a far thing is read from the card's own air, never from a ray the processor marches.** The streaks of ships in gravitational cruise, the flashes and
+  the star's glare carry their distance, and the card's shaders dim each pixel by the fog map. The processor's one ray (`airProbe`) is its own air: in Mavis 1102's great storm it let 0.82 through to
+  a ship 300 km off where the card's air let 0.15, and the streak and its starburst sat on the decks (the owner's report). The processor's ray is kept only for what is still drawn on a canvas, and for
+  the processor's own frame. `SpaceRenderer.oldGcAir` is the old way, for before and after pictures.
+- **The fog map reaches past the end of every ray's way through a giant's air** (40,000 km, 14 distances): a grazing ray in Mavis's air runs about 26,000 km.
 

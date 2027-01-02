@@ -1,0 +1,1307 @@
+{
+ "card": "SwiftShader (software: frame times are not the game's)",
+ "ice": {
+  "systemId": "mw1:-1.0.0.11",
+  "bodyId": "p5",
+  "made": "remade"
+ },
+ "scenarios": {
+  "mavis-storm-15": {
+   "before": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -173.1,
+     "dip": 0.83
+    },
+    "flight": {
+     "t": 4.69,
+     "alt": 15,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 393,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -0.23,
+      "alt": 62,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91922,
+      "pitch": -18,
+      "alt": 792,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 21,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 25,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 2,
+     "glows": 0,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 0.4879,
+      "map": 0.2168,
+      "mapLast": 0.2168
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 0.4995,
+      "map": 0.2202,
+      "mapLast": 0.2202
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 90.9,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 86.4,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91922,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 91371,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.8152,
+      "map": 0.1454,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 0.8308,
+      "map": 0.2448,
+      "mapLast": 0
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 0.9813,
+      "map": 0.8359,
+      "mapLast": 0
+     }
+    ]
+   },
+   "after": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -173.1,
+     "dip": 0.83
+    },
+    "flight": {
+     "t": 5.19,
+     "alt": 15,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 395,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -0.23,
+      "alt": 67,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91606,
+      "pitch": -18,
+      "alt": 789,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 21,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 25,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 3,
+     "glows": 0,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 0.4894,
+      "map": 0.2037,
+      "mapLast": 0.2037
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 0.4997,
+      "map": 0.2252,
+      "mapLast": 0.2252
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 90.9,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 86.4,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91606,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 91056,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.816,
+      "map": 0.1545,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 0.8318,
+      "map": 0.2466,
+      "mapLast": 0
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 0.9813,
+      "map": 0.8374,
+      "mapLast": 0.0002
+     }
+    ]
+   }
+  },
+  "mavis-storm-72": {
+   "before": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -173.1,
+     "dip": 1.8
+    },
+    "flight": {
+     "t": 5.69,
+     "alt": 71.7,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 452,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -1.2,
+      "alt": 55,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91393,
+      "pitch": -18,
+      "alt": 786,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 78,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 82,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 3,
+     "glows": 0,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 94.7,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 90.2,
+      "km": 3999,
+      "cpu": 1,
+      "map": 0.4983,
+      "mapLast": 0.4983
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91393,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 90845,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.9938,
+      "map": 1,
+      "mapLast": 0.7544
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     }
+    ]
+   },
+   "after": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -173.1,
+     "dip": 1.8
+    },
+    "flight": {
+     "t": 6.19,
+     "alt": 71.7,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 451,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -1.2,
+      "alt": 55,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91370,
+      "pitch": -18,
+      "alt": 785,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 78,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 82,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 3,
+     "glows": 0,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 94.7,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 90.2,
+      "km": 3999,
+      "cpu": 1,
+      "map": 0.4705,
+      "mapLast": 0.4705
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91370,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 90822,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.9944,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     }
+    ]
+   }
+  },
+  "mavis-gap-15": {
+   "before": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -113.1,
+     "dip": 0.83
+    },
+    "flight": {
+     "t": 6.69,
+     "alt": 15,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 393,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -0.23,
+      "alt": 64,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91696,
+      "pitch": -18,
+      "alt": 790,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 21,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 25,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 2,
+     "glows": 0,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 0.5427,
+      "map": 0.2435,
+      "mapLast": 0.2435
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 0.5452,
+      "map": 0.2751,
+      "mapLast": 0.2751
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 90.9,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 86.4,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91696,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 91146,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.8161,
+      "map": 0.248,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 0.8318,
+      "map": 0.28,
+      "mapLast": 0
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 0.9813,
+      "map": 0.8589,
+      "mapLast": 0.0002
+     }
+    ]
+   },
+   "after": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -113.1,
+     "dip": 0.83
+    },
+    "flight": {
+     "t": 7.19,
+     "alt": 15,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 394,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -0.23,
+      "alt": 65,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91631,
+      "pitch": -18,
+      "alt": 789,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 21,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 25,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 3,
+     "glows": 2,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 0.5421,
+      "map": 0.2499,
+      "mapLast": 0.2499
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 0.5435,
+      "map": 0.2744,
+      "mapLast": 0.2744
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 90.9,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 86.4,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91631,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 91082,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.8162,
+      "map": 0.2488,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 0.8319,
+      "map": 0.2803,
+      "mapLast": 0
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 0.9813,
+      "map": 0.8589,
+      "mapLast": 0.0002
+     }
+    ]
+   }
+  },
+  "mavis-gap-72": {
+   "before": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -113.1,
+     "dip": 1.8
+    },
+    "flight": {
+     "t": 7.69,
+     "alt": 71.7,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 450,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -1.2,
+      "alt": 51,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91713,
+      "pitch": -18,
+      "alt": 788,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 78,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 82,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 2,
+     "glows": 0,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 94.7,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 90.2,
+      "km": 3999,
+      "cpu": 1,
+      "map": 0.2279,
+      "mapLast": 0.2279
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91713,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 91163,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.9913,
+      "map": 1,
+      "mapLast": 0.2991
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     }
+    ]
+   },
+   "after": {
+    "place": {
+     "name": "Mavis 1102",
+     "lat": -23.9,
+     "lon": -113.1,
+     "dip": 1.8
+    },
+    "flight": {
+     "t": 8.19,
+     "alt": 71.7,
+     "air": true,
+     "airCard": true,
+     "fog": {
+      "w": 756,
+      "h": 30
+     },
+     "fx": null,
+     "readbacks": 0,
+     "syncs": []
+    },
+    "far": [
+     {
+      "tag": "space",
+      "km": 1500,
+      "pitch": 14,
+      "alt": 449,
+      "behindBody": false
+     },
+     {
+      "tag": "limb",
+      "km": 4000,
+      "pitch": -1.2,
+      "alt": 49,
+      "behindBody": false
+     },
+     {
+      "tag": "behind",
+      "km": 91851,
+      "pitch": -18,
+      "alt": 789,
+      "behindBody": true
+     },
+     {
+      "tag": "air",
+      "km": 300,
+      "pitch": -0.5,
+      "alt": 78,
+      "behindBody": false
+     },
+     {
+      "tag": "near",
+      "km": 30,
+      "pitch": 3,
+      "alt": 82,
+      "behindBody": false
+     }
+    ],
+    "overlays": {
+     "card": true,
+     "streaks": 3,
+     "glows": 2,
+     "sparks": 0,
+     "segs": 0,
+     "bent": 0,
+     "tint": false,
+     "canvases": 0,
+     "ms": 0
+    },
+    "seen": [
+     {
+      "tag": "space",
+      "as": "streak",
+      "x": 70.4,
+      "y": 30.4,
+      "km": 1500,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "space",
+      "as": "model",
+      "x": 70.4,
+      "y": 25.4,
+      "km": 1508,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "limb",
+      "as": "streak",
+      "x": 128.8,
+      "y": 94.7,
+      "km": 4000,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "limb",
+      "as": "model",
+      "x": 128.8,
+      "y": 90.2,
+      "km": 3999,
+      "cpu": 1,
+      "map": 0.1797,
+      "mapLast": 0.1797
+     },
+     {
+      "tag": "behind",
+      "as": "streak",
+      "x": 191.2,
+      "y": 162.8,
+      "km": 91851,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "behind",
+      "as": "model",
+      "x": 191.2,
+      "y": 158.1,
+      "km": 91300,
+      "cpu": 0,
+      "map": 0,
+      "mapLast": 0
+     },
+     {
+      "tag": "air",
+      "as": "streak",
+      "x": 249.6,
+      "y": 92.1,
+      "km": 300,
+      "cpu": 0.9903,
+      "map": 1,
+      "mapLast": 0.2225
+     },
+     {
+      "tag": "air",
+      "as": "model",
+      "x": 249.6,
+      "y": 87.3,
+      "km": 300,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     },
+     {
+      "tag": "near",
+      "as": "model",
+      "x": 288,
+      "y": 76.6,
+      "km": 30,
+      "cpu": 1,
+      "map": 1,
+      "mapLast": 1
+     }
+    ]
+   }
+  }
+ },
+ "errors": []
+}
