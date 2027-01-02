@@ -8,7 +8,10 @@
 //   And (2026-12-30) the ice giant's deep flashes far below (a far glow, a nearer one, the channel crossing the gap, a superbolt), walking lightning (a spider's walk over time,
 //   from between the decks and from inside the deck, a megaflash's, the ice giant's), and the deck's hidden flashes (frames with no 3D flash: what the old flickers became).
 //
-//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow] [--reps 3]
+//   And (2027-01-02, the owner's "the points where it changes direction show as little bright dots") the channel as one ribbon: --only ribbon pictures a near bolt, a far
+//   one, one entering the deck overhead, a spider mid-walk, a re-strike and the afterglow, each name prefixed by --tag (before / after: the same frames before and after a change).
+//
+//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views|super|tle|tlestrip|ice|walk|glow|ribbon] [--tag after] [--reps 3]
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -20,7 +23,7 @@ import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const outDir = path.resolve(opt('--out', path.join(ROOT, 'docs/lightning'))), only = opt('--only', null), reps = +opt('--reps', 3);
+const outDir = path.resolve(opt('--out', path.join(ROOT, 'docs/lightning'))), only = opt('--only', null), reps = +opt('--reps', 3), tag = opt('--tag', 'after');
 fs.mkdirSync(outDir, { recursive: true });
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css' };
@@ -223,6 +226,28 @@ if (!only || only === 'glow') {
       files.push(r.file);
     }
     console.log(`glow strip: ${stripOf(`glow-${giant}-${view}-strip`, files)}`);
+  }
+}
+// ── the channel as one ribbon (docs/lightning/README.md "The channel as a ribbon"): the owner's views, before and after (--tag) ──
+if (only === 'ribbon') {
+  const V = [
+    ['near', 'nbetween', { kind: 'down', dist: 4, seed: 5, age: 0.004 }, 'a bolt 4 km off, between the decks, its first stroke'],
+    ['far', 'nbetween', { kind: 'down', dist: 40, seed: 11, age: 0.004 }, 'a bolt 40 km off, between the decks'],
+    ['deck', 'nbetweenup', { kind: 'down', dist: 9, seed: 7, age: 0.004 }, 'looking up: a bolt 9 km off where its channel leaves the main deck\'s base'],
+    ['spider', 'nbetweenup', { kind: 'spider', dist: 10, seed: 6, age: -0.6 }, 'a spider walking along the deck\'s base overhead, mid-walk'],
+    ['restrike', 'nbetween', { kind: 'down', dist: 12, seed: 5, age: null }, 'the same channel re-struck: the second stroke, 4 ms in'],
+    ['afterglow', 'nbetween', { kind: 'down', dist: 12, seed: 5, age: null }, 'after the last stroke: the channel cooling'],
+    ['inside', 'ninside', { kind: 'down', dist: 5, seed: 4, age: 0.004 }, 'inside the main deck: a bolt 5 km off, seen through cloud'],
+  ];
+  for (const [nm, view, flash, what] of V) {
+    let f = flash;
+    if (flash.age == null) {
+      const pr = await shot(`${tag}-${nm}-probe`, view, { ...flash, age: 0.004 });
+      fs.unlinkSync(pr.file);
+      const st = pr.plan, last = st[st.length - 1];
+      f = { ...flash, age: nm === 'restrike' ? st[1] + 0.004 : last + 0.07 };
+    }
+    log(`${tag}-${nm}`, await shot(`${tag}-${nm}`, view, f), `${what} (age ${(f.age * 1000).toFixed(0)} ms)`);
   }
 }
 // (with --only, the rows of the rest kept from the last full run, this run's put in their place)

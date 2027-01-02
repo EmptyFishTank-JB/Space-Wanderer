@@ -20,6 +20,7 @@
 // Pure and seeded: the same flash from the same seed and the same place, at any frame rate.
 import { boltStart, boltGrow, boltReplay, thunderFrom, SOUND_KMS } from './lightning.js';
 import { tlePlan } from './tle3d.js';
+import { extOf, capOf, linkRows } from './ribbon-rows.js';
 
 /** A small seeded generator (mulberry32). */
 function rng(seed) {
@@ -339,8 +340,9 @@ function layOut(F) {
   const P = cells.map((c) => cellLocal(F, c)), sub = new Float32Array(N).fill(1), branch = new Int32Array(N).fill(-1);
   for (let i = N - 1; i > 0; i--) sub[cells[i].parent] += sub[i];
   for (let i = 1; i < N; i++) { const p = cells[i].parent; branch[i] = main.has(i) ? -1 : (main.has(p) ? i : branch[p]); }
-  const hitStep = Math.max(1, F.st.hit >= 0 ? cells[F.st.hit].step : cells[N - 1].step), out = [];
+  const hitStep = Math.max(1, F.st.hit >= 0 ? cells[F.st.hit].step : cells[N - 1].step), out = [], pieceStart = new Int32Array(N + 1);
   for (let i = 1; i < N; i++) {
+    pieceStart[i] = out.length / SEG;
     const c = cells[i], p = c.parent, onMain = main.has(i), cur = onMain ? 1 : Math.min(0.62, Math.max(0.07, Math.sqrt(sub[i] / 45)));
     const pieces = onMain ? 4 : sub[i] > 3 ? 2 : 1, t0 = cells[p].step / hitStep, t1 = c.step / hitStep;
     // (midpoint displacement: the stretch split, each middle pushed off sideways by a share of its length, the pushes halving each level)
@@ -360,11 +362,41 @@ function layOut(F) {
   }
   F.segs = new Float32Array(out);
   F.hitStep = hitStep;
+  F.chain = chainOf(cells, main, sub, F.segs, pieceStart);
   // (the struck path from where it began to where it struck, in order: for the lights along it and the models' line)
   const path = [];
   for (let i = st.hit >= 0 ? st.hit : N - 1; i >= 0; i = cells[i].parent) path.push(P[i]);
   F.path = path.reverse();
   F.cellsP = P;
+}
+/**
+ * The tree's stretches as chains, for the card's ribbon (packFlashes): each chain a run of stretches end to end (a cell's pieces, then its main child's, or its child draining the
+ * most), the struck path first, each branch a chain of its own from where it leaves its parent. { order (the stretches' numbers, chain by chain), start (1 where a chain starts,
+ * 2 where that chain is a branch leaving another channel partway: its light fades in from nothing there, so a fork is no bright dot), arc (km along the channel from where it
+ * began to each stretch's start, a branch carrying on from its fork: the light's slow unevenness along it is continuous through every joint) }.
+ */
+function chainOf(cells, main, sub, S, pieceStart) {
+  const nSeg = S.length / SEG;
+  const N = cells.length, kids = Array.from({ length: N }, () => []);
+  for (let i = 1; i < N; i++) kids[cells[i].parent].push(i);
+  const next = (c) => { const k = kids[c]; if (!k.length) return -1; let b = k[0]; for (const x of k) if (main.has(x) || (!main.has(b) && sub[x] > sub[b])) b = x; return b; };
+  const order = new Int32Array(nSeg), start = new Uint8Array(nSeg), arc = new Float32Array(nSeg), segLen = (q) => { const o = q * SEG; return Math.hypot(S[o + 3] - S[o], S[o + 4] - S[o + 1], S[o + 5] - S[o + 2]); };
+  pieceStart[N] = nSeg;
+  let w = 0;
+  const stack = [];
+  const root = next(0);
+  for (const k of kids[0]) if (k !== root) stack.push([k, 2, 0]);
+  if (root > 0) stack.push([root, 1, 0]);
+  while (stack.length) {
+    let [c, st, a] = stack.pop();
+    while (c > 0) {
+      for (let q = pieceStart[c]; q < pieceStart[c + 1]; q++) { order[w] = q; start[w] = st; arc[w] = a; st = 0; a += segLen(q); w++; }
+      const nx = next(c);
+      for (const k of kids[c]) if (k !== nx) stack.push([k, 2, a]);
+      c = nx;
+    }
+  }
+  return { order: order.subarray(0, w), start: start.subarray(0, w), arc: arc.subarray(0, w) };
 }
 /** A local point (along e, s, and height over the 1 bar level) as body-fixed km. */
 export function toBody(F, q, out = [0, 0, 0]) {
@@ -468,8 +500,32 @@ export function flashStep(F, t, budget = 4000) {
 const relit = (F, i, b) => i === 0 || h01(F.seed, b, i * 31 + 5) < F.plan.strokes[i].frac;
 
 /**
+ * A stretch's light now (o: its offset into F.segs), before the processor's beading: the leader's faint channel and bright tip, a stroke's struck path, a branch by the strokes
+ * that light it. ph: F.ph; lead: s the leader takes. -1 where the leader has not reached it yet.
+ */
+function litOf(F, o, ph, lead) {
+  const S = F.segs, t = S[o + 6], cur = S[o + 7], onMain = S[o + 8] > 0.5, br = S[o + 9];
+  let L;
+  if (ph.phase !== 'stroke') {
+    if (t > ph.front) return -1;
+    // (the leader: a faint channel, its tips bright for the step just taken)
+    L = (0.07 + 0.5 * Math.exp(-((ph.front - t) * lead) / 0.03)) * (0.45 + 0.55 * Math.sqrt(cur));
+    if (ph.kc > 0.01 && t > ph.front - ph.kw) L += ph.kc * (0.35 + 0.65 * Math.sqrt(cur)); // (a recoil re-lighting the path just walked)
+  } else if (onMain) L = ph.k + ph.residual;
+  else {
+    L = 0;
+    for (let i = 0; i < ph.ks.length; i++) if (ph.ks[i] > 0.004 && relit(F, i, br)) L += ph.ks[i] * (i === 0 ? 1 : 0.8);
+    L = L * (0.25 + 0.75 * cur) + ph.residual * 0.3 * cur;
+  }
+  return L;
+}
+/** A stretch's half-width (m): the struck path's 5, a branch's by its current. */
+const hwOf = (S, o) => (S[o + 8] > 0.5 ? 5 : 1.5 + 3 * S[o + 7]);
+
+/**
  * Each stretch of the flash as it shows now: fn(seg offset into F.segs, light (0..~1.6, HDR-ish), half-width (m)). The leader: the stretches it has reached faint, the newest
- * (its tip) brighter; a stroke: the struck path by the strokes' light, a branch by the strokes that light it, thinner by its current. Returns how many it called.
+ * (its tip) brighter; a stroke: the struck path by the strokes' light, a branch by the strokes that light it, thinner by its current. Returns how many it called. (The
+ * processor's picture: each stretch its own line, beaded. The card draws the channel as one ribbon instead: packFlashes.)
  */
 export function eachLit(F, fn) {
   const ph = F.ph, S = F.segs;
@@ -477,23 +533,12 @@ export function eachLit(F, fn) {
   let n = 0;
   const lead = F.hitStep / F.rate; // (s the leader takes)
   for (let o = 0; o < S.length; o += SEG) {
-    const t = S[o + 6], cur = S[o + 7], onMain = S[o + 8] > 0.5, br = S[o + 9];
-    let L;
-    if (ph.phase !== 'stroke') {
-      if (t > ph.front) continue;
-      // (the leader: a faint channel, its tips bright for the step just taken)
-      L = (0.07 + 0.5 * Math.exp(-((ph.front - t) * lead) / 0.03)) * (0.45 + 0.55 * Math.sqrt(cur));
-      if (ph.kc > 0.01 && t > ph.front - ph.kw) L += ph.kc * (0.35 + 0.65 * Math.sqrt(cur)); // (a recoil re-lighting the path just walked)
-    } else if (onMain) L = ph.k + ph.residual;
-    else {
-      L = 0;
-      for (let i = 0; i < ph.ks.length; i++) if (ph.ks[i] > 0.004 && relit(F, i, br)) L += ph.ks[i] * (i === 0 ? 1 : 0.8);
-      L = L * (0.25 + 0.75 * cur) + ph.residual * 0.3 * cur;
-    }
+    let L = litOf(F, o, ph, lead);
+    if (L < 0) continue;
     // (brightness beaded along the channel: the kinks and the current's unevenness)
     L *= 0.7 + 0.6 * h01(F.seed, o, 17);
     if (L < 0.006) continue;
-    fn(o, L, (onMain ? 5 : 1.5 + 3 * cur));
+    fn(o, L, hwOf(S, o));
     n++;
   }
   return n;
@@ -590,27 +635,142 @@ export function nearestKm(F, OB) {
 }
 
 /**
- * The flashes' stretches for the card (gpu-lightning-draw.js), in the camera's own axes and meters: view { OB (the eye, body-fixed km), f, r, u (the camera's axes, body-fixed) }.
- * 8 floats a stretch: a (x right, y up, z ahead, m), half-width (m); b, light. Returns { data, n }.
+ * The ribbon the card draws each channel as (packFlashes; docs/lightning/README.md "The channel as a ribbon"). px: the finest kink on the picture (px: each stretch halved
+ * until its pieces are about this long, so no straight piece shows at any distance); m: the finest kink in meters (high-speed photographs: a channel turns every ~10 m, tens of
+ * meters for a leader's steps); jag: a halving's sideways push, a share of the piece's length (a mean turn of ~16 degrees at each kink, as measured); glowPx: the glow's pieces
+ * about this long (the scattered light does not follow the finest kinks); budget: the most core pieces a frame (past it every stretch halved once less); levels: the most
+ * halvings; bright: the light's unevenness along a channel (its slow and quick parts, km) and how much; cool: s for the channel's afterglow to turn from white-blue to red.
+ */
+export const RIBBON = { px: 4, m: 8, jag: 0.2, glowPx: 14, budget: 1800, levels: 7, bright: { slowKm: 0.45, fastKm: 0.08, slow: 0.28, fast: 0.12 }, cool: 0.03 };
+
+const RB = { ord: new Int32Array(8192), lv: new Uint8Array(8192), L: new Float32Array(8192), fl: new Int32Array(8192), pts: new Float64Array(3 * 257), cam: new Float64Array(3 * 257), lp: new Float64Array(257), hp: new Float64Array(257), glow: null };
+/** A 32-bit hash of two integers. */
+const h32 = (a, b) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
+/** Smooth value noise along a line, -1..1. */
+function noise1(x, s) { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f), a = h32(i, s) / 4294967296; return 2 * (a + (h32(i + 1, s) / 4294967296 - a) * u) - 1; }
+/** A flash's warmth now (ribbon-rows.js plane 1): how much of its light is the cooling channel's (the residual glow and half the continuing current) rather than a fresh stroke's. */
+function warmOf(F) {
+  const ph = F.ph;
+  if (!ph || ph.phase !== 'stroke' || !ph.ks) return 0;
+  let fresh = 0, lastT = 0;
+  F.plan.strokes.forEach((s, i) => { if (ph.dt >= s.t) { fresh += s.peak * Math.exp(-(ph.dt - s.t) / STROKE_TAU); lastT = s.t; } });
+  const tot = ph.k + ph.residual;
+  if (!(tot > 1e-4)) return 0;
+  const cool = Math.max(0, Math.min(1, (tot - fresh) / tot - 0.5 * Math.max(0, ph.k - fresh) / tot));
+  return cool * (1 - Math.exp(-(ph.dt - lastT) / RIBBON.cool));
+}
+
+/**
+ * The flashes' channels for the card (gpu-lightning-draw.js), in the camera's own axes and meters: view { OB (the eye, body-fixed km), f, r, u (the camera's axes, body-fixed),
+ * focal (px; none given, the pieces are halved by their length alone: the same from any view), tx, ty (the picture's half-width and half-height over the focal length: pieces wholly off the picture to one side are left out; none given, none left out) }.
+ * 8 floats a row: a (x right, y up, z ahead, m), half-width at a (m); b, light at b; and the side rows (ribbon-rows.js extOf: the pieces before and after, the light at a, the
+ * warmth, the half-width at b). Each channel laid as chains end to end (layOut's chainOf), each stretch halved with seeded sideways pushes (fixed on the channel, so it does not
+ * crawl as you move) until its pieces are RIBBON.px on the picture or RIBBON.m long; the light smooth along it (each joint's the mean of its two stretches', times a slow
+ * unevenness along the channel that each stroke redraws), a branch's fading in from its fork. Rows [0, nC) the cores (the finest pieces), [nC, n) the glows (coarser).
+ * Returns { data, n, nC }.
  */
 export function packFlashes(flashes, view, out = new Float32Array(4096 * 8), cap = 4096) {
-  let n = 0;
-  const { OB, f, r, u } = view, A = [0, 0, 0], Bv = [0, 0, 0];
-  for (const F of flashes) {
-    if (!F || !F.b3 || !F.segs || !F.ph) continue;
-    // (the flash's place off the eye in float64, then each stretch's local km: no precision lost at the giant's size)
+  const { OB, f, r, u } = view, Fc = view.focal || 0, tx = view.tx || Infinity, ty = view.ty || Infinity, Rb = RIBBON;
+  const E = extOf(out);
+  // pass 1: each lit stretch's light and how many halvings it needs
+  let m = 0, total = 0;
+  const live = [];
+  for (let fi = 0; fi < flashes.length; fi++) {
+    const F = flashes[fi];
+    if (!F || !F.b3 || !F.segs || !F.ph || !F.chain) continue;
     const d0 = [F.C[0] - OB[0], F.C[1] - OB[1], F.C[2] - OB[2]];
     const cam = (ax) => [ax[0] * r[0] + ax[1] * r[1] + ax[2] * r[2], ax[0] * u[0] + ax[1] * u[1] + ax[2] * u[2], ax[0] * f[0] + ax[1] * f[1] + ax[2] * f[2]];
-    const c0 = cam(d0), ce = cam(F.e), cs = cam(F.s), cn = cam(F.n), S = F.segs;
-    const place = (o, q) => { for (let i = 0; i < 3; i++) q[i] = (c0[i] + ce[i] * S[o] + cs[i] * S[o + 1] + cn[i] * S[o + 2]) * 1000; return q; };
-    eachLit(F, (o, L, hw) => {
-      if (n >= cap) return;
-      place(o, A); place(o + 3, Bv);
-      const w = n * 8;
-      out[w] = A[0]; out[w + 1] = A[1]; out[w + 2] = A[2]; out[w + 3] = hw;
-      out[w + 4] = Bv[0]; out[w + 5] = Bv[1]; out[w + 6] = Bv[2]; out[w + 7] = L;
-      n++;
-    });
+    const X = { F, c0: cam(d0), ce: cam(F.e), cs: cam(F.s), cn: cam(F.n), warm: warmOf(F), si: 0, from: m };
+    if (F.ph.ks) for (let i = 0; i < F.ph.ks.length; i++) if (F.ph.dt >= F.plan.strokes[i].t) X.si = i;
+    live.push(X);
+    const S = F.segs, ord = F.chain.order, lead = F.hitStep / F.rate, c0 = X.c0, ce = X.ce, cs = X.cs, cn = X.cn;
+    for (let j = 0; j < ord.length; j++) {
+      if (m >= RB.ord.length) break;
+      const o = ord[j] * SEG, L = litOf(F, o, F.ph, lead);
+      RB.ord[m] = j; RB.L[m] = L; RB.fl[m] = fi; RB.lv[m] = 255;
+      if (L >= 0.006) {
+        // (where its ends fall on the picture: m from the eye)
+        const ax = (c0[0] + ce[0] * S[o] + cs[0] * S[o + 1] + cn[0] * S[o + 2]), ay = (c0[1] + ce[1] * S[o] + cs[1] * S[o + 1] + cn[1] * S[o + 2]), az = (c0[2] + ce[2] * S[o] + cs[2] * S[o + 1] + cn[2] * S[o + 2]);
+        const bx = (c0[0] + ce[0] * S[o + 3] + cs[0] * S[o + 4] + cn[0] * S[o + 5]), by = (c0[1] + ce[1] * S[o + 3] + cs[1] * S[o + 4] + cn[1] * S[o + 5]), bz = (c0[2] + ce[2] * S[o + 3] + cs[2] * S[o + 4] + cn[2] * S[o + 5]);
+        const lenKm = Math.hypot(bx - ax, by - ay, bz - az), nz = 0.002;
+        let lv = 0, keep = true;
+        if (az < nz && bz < nz) keep = false;
+        else if (az > nz && bz > nz) {
+          const xa = ax / az, ya = ay / az, xb = bx / bz, yb = by / bz, mx = tx * 1.25 + lenKm * 0.3 / Math.min(az, bz), my = ty * 1.25 + lenKm * 0.3 / Math.min(az, bz);
+          if ((xa > mx && xb > mx) || (xa < -mx && xb < -mx) || (ya > my && yb > my) || (ya < -my && yb < -my)) keep = false;
+          lv = Fc ? Math.ceil(Math.log2(Math.max(1, (Fc * Math.hypot(xa - xb, ya - yb)) / Rb.px))) : Rb.levels;
+        } else lv = Rb.levels;
+        if (keep) {
+          lv = Math.max(0, Math.min(lv, Rb.levels, Math.floor(Math.log2(Math.max(1, (lenKm * 1000) / Rb.m)))));
+          RB.lv[m] = lv; total += 1 << lv;
+        }
+      }
+      m++;
+    }
+    X.to = m;
   }
-  return { data: out, n };
+  // (over the budget: every stretch halved as many times less as it takes)
+  const drop = total > Rb.budget ? Math.ceil(Math.log2(total / Rb.budget)) : 0;
+  // pass 2: the rows, the cores here, the glows beside (copied after the cores)
+  const glowCap = Math.max(256, cap >> 1);
+  if (!RB.glow || RB.glow.length < glowCap * 8) RB.glow = new Float32Array(glowCap * 8);
+  const G = RB.glow, GE = extOf(G);
+  let n = 0, ng = 0;
+  const P = RB.pts, Q = RB.cam, Lp = RB.lp, Hp = RB.hp, EO = extOf(out), capO = capOf(out), capG = capOf(G), kj = 2 * Rb.jag, Bk = Rb.bright;
+  const gsL = Math.max(0, Math.round(Math.log2(Rb.glowPx / Rb.px)));
+  // (a row: a, b from the points i0 and i1 (camera m), the light and width at each end, its warmth, straight into the rows and their side planes)
+  const put = (buf, Eb, cp, row, i0, i1, warm) => {
+    const w = row * 8, e = row * 4, a3 = i0 * 3, b3 = i1 * 3;
+    buf[w] = Q[a3]; buf[w + 1] = Q[a3 + 1]; buf[w + 2] = Q[a3 + 2]; buf[w + 3] = Hp[i0];
+    buf[w + 4] = Q[b3]; buf[w + 5] = Q[b3 + 1]; buf[w + 6] = Q[b3 + 2]; buf[w + 7] = Lp[i1];
+    Eb[e + 3] = Lp[i0]; Eb[cp * 4 + e + 3] = warm; Eb[cp * 8 + e] = Hp[i1];
+  };
+  for (const X of live) {
+    const { F, c0, ce, cs, cn, warm, si } = X, S = F.segs, ch = F.chain, nSeed = (F.seed * 31 + si * 7919) | 0;
+    for (let k = X.from; k < X.to; k++) {
+      if (RB.lv[k] === 255) continue;
+      const j = RB.ord[k], o = ch.order[j] * SEG, L = RB.L[k];
+      // (its joints' light: the mean of the two stretches' where the chain goes on lit, its own where it ends; nothing at a fork, where a branch leaves its parent)
+      const prevLit = ch.start[j] === 0 && k > X.from && RB.lv[k - 1] !== 255, nextLit = k + 1 < X.to && ch.start[RB.ord[k + 1]] === 0 && RB.lv[k + 1] !== 255;
+      const hw = hwOf(S, o);
+      const La = ch.start[j] === 2 ? 0 : prevLit ? 0.5 * (RB.L[k - 1] + L) : L, Lb = nextLit ? 0.5 * (RB.L[k + 1] + L) : L;
+      const hwa = prevLit ? 0.5 * (hwOf(S, ch.order[RB.ord[k - 1]] * SEG) + hw) : hw, hwb = nextLit ? 0.5 * (hwOf(S, ch.order[RB.ord[k + 1]] * SEG) + hw) : hw;
+      // (the stretch halved lv times: each middle pushed sideways, seeded by the stretch and the piece, so the same kinks at any distance, finer ones added as you near)
+      const lv = Math.max(0, RB.lv[k] - drop), N = 1 << lv, key = (F.seed * 977 + ch.order[j]) | 0;
+      P[0] = S[o]; P[1] = S[o + 1]; P[2] = S[o + 2]; P[N * 3] = S[o + 3]; P[N * 3 + 1] = S[o + 4]; P[N * 3 + 2] = S[o + 5];
+      for (let l = 0; l < lv; l++) {
+        const step = N >> l, half = step >> 1;
+        for (let i = 0; i < N; i += step) {
+          const i0 = i * 3, i1 = (i + step) * 3, im = (i + half) * 3;
+          const dx = P[i1] - P[i0], dy = P[i1 + 1] - P[i0 + 1], dz = P[i1 + 2] - P[i0 + 2], dl2 = dx * dx + dy * dy + dz * dz || 1e-18, dl = Math.sqrt(dl2);
+          const h = h32(key, (1 << l) + i / step);
+          let rx = (h & 1023) / 1023 - 0.5, ry = ((h >>> 10) & 1023) / 1023 - 0.5, rz = ((h >>> 20) & 1023) / 1023 - 0.5;
+          const along = (rx * dx + ry * dy + rz * dz) / dl2;
+          rx -= along * dx; ry -= along * dy; rz -= along * dz;
+          P[im] = (P[i0] + P[i1]) / 2 + rx * kj * dl; P[im + 1] = (P[i0 + 1] + P[i1 + 1]) / 2 + ry * kj * dl; P[im + 2] = (P[i0 + 2] + P[i1 + 2]) / 2 + rz * kj * dl;
+        }
+      }
+      // (each point on the camera's axes, its light (smooth along the channel: the joints' light between, times the channel's slow and quick unevenness, redrawn each stroke)
+      // and its width)
+      const arc0 = ch.arc[j], lenKm = Math.hypot(S[o + 3] - S[o], S[o + 4] - S[o + 1], S[o + 5] - S[o + 2]);
+      for (let i = 0; i <= N; i++) {
+        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], u01 = i / N, arc = arc0 + lenKm * u01;
+        Q[i * 3] = (c0[0] + ce[0] * x + cs[0] * y + cn[0] * z) * 1000; Q[i * 3 + 1] = (c0[1] + ce[1] * x + cs[1] * y + cn[1] * z) * 1000; Q[i * 3 + 2] = (c0[2] + ce[2] * x + cs[2] * y + cn[2] * z) * 1000;
+        Lp[i] = (La + (Lb - La) * u01) * Math.max(0.2, 0.86 + Bk.slow * noise1(arc / Bk.slowKm, nSeed) + Bk.fast * noise1(arc / Bk.fastKm, nSeed + 1));
+        Hp[i] = hwa + (hwb - hwa) * u01;
+      }
+      // the cores: every piece; the glows: every fourth joint (the pieces ~RIBBON.glowPx on the picture)
+      for (let i = 0; i < N && n < cap; i++) put(out, EO, capO, n++, i, i + 1, warm);
+      const gs = 1 << Math.min(lv, gsL);
+      for (let i = 0; i < N && ng < glowCap; i += gs) put(G, GE, capG, ng++, i, i + gs, warm);
+    }
+  }
+  const nC = n;
+  linkRows(out, 0, nC);
+  linkRows(G, 0, ng);
+  // (the glows after the cores, their side rows with them)
+  const ng2 = Math.min(ng, cap - nC);
+  out.set(G.subarray(0, ng2 * 8), nC * 8);
+  for (let pl = 0; pl < 3; pl++) E.set(GE.subarray(pl * capG * 4, pl * capG * 4 + ng2 * 4), pl * capO * 4 + nC * 4);
+  return { data: out, n: nC + ng2, nC };
 }

@@ -784,10 +784,10 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.flashSegs = 0; this.stats.tleSegs = 0;
     if (b3 && E) {
       try {
-        const P = (this.flashPack = packFlashes(this.bolts, E, this.flashPack ? this.flashPack.data : undefined));
+        const R = this.R, P = (this.flashPack = packFlashes(this.bolts, { ...E, focal: R.focal, tx: R.w / 2 / R.focal, ty: R.h / 2 / R.focal }, this.flashPack ? this.flashPack.data : undefined)); // (the focal and the picture's extent: the ribbon's kinks sized to the pixels, lightning3d.js RIBBON)
         P.nT = packTles(this.bolts, E, P.data, P.n); // (the sprites and elves over the big ones, after them in the same rows: tle3d.js)
         this.stats.tleSegs = P.nT;
-        if (P.n + P.nT) { const R = this.R; this.stats.flashSegs = drawFlashes(C.GA, this.forCard(), P, { focal: R.focal, cx: R.w / 2, cy: R.h / 2, scale: R.w / 320 }); this.leftovers.bolts = (this.leftovers.bolts || 0) + P.n + P.nT; }
+        if (P.n + P.nT) { this.stats.flashSegs = drawFlashes(C.GA, this.forCard(), P, { focal: R.focal, cx: R.w / 2, cy: R.h / 2, scale: R.w / 320 }); this.leftovers.bolts = (this.leftovers.bolts || 0) + P.n + P.nT; }
       } catch (e) { C.GA.failed(e); this.gpuProblem(e); }
     }
     const segs = boltSegments(this.bolts, 4096, this.boltSegData || (this.boltSegData = new Float32Array(4096 * 8))); // (its buffer kept: was 128 KB made each frame, bolts or none)

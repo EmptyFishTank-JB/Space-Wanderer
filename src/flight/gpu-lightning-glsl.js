@@ -4,43 +4,62 @@
 // the pixel, gpu-air-glsl.js alongRay), and its glow widens and softens the more cloud lies before it (the lampshade); behind something solid drawn nearer, it is hidden.
 // The same pass draws the sprites and elves over the big flashes (tle3d.js), a second draw from row uOff on: their cores colored (uCore, uCore2), not white, and a piece
 // whose half-width comes negative is the second color's (a sprite's pink tops).
+//
+// (2027-01-02, the owner's "little bright dots" where the channel changes direction) Each piece now knows the pieces before and after it (ribbon-rows.js), and keeps only its
+// side of each joint's bisector: the pieces of a channel tile it, so the added light is as bright through a kink as along a piece (it was two round caps overlapping there:
+// twice as bright, over the glare's threshold, a cross on every kink). The light and width run smoothly from one end to the other, so no joint steps either; a chain's own
+// ends stay round. Two draws (uMode): the cores on the finest pieces, the glows on coarser ones (the scattered light does not follow the ~10 m kinks, and a wide glow's cut
+// at a short piece's bisectors would cross its neighbors'). A channel inside cloud keeps little of its core (the cloud before it takes it, as T^1.5) and its glow spreads wide:
+// crisp only in clear air.
 import { AIR_HEAD, AIR_RECS, AIR_LOOKUP } from './gpu-air-glsl.js';
 
 export const FLASH_VS = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uSeg;   // (n x 2 RGBA32F) a x y z (camera m), half-width (m); b x y z, light
+uniform sampler2D uSeg;   // (n x 5 RGBA32F) a x y z (camera m), half-width at a (m); b x y z, light at b; the point before a, light at a; the point after b, warmth; half-width at b
 uniform vec4 uV;          // the frame's width, height, the focal length (px), the pixel scale (the picture's width over 320)
 uniform vec4 uC;          // the picture's middle x y, the core's gain, the glow's widest (px at 320)
 uniform int uOff;         // the first row this draw reads
-flat out vec4 vS;         // the stretch's ends on the picture (px)
-flat out vec2 vK;         // its light, its core's half-width (px)
-flat out float vH;        // its color: 0 the first, 1 the second
+uniform int uMode;        // 0 the cores, 1 the glows
+flat out vec4 vS;         // the piece's ends on the picture (px)
+flat out vec4 vM;         // its joints' bisectors (the normal at a, the normal at b; zero where a chain ends: a round end)
+flat out vec4 vK;         // its light at a, at b, its core's half-width at a, at b (px)
+flat out vec2 vH;         // its color: 0 the first, 1 the second; its warmth
 out vec2 vP;              // this corner (px)
 out float vZ;             // camera depth (m)
 out float vD;             // distance from the eye (km)
+vec2 toPx(vec3 p, float F) { return vec2(uC.x + F * p.x / p.z, uC.y - F * p.y / p.z); }
 void main() {
-  vec4 a = texelFetch(uSeg, ivec2(gl_InstanceID + uOff, 0), 0), b = texelFetch(uSeg, ivec2(gl_InstanceID + uOff, 1), 0);
-  vH = a.w < 0.0 ? 1.0 : 0.0; a.w = abs(a.w);
+  int row = gl_InstanceID + uOff;
+  vec4 a = texelFetch(uSeg, ivec2(row, 0), 0), b = texelFetch(uSeg, ivec2(row, 1), 0), pv = texelFetch(uSeg, ivec2(row, 2), 0), nx = texelFetch(uSeg, ivec2(row, 3), 0), e2 = texelFetch(uSeg, ivec2(row, 4), 0);
+  vH = vec2(a.w < 0.0 ? 1.0 : 0.0, nx.w); a.w = abs(a.w);
   vec3 p0 = a.xyz, p1 = b.xyz;
   const float near = 2.0;
-  vS = vec4(0.0); vK = vec2(0.0); vP = vec2(0.0); vZ = 1.0; vD = 0.0;
+  vS = vec4(0.0); vM = vec4(0.0); vK = vec4(0.0); vP = vec2(0.0); vZ = 1.0; vD = 0.0;
   if (p0.z < near && p1.z < near) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  bool hasP = distance(pv.xyz, p0) > 1e-4 && pv.z >= near && p0.z >= near, hasN = distance(nx.xyz, p1) > 1e-4 && nx.z >= near && p1.z >= near;
   if (p0.z < near) p0 = mix(p1, p0, (p1.z - near) / (p1.z - p0.z));
   if (p1.z < near) p1 = mix(p0, p1, (p0.z - near) / (p0.z - p1.z));
   float F = uV.z, sc = max(uV.w, 1.0);
-  vec2 s0 = vec2(uC.x + F * p0.x / p0.z, uC.y - F * p0.y / p0.z), s1 = vec2(uC.x + F * p1.x / p1.z, uC.y - F * p1.y / p1.z), dv = s1 - s0;
-  float len = length(dv), z = 0.5 * (p0.z + p1.z);
-  // (the core: the channel's glowing sheath, a pixel at least; a far one a little fainter, as a line far under a pixel is)
-  float core = max(F * a.w / z, 0.55 * (1.0 + 0.5 * (sc - 1.0)));
-  float pad = uC.w * (1.0 + 0.5 * (sc - 1.0)) + core;
-  vec2 dir = len > 1e-3 ? dv / len : vec2(1.0, 0.0), nrm = vec2(-dir.y, dir.x);
+  vec2 s0 = toPx(p0, F), s1 = toPx(p1, F), dv = s1 - s0;
+  float len = length(dv);
+  vec2 dir = len > 1e-4 ? dv / len : vec2(1.0, 0.0), nrm = vec2(-dir.y, dir.x);
+  // (the joints' bisectors: the same numbers the piece on the other side works out, so the two keep exactly complementary halves; a turn near 180 degrees cut square)
+  vec2 m0 = vec2(0.0), m1 = vec2(0.0);
+  if (hasP) { vec2 sp = toPx(pv.xyz, F), dp = s0 - sp; float lp = length(dp); vec2 h = (lp > 1e-4 ? dp / lp : dir) + dir; m0 = length(h) > 0.2 ? normalize(h) : dir; }
+  if (hasN) { vec2 sn = toPx(nx.xyz, F), dn = sn - s1; float ln = length(dn); vec2 h = dir + (ln > 1e-4 ? dn / ln : dir); m1 = length(h) > 0.2 ? normalize(h) : dir; }
+  // (the core: the channel's glowing sheath, a pixel at least)
+  float mn = 0.55 * (1.0 + 0.5 * (sc - 1.0)), c0 = max(F * a.w / p0.z, mn), c1 = max(F * e2.x / p1.z, mn);
+  float lmax = max(pv.w, b.w), cw = max(c0, c1) * (1.0 + 0.6 * min(lmax, 1.5));
+  float pad = uMode == 0 ? 3.0 * cw + 1.0 : 2.6 * uC.w * (1.0 + 0.5 * (sc - 1.0)) + cw; // (uC.w: the glow's widest, inside thick cloud)
   int id = gl_VertexID % 6;
   vec2 uv = vec2((id == 1 || id == 4 || id == 5) ? 1.0 : 0.0, (id == 2 || id == 3 || id == 5) ? 1.0 : 0.0);
   vec2 q = s0 - dir * pad + dir * (len + 2.0 * pad) * uv.x + nrm * pad * (uv.y * 2.0 - 1.0);
   vec3 pc = mix(p0, p1, clamp(uv.x, 0.0, 1.0));
-  vS = vec4(s0, s1);
-  vK = vec2(b.w * clamp(2.5 / max(length(pc) * 0.001, 0.1), 0.4, 1.0), core);
+  // (a far channel a little fainter, as a line far under a pixel is)
+  float far = clamp(2.5 / max(length(pc) * 0.001, 0.1), 0.4, 1.0);
+  vS = vec4(s0, s1); vM = vec4(m0, m1);
+  vK = vec4(pv.w * far, b.w * far, c0, c1);
   vP = q; vZ = pc.z; vD = length(pc) * 0.001;
   gl_Position = vec4(q.x / uV.x * 2.0 - 1.0, q.y / uV.y * 2.0 - 1.0, 0.0, 1.0);
 }`;
@@ -50,21 +69,31 @@ uniform sampler2D uBaseZ;
 ${AIR_LOOKUP}
 uniform vec4 uV;
 uniform vec4 uC;
+uniform int uMode;
 uniform vec3 uTint;       // the glow's color
 uniform vec3 uTint2;      // the second color's glow
 uniform vec3 uCore;       // the core's color (a flash's white)
 uniform vec3 uCore2;      // the second color's core
+uniform vec3 uWarmCore;   // the cooling channel's core (warmth 1)
+uniform vec3 uWarmTint;   // and its glow
 flat in vec4 vS;
-flat in vec2 vK;
-flat in float vH;
+flat in vec4 vM;
+flat in vec4 vK;
+flat in vec2 vH;
 in vec2 vP;
 in float vZ;
 in float vD;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 void main() {
-  vec2 p0 = vS.xy, dv = vS.zw - p0;
+  vec2 p0 = vS.xy, p1 = vS.zw, dv = p1 - p0;
+  // (only this piece's side of each joint: the neighbor draws the rest)
+  if (dot(vM.xy, vM.xy) > 0.0 && dot(vP - p0, vM.xy) < 0.0) discard;
+  if (dot(vM.zw, vM.zw) > 0.0 && dot(vP - p1, vM.zw) >= 0.0) discard;
   float l2 = dot(dv, dv), t = l2 > 1e-6 ? clamp(dot(vP - p0, dv) / l2, 0.0, 1.0) : 0.0, d = length(vP - (p0 + dv * t)), sc = max(uV.w, 1.0);
+  float L = mix(vK.x, vK.y, t), cw = mix(vK.z, vK.w, t) * (1.0 + 0.6 * min(L, 1.5));
+  // (past the profile's reach: nothing to add, before the costly lookups)
+  if (d > (uMode == 0 ? 3.0 * cw : 2.6 * uC.w * (1.0 + 0.5 * (sc - 1.0)))) discard;
   ivec2 P = ivec2(gl_FragCoord.xy);
   vec2 px = vec2(P) + 0.5;
   ivec2 r00, r10, r01, r11; vec2 f;
@@ -80,13 +109,20 @@ void main() {
   }
   // the cloud before it: the march's transmittance at its distance, from the four rays round the pixel
   float T = (alongRay(r00, vD).T * (1.0 - f.x) + alongRay(r10, vD).T * f.x) * (1.0 - f.y) + (alongRay(r01, vD).T * (1.0 - f.x) + alongRay(r11, vD).T * f.x) * f.y;
-  // (a bright stroke reads wider than its channel: the eye's and the lens's spread of a light far above white)
-  float L = vK.x, cw = vK.y * (1.0 + 0.6 * min(L, 1.5));
-  // the core: sharp, the channel itself, as much as the cloud lets through
-  float core = exp(-0.5 * (d * d) / (cw * cw)) * T;
-  // the glow: the air near it lit, and the cloud before it spreading it (wider and softer the thicker; a thick cloud swallows it, the march's own light taking over)
-  float hw = (1.3 + 5.0 * (1.0 - T)) * (1.0 + 0.5 * (sc - 1.0)), glow = exp(-0.5 * (d * d) / (hw * hw)) * (0.4 + 0.3 * (1.0 - T)) * sqrt(T) * 1.3 / (1.0 + 0.25 * (hw - 1.3));
-  vec3 c = mix(uCore, uCore2, vH) * (core * L * uC.z) + mix(uTint, uTint2, vH) * (glow * L);
+  vec3 c;
+  if (uMode == 0) {
+    // the core: sharp, the channel itself, as much as the cloud lets through (inside cloud little of it: the cloud's scattering takes the sharp line first)
+    // (a bright stroke reads wider than its channel: the eye's and the lens's spread of a light far above white)
+    float core = exp(-0.5 * (d * d) / (cw * cw)) * T * sqrt(T);
+    c = mix(mix(uCore, uCore2, vH.x), uWarmCore, vH.y) * (core * L * uC.z);
+  } else {
+    // the glow: the air near it lit, and the cloud before it spreading it (wider and softer the thicker; a thick cloud swallows it, the march's own light taking over);
+    // wider for a strong current (the struck path's) than a thin branch's
+    float cur = clamp(mix(vK.z, vK.w, t) / max(0.55 * (1.0 + 0.5 * (sc - 1.0)), 1e-3), 1.0, 3.0);
+    float hw = min((1.3 + 4.5 * (1.0 - T)) * (0.85 + 0.15 * cur) * (0.8 + 0.2 * min(sqrt(L), 1.5)), uC.w) * (1.0 + 0.5 * (sc - 1.0));
+    float glow = exp(-0.5 * (d * d) / (hw * hw)) * (0.4 + 0.3 * (1.0 - T)) * sqrt(T) * 1.3 / (1.0 + 0.25 * (hw - 1.3));
+    c = mix(mix(uTint, uTint2, vH.x), uWarmTint, vH.y) * (glow * L);
+  }
   if (max(c.r, max(c.g, c.b)) < 0.002) discard;
   oColor = vec4(c, 0.0);
   oDepth = vec4(0.0);
