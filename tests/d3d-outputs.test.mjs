@@ -7,7 +7,7 @@
 //  - every source file that declares a second output is either packed where it is drawn (its draw file uses frame-pack.js) or listed here with why it keeps two or more outputs; a new one fails
 //    until it is looked at;
 //  - the real loading screen with the packing on (SwiftShader, ?outpack=1; skipped where Playwright is not installed): no program of more than 8,000 characters is drawn with a layout other than
-//    its link's but the air's march, which is drawn there (its second build is the loading screen's, not the flight's); tools/d3d-variants.mjs's instrument.
+//    its link's but the air's march, rays' settings and aerial perspective, which its warm-up draws there on purpose (their second build is the loading screen's, not the flight's); tools/d3d-variants.mjs's instrument.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -155,7 +155,7 @@ test('the loading screen with the packing on: no big program is drawn into more 
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools/d3d-variants.mjs'), '--q', '&outpack=1', '--json', out], { cwd: ROOT, encoding: 'utf8', timeout: 1_400_000 });
   if (/skipped: no Playwright/.test(r.stdout || '')) { t.skip('no Playwright'); return; }
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-  const rows = JSON.parse(fs.readFileSync(out, 'utf8')), bad = rows.filter((x) => x.extraBuilds && x.fsChars > 8000 && !(x.label === 'air' && x.outs.split(',').length === 6));
+  const rows = JSON.parse(fs.readFileSync(out, 'utf8')), bad = rows.filter((x) => x.extraBuilds && x.fsChars > 8000 && !(x.label === 'air' && [3, 6].includes(x.outs.split(',').length))); // (the air's kept three: drawn here by its warm-up on purpose)
   assert.ok(rows.filter((x) => x.drawn).length > 30, 'the loading screen drew its passes');
   assert.deepEqual(bad.map((x) => `${x.label} ${x.fsChars} ${x.extra}`), [], 'a big program drawn into a layout its link did not build: a second FXC build in its first draw on Direct3D 11');
 });
