@@ -31,9 +31,11 @@ Image-based light from the procedural surroundings the game draws, with no photo
 ## Cost
 
 There are zero readbacks. The cube update is 6 + 1 + 24 small draws (32 x 32 at most), plus 6 point draws once per system. In the models' vertex shader it adds 9 texel fetches and one cube
-sample per corner of a lit face. The programs are built in the card's warm-up (`onWarm(..., 'skylight')`), and a failure leaves the hulls lit as before. Frame times: see `numbers.json`
-(`ms.off` / `ms.high`, SwiftShader on a software card: shape only). Not yet measured on the owner's RTX 3060 Ti:
-`node tools/skylight-shots.mjs --realgpu --time`.
+sample per corner of a lit face. The programs are built in the card's warm-up (`onWarm(..., 'skylight')`), and a failure leaves the hulls lit as before. Their source is
+`src/flight/gpu-skylight-glsl.js`: its loops go through `noUnroll` and it is held to the Direct3D budget (`tests/d3d-shader-budget.test.mjs`).
+
+Frame times on SwiftShader (a software card, with the full test suite running at the same time, so shape only): Damian 1020 by day 154.7 ms OFF, 192.5 ms HIGH; the station approach 326.8 ms OFF,
+297.9 ms HIGH (noise bigger than the effect). Not yet measured on the owner's RTX 3060 Ti: `node tools/skylight-shots.mjs --realgpu --time`.
 
 ## Shots
 
