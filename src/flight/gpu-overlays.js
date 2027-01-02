@@ -69,15 +69,15 @@ export function overLayers(base, layers) {
 /** The frame's overlays: streaks and glows as records in the world, the tint's numbers. begin() at the frame's start with the camera. */
 export class OverlayList {
   constructor() {
-    this.S = new Float64Array(OV.floats * 16); this.ns = 0; // streaks: [hx, hy, hz, fast][bx, by, bz, near][back?, 0, 0, 0]
-    this.G = new Float64Array(OV.floats * 64); this.ng = 0; // glows: [dx, dy, dz, r][R, G, B, alpha][test iz (-1: none), over (1: laid over what is there, not added), 0, 0]
+    this.S = new Float64Array(OV.floats * 16); this.ns = 0; // streaks: [hx, hy, hz, fast][bx, by, bz, near][back?, bent?, hidden, fog km]
+    this.G = new Float64Array(OV.floats * 64); this.ng = 0; // glows: [dx, dy, dz, r][R, G, B, alpha][test iz (-1: none), over (1: laid over what is there, not added), fog km (0: none), 0]
     this.Sp = new Float64Array(OV.floats * 64); this.nsp = 0; // sparks (GPU stage 5g: an explosion's one-pixel points): [dx, dy, dz, alpha][R, G, B, 0][0, 0, 0, 0]
     this.Sg = new Float64Array(OV.floats * 64); this.nsg = 0; // segments (an explosion's fragments' trails): [ax, ay, az, alpha][R, G, B, 0][bx, by, bz, 0]
     this.tint = null; this.view = null; this.dropped = 0;
     this.lens = null; // a black hole's lens this frame (render.js lensFor: { cx, cy, L, reach, shadow } in the picture's own pixels), for the streaks it bends
   }
   get empty() { return this.ns === 0 && this.ng === 0 && this.nsp === 0 && this.nsg === 0 && !this.tint; }
-  clear() { this.ns = 0; this.ng = 0; this.nsp = 0; this.nsg = 0; this.tint = null; this.dropped = 0; this.lens = null; }
+  clear() { this.ns = 0; this.ng = 0; this.nsp = 0; this.nsg = 0; this.tint = null; this.dropped = 0; this.lens = null; this.air = null; } // (air: this frame's fog map of a giant's air on the card (gpu-air-draw.js fogMap), read by the records with a fog km; null: none)
   /** The frame's camera (world km axes), the picture's size, the lens' focal length and the clock (s: the streaks' flecks flicker eight times a second). */
   begin(cam, W, H, FOCAL, t = 0, scale = W / 320) { this.view = { p: cam.p, f: cam.f, r: cam.r, u: cam.u, W, H, FOCAL, t, scale }; }
   /** The eye-relative meters of a world point (km). */
@@ -88,22 +88,24 @@ export class OverlayList {
     return [(f[0] + r[0] * a + u[0] * b) / n, (f[1] + r[1] * a + u[1] * b) / n, (f[2] + r[2] * a + u[2] * b) / n];
   }
   /** A ship in gravitational cruise: its head and the point behind it (eye-relative m; back null where it is behind the eye), how fast (0..1) and how near (0..1). */
-  streak(head, back, fast, near, bent = false, seen = 1) {
+  /** fogKm > 0: in a giant's air on the card, how far the ship is (km), for the shader to dim it by the air's fog map at each of its pixels (gpu-overlays-glsl.js AIR_FOG; docs/air-occlusion/README.md, "The far ships in gravitational cruise"). */
+  streak(head, back, fast, near, bent = false, seen = 1, fogKm = 0) {
     if (this.ns >= OV.streaks) { this.dropped++; return; }
     if ((this.ns + 1) * OV.floats > this.S.length) { const g = new Float64Array(this.S.length * 2); g.set(this.S); this.S = g; }
     const o = this.ns++ * OV.floats, S = this.S;
     S[o] = head[0]; S[o + 1] = head[1]; S[o + 2] = head[2]; S[o + 3] = fast;
     S[o + 4] = back ? back[0] : 0; S[o + 5] = back ? back[1] : 0; S[o + 6] = back ? back[2] : 0; S[o + 7] = near;
-    S[o + 8] = back ? 1 : 0; S[o + 9] = bent ? 1 : 0; S[o + 10] = 1 - Math.min(1, Math.max(0, seen)); S[o + 11] = 0; // (bent: seen through the lens, drawn by its own pass: gpu-overlays-glsl.js STREAK_BENT_FS; [10]: how much of it a giant's air hides, 0 none)
+    S[o + 8] = back ? 1 : 0; S[o + 9] = bent ? 1 : 0; S[o + 10] = 1 - Math.min(1, Math.max(0, seen)); S[o + 11] = fogKm > 0 ? fogKm : 0; // (bent: seen through the lens, drawn by its own pass: gpu-overlays-glsl.js STREAK_BENT_FS; [10]: how much of it a giant's air hides, 0 none; [11]: its distance for the air's fog map, 0 none)
   }
   /** A soft light at eye-relative meters P: radius r (render-scale pixels), color c (0..255), level a, added; testIz >= 0: shown only where the frame's depth at its pixel is no nearer than that (the star's glare). */
-  glow(P, r, c, a, testIz = -1, over = false) {
+  /** fogKm > 0: as streak()'s, the glow dimmed by the air's fog map at that distance. */
+  glow(P, r, c, a, testIz = -1, over = false, fogKm = 0) {
     if (this.ng >= OV.glows) { this.dropped++; return; }
     if ((this.ng + 1) * OV.floats > this.G.length) { const g = new Float64Array(this.G.length * 2); g.set(this.G); this.G = g; }
     const o = this.ng++ * OV.floats, G = this.G;
     G[o] = P[0]; G[o + 1] = P[1]; G[o + 2] = P[2]; G[o + 3] = r;
     G[o + 4] = c[0]; G[o + 5] = c[1]; G[o + 6] = c[2]; G[o + 7] = a;
-    G[o + 8] = testIz; G[o + 9] = over ? 1 : 0; G[o + 10] = 0; G[o + 11] = 0;
+    G[o + 8] = testIz; G[o + 9] = over ? 1 : 0; G[o + 10] = fogKm > 0 ? fogKm : 0; G[o + 11] = 0;
   }
   /** One pixel of light at eye-relative meters P (GPU stage 5g, an explosion's): c a added, where the projected point lands (the pixel the processor's rect took). */
   spark(P, c, a) {

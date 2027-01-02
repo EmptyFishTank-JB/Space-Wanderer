@@ -24,9 +24,9 @@ const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n);
 const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'air-occlusion', 'shots'))), SECS = Number(opt('--secs', 1.5));
 const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null;
 const { loadData } = await import(pathToFileURL(path.join(ROOT, 'tools/node-data.mjs')).href);
-const { iceGiantAt } = await import(pathToFileURL(path.join(ROOT, 'src/space/authored.js')).href);
+const { iceGiantAt, mavisAt } = await import(pathToFileURL(path.join(ROOT, 'src/space/authored.js')).href);
 const { MW1_SEED } = await import(pathToFileURL(path.join(ROOT, 'src/space/world.js')).href);
-const ICE = iceGiantAt(MW1_SEED, loadData().space);
+const ICE = iceGiantAt(MW1_SEED, loadData().space), MAVIS = mavisAt(MW1_SEED, loadData().space); // (the same system: Mavis 1102 is p4, the ice giant p5)
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.wasm': 'application/wasm', '.bin': 'application/octet-stream' };
 let chromium;
@@ -206,6 +206,111 @@ try {
     const f = path.join(OUT, `${name}-strip.png`); fs.writeFileSync(f, strip(cells)); console.log(`  ${path.relative(ROOT, f)}`);
   }
   await p.evaluate(async () => { (await import('/src/flight/render.js')).SpaceRenderer.oldAirFx = false; window.__inject = null; });
+
+  // ───── Mavis 1102 from inside its air (the owner's report, 2027-01-02): ships in gravitational cruise far off, out in space, past the limb, behind the giant and far off in the air ─────
+  // Each far ship is placed by its direction in the view (yaw, pitch from the camera's forward, degrees) and its distance (km; 'behind': that far past where the ray leaves the giant's sphere),
+  // and handed to the renderer twice: as a ship crossing the system in gravitational cruise (o.scShips: the streak) and as a station's traffic in gravitational cruise (a model with sc: true:
+  // a point of light past 40 km, a hull nearer, its drive's plume). The camera is the free camera at the ship's place, level, looking east (turned `look` degrees round the local up).
+  /** The camera in Mavis's air at alt km over (the great storm's middle, or a clear gap `gap` degrees of longitude off it), the giant turned so it stands `sunDeg` past noon. */
+  const placeMavis = (S) => p.evaluate(async ([S, BODY]) => {
+    const Wd = await import('/src/flight/world3d.js'), C = await import('/src/flight/craft.js'), A = await import('/src/flight/atmosphere.js'), G = await import('/src/flight/greatstorm.js');
+    const pl = window.__pilot, s = pl.session, sc = s.scene, b = sc.byId[BODY], V = Wd.v3, sh = s.ship, mt = sc.mt || 0;
+    window.__still = true;
+    if (pl.freeCam) pl.leaveFreeCam();
+    const W = A.weatherOf(b), g = A.greatOf(W) ? G.greatCenter(A.greatOf(W), mt) : { lat: 0.3, lon: 0 };
+    const lat = g.lat + (S.gapLat || 0) * Math.PI / 180, lon = g.lon + (S.gap || 0) * Math.PI / 180;
+    const ax = b.basis[2], Ld = V.norm(V.mul(b.c, -1)), perp = V.norm(V.sub(Ld, V.mul(ax, V.dot(Ld, ax))));
+    const n0 = Wd.rotate(Wd.atLatLon(b, 0, lon), b.axis, b.spin), np = V.norm(V.sub(n0, V.mul(ax, V.dot(n0, ax))));
+    b.spin0 = (b.spin0 || 0) - Math.atan2(V.dot(V.cross(perp, np), ax), V.dot(perp, np)) + (S.sunDeg ?? 30) * Math.PI / 180;
+    Wd.advance(sc, mt);
+    Object.assign(sh, { dock: null, atSpire: null, dockSpire: null, lift: null, gear: false, mode: 'normal', throttle: 0, hull: 1, fuel: 1, heat: 0.2, shield: 1, redline: null, rlAsk: null, rot: [0, 0, 0], v: [0, 0, 0], boostT: 0 });
+    s.inside = false; s.at = null; s.target = null; s.comms.length = 0; pl.dev.flying = 'ship'; s.views.ship = 'chase';
+    const n = Wd.atLatLon(b, lat, lon);
+    sh.fr = { kind: 'spin', id: b.id }; sh.p = V.mul(n, b.R + S.alt);
+    const east = V.norm(V.cross(b.basis ? [0, 0, 1] : [0, 0, 1], n)), B = C.ortho(east, n); sh.f = B.f; sh.r = B.r; sh.u = B.u; sh.v = [0, 0, 0];
+    window.__level = () => {};
+    // (the camera 0.3 km over the ship, level, turned `look` degrees round the up: the ship under the view)
+    pl.enterFreeCam();
+    const P = C.toWorld(sc, sh.fr, sh.p), up = V.norm(V.sub(P, b.c)), e0 = C.dirToWorld(sc, sh.fr, sh.f), a = (S.look || 0) * Math.PI / 180;
+    const nr = V.norm(V.cross(e0, up)), fw = V.norm(V.add(V.mul(e0, Math.cos(a)), V.mul(nr, Math.sin(a)))), pa = (S.camPitch || 0) * Math.PI / 180;
+    const look = V.norm(V.add(V.mul(fw, Math.cos(pa)), V.mul(up, Math.sin(pa)))), rr = V.norm(V.cross(look, up)), uu = V.cross(rr, look);
+    Object.assign(s.fcam, { p: V.add(P, V.mul(up, 0.3)), f: look, r: rr, u: uu, hud: false, note: null });
+    const dip = Math.acos(b.R / (b.R + S.alt)) * 180 / Math.PI; // (how far under level the giant's edge stands: the limb)
+    const R = pl.renderer; if (R.trails) R.trails.reset(); if (R.exLast) R.exLast.clear(); R.trailStats = null;
+    window.__farLog = null;
+    window.__inject = (o) => {
+      const cam = o.cam, bc = sc.byId[BODY].c, Rb = sc.byId[BODY].R, out = { ...o, models: [...o.models], scShips: [...(o.scShips || [])] }, log = [];
+      const dirOf = (yaw, pitch) => { const y = yaw * Math.PI / 180, q = pitch * Math.PI / 180; return V.norm(V.add(V.mul(V.add(V.mul(cam.f, Math.cos(y)), V.mul(cam.r, Math.sin(y))), Math.cos(q)), V.mul(cam.u, Math.sin(q)))); };
+      for (const F of S.far) {
+        const pitch = F.pitch === 'limb' ? -dip + (F.dp || 0) : F.pitch, d = dirOf(F.yaw, pitch);
+        let dist = F.km;
+        if (F.behind) { const oc = V.sub(bc, cam.p), t = V.dot(oc, d), m2 = V.dot(oc, oc) - t * t; if (m2 < Rb * Rb) dist = t + Math.sqrt(Rb * Rb - m2) + F.km; }
+        const P = V.add(cam.p, V.mul(d, dist)), side = V.norm(V.cross(d, cam.u));
+        if (F.as !== 'model') out.scShips.push({ p: P, dir: side, speed: 299792 * 6, id: `sc-${F.tag}` });
+        if (F.as !== 'streak') {
+          const B2 = C.ortho(side, cam.u);
+          out.models.push({ id: `npc-${F.tag}`, mesh: 'npc', cls: { id: 'courser' }, p: F.as === 'both' ? V.add(P, V.mul(cam.u, dist * 0.02)) : P, f: B2.f, r: B2.r, u: B2.u, thrust: 1, sc: true, flash: 0 });
+        }
+        log.push({ tag: F.tag, km: +dist.toFixed(0), pitch: +pitch.toFixed(2), alt: +(V.len(V.sub(P, bc)) - Rb).toFixed(0), behindBody: !!Wd.occluder(sc, cam.p, P) });
+      }
+      window.__farLog = log;
+      return out;
+    };
+    return { name: b.name, lat: +(lat * 57.2958).toFixed(1), lon: +((lon * 57.2958) % 360).toFixed(1), dip: +dip.toFixed(2) };
+  }, [S, MAVIS.bodyId]);
+  // (yaw left for the streaks, right for the traffic models; 'both': the same place, a streak and a model 2% of the way above it)
+  const FAR = [
+    { tag: 'space', yaw: -22, pitch: 14, km: 1500 }, // (out in space over the cloud tops)
+    { tag: 'limb', yaw: -8, pitch: 'limb', dp: 0.6, km: 4000 }, // (just over the giant's edge, far past it)
+    { tag: 'behind', yaw: 8, pitch: -18, km: 2500, behind: true }, // (on the far side of the giant: behind its body)
+    { tag: 'air', yaw: 22, pitch: -0.5, km: 300 }, // (in the air, far off)
+    { tag: 'near', yaw: 30, pitch: 3, km: 30, as: 'model' }, // (a hull 30 km off in the air, its drive lit)
+  ].map((F) => ({ as: 'both', ...F }));
+  const MSC = {
+    'mavis-storm-15': { alt: 15, sunDeg: 30, far: FAR, camPitch: 0 },
+    'mavis-storm-72': { alt: 71.7, sunDeg: 30, far: FAR, camPitch: 0 },
+    'mavis-gap-15': { alt: 15, sunDeg: 30, gap: 60, far: FAR, camPitch: 0 },
+    'mavis-gap-72': { alt: 71.7, sunDeg: 30, gap: 60, far: FAR, camPitch: 0 },
+  };
+  const FIXES = (process.env.AIR_GC_FIX_OFF ? [true] : [true, false]); // (before: SpaceRenderer.oldGcAir, the far ships as they were drawn before this work; after: as now)
+  for (const [name, S] of Object.entries(MSC)) {
+    if (ONLY && !ONLY.includes(name)) continue;
+    const Rr = report.scenarios[name] = {}, cells = [];
+    for (const old of FIXES) {
+      const tag = old ? 'before' : 'after';
+      await p.evaluate(async (old) => { (await import('/src/flight/render.js')).SpaceRenderer.oldGcAir = old; }, old);
+      Rr[tag] = { place: await placeMavis(S) };
+      Rr[tag].flight = await fly(0.5, 1 / 20, false);
+      await settle();
+      Rr[tag].far = await p.evaluate(() => window.__farLog);
+      Rr[tag].overlays = await p.evaluate(() => window.__pilot.renderer.ovStats || null);
+      console.log(`${name}/${tag}: ${JSON.stringify(Rr[tag].place)} ${JSON.stringify(Rr[tag].flight)} ${JSON.stringify(Rr[tag].far)}`);
+      cells.push(await shot(`${name}-${tag}`));
+      // (what the air lets through to each far ship: the processor's one ray (airProbe, what the streaks took before) and the card's fog map at its distance (read back here by the tool, not the game))
+      Rr[tag].seen = await p.evaluate(async (BODY) => {
+        const GA = (await import('/src/flight/gpu-air-draw.js')).gpuAir(), Ga = await import('/src/flight/gpu-air.js'), Rn = await import('/src/flight/render.js'), pl = window.__pilot, R = pl.renderer, s = pl.session;
+        if (!GA || !GA.fogT || !R.airCard || !window.__farLog) return null;
+        const gl = GA.gl, M = GA.fogT, px = new Float32Array(M.w * M.h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, M.fb); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, M.w, M.h, gl.RGBA, gl.FLOAT, px); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const nfx = M.w / Ga.FOG.n, step = GA.view.A.step * Ga.FOG.stride, off = (GA.view.A.step * (Ga.FOG.stride - 1)) / 2, cam = R.o.cam, H = R.R.h;
+        const out = [];
+        for (const e of window.__farLog) {
+          const m = (R.o.models || []).find((x) => x.id === `npc-${e.tag}`) || (R.o.scShips || []).find((x) => x.id === `sc-${e.tag}`);
+          if (!m) continue;
+          const q = Rn.SpaceRenderer.project(cam, m.p); if (!q) { out.push({ tag: e.tag, q: null }); continue; }
+          const d = Math.hypot(m.p[0] - cam.p[0], m.p[1] - cam.p[1], m.p[2] - cam.p[2]), x = Math.max(0, Math.min(R.R.w - 1, q.x)), y = Math.max(0, Math.min(H - 1, q.y));
+          const i = Math.max(0, Math.min(nfx - 1, Math.round((x + off) / step - 0.5))), j = Math.max(0, Math.min(M.h - 1, Math.round((y + off) / step - 0.5))), kq = Math.max(0, Math.min(Ga.FOG.n - 1, Ga.fogSlice(d)));
+          const at = (k) => px[(j * M.w + k * nfx + i) * 4 + 1];
+          out.push({ tag: e.tag, x: +q.x.toFixed(1), y: +q.y.toFixed(1), km: +d.toFixed(0), cpu: +R.airFrame.A.through(Math.round(x), Math.round(y), d).toFixed(4), map: +at(Math.round(kq)).toFixed(4), map3000: +at(Ga.FOG.n - 1).toFixed(4) });
+        }
+        return out;
+      }, MAVIS.bodyId);
+      console.log(`  seen: ${JSON.stringify(Rr[tag].seen)}`);
+      await p.evaluate(() => window.__pilot.leaveFreeCam());
+    }
+    const f = path.join(OUT, `${name}-strip.png`); fs.writeFileSync(f, strip(cells)); console.log(`  ${path.relative(ROOT, f)}`);
+  }
+  await p.evaluate(async () => { (await import('/src/flight/render.js')).SpaceRenderer.oldGcAir = false; window.__inject = null; });
 } finally {
   report.errors = [...new Set(errors)].slice(0, 20);
   fs.writeFileSync(path.join(OUT, 'run.json'), `${JSON.stringify(report, null, 1)}\n`);
