@@ -47,6 +47,8 @@ vec3 reflLake(vec3 sky, vec3 N, vec3 up, float rough) { return reflOver(sky, N, 
 
 /** The march's steps over the picture (each farther than the last by MARCH_GROW) and the refinement's halvings after a crossing. */
 export const MARCH_STEPS = 24, MARCH_GROW = 1.45, REFINE = 5;
+/** The lamps' streaks at night: texels over and under gathered, the brightness a lamp has past STREAK_T (the frame's encoding), their share. */
+export const STREAK = 8, STREAK_T = 0.55, STREAK_K = 1.6;
 
 /**
  * The resolve: one full-screen triangle at the reflected view's size. For each pixel, the ray of the main picture's matching pixel meets the water's sphere (or misses it: nothing);
@@ -67,7 +69,7 @@ uniform vec4 uE;         // the eye's height over the water (m), the water's rad
 uniform vec4 uF;         // the camera's axes in the water's frame (z up at the eye's nadir)
 uniform vec4 uR;
 uniform vec4 uU;
-uniform vec4 uO;         // the target's width and height
+uniform vec4 uO;         // the target's width and height; z: the lamps' streaks (1 at night, 0 by day)
 layout(location = 0) out vec4 oColor;
 
 // the main frame's depth as a forward distance (m) at pixel p; 0 for nothing there (the sky)
@@ -96,6 +98,17 @@ void main() {
   if (uV.w > 0.0) {
     ivec2 pi = ivec2(gl_FragCoord.xy);
     if (zDecode(texelFetch(uPZ, pi, 0)) > 0.0) { cov = uV.w; col = texelFetch(uPC, pi, 0).rgb; }
+  }
+  // lamps at night: the waves stretch a bright light's reflection into a streak down the water (what the texels over and under it have past a lamp's brightness, added)
+  vec3 streak = vec3(0.0);
+  if (uV.w > 0.0 && uO.z > 0.0) {
+    ivec2 pi = ivec2(gl_FragCoord.xy), top = ivec2(uO.xy) - 1;
+    for (int k = 1; k <= ${STREAK}; k++) {
+      float w = 1.0 - float(k) / ${f(STREAK + 1)};
+      vec3 a = texelFetch(uPC, clamp(pi + ivec2(0, k), ivec2(0), top), 0).rgb, b = texelFetch(uPC, clamp(pi - ivec2(0, k), ivec2(0), top), 0).rgb;
+      streak += (max(a - vec3(${f(STREAK_T)}), vec3(0.0)) + max(b - vec3(${f(STREAK_T)}), vec3(0.0))) * w;
+    }
+    streak *= uO.z * uV.w * ${f(STREAK_K)};
   }
   // the march, where the planar view leaves anything to it: the ray off the mean water (its sphere's normal) across the main frame's depth
   if (uE.z > 0.5 && cov < 1.0) {
@@ -126,5 +139,5 @@ void main() {
     }
   }
   cov = clamp(cov, 0.0, 1.0) * fade;
-  oColor = vec4(col * cov, 1.0 - cov); // (premultiplied: the mips blur the reflected scene and its share together)
+  oColor = vec4(col * cov + streak * fade, 1.0 - cov); // (premultiplied: the mips blur the reflected scene and its share together; the streaks are light added)
 }`;

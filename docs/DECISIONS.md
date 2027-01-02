@@ -12,6 +12,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+
+## 2027-01-02: water reflections: a planar reflected view clipped under the water, a march for far water, one texture the water reads (Claude)
+
+- The reflected view is the flight renderer itself (a subclass, as the aft camera), drawn from the mirrored eye into its own frame before the main view: every pass the ground and the models have is reused, the mirrored axes line the picture up with the main view, and no pass culls by winding. It draws the ground and the models only; the sky, its clouds and the star's glint stay the water's own terms (they know its roughness and Fresnel).
+- What is under the water is clipped by one zero-default uniform in the ground's projection and the models' vertex shader (not a depth trick: the passes test against the frame's depth the other way round). The ground's clip follows the water's sphere.
+- The water reads one premultiplied, mipmapped texture: the drawn waves move the lookup, the waves under a pixel pick the mip (a wind sea smears the mirror, a calm lake keeps it sharp). Its alpha is the sky's share, so a unit with nothing bound changes nothing.
+- The sea shaders carry four lines of it (the D3D rounds own the rest); the sampler is unit 26, the sea's programs hold 15 samplers.
+- WATER REFLECTIONS: OFF, LOW (a quarter size, no march), HIGH (half size, the march); presets LOW off, MEDIUM low, HIGH and ULTRA high; HIGH to start (the card leads).
+
 ## 2026-12-31: the system map's selector is locked at the middle of every view; target ahead goes by the reticle, not the camera's middle (owner, Claude)
 
 - **What:** the owner, playing with a controller: "lock the round morphing selector to the center of the screen like how it behaves on the galaxy map. Same thing for when in planet zoom view", and

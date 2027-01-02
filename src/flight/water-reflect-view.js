@@ -80,7 +80,7 @@ export class GpuReflect {
     gl.uniform4f(u.uV, view.W, view.H, view.focal, planar);
     gl.uniform4f(u.uE, a.h, a.Rw, a.ssr && M ? 1 : 0, MARCH_D0);
     gl.uniform4f(u.uF, L.f[0], L.f[1], L.f[2], 0); gl.uniform4f(u.uR, L.r[0], L.r[1], L.r[2], 0); gl.uniform4f(u.uU, L.u[0], L.u[1], L.u[2], 0);
-    gl.uniform4f(u.uO, w, h, 0, 0);
+    gl.uniform4f(u.uO, w, h, a.night || 0, 0);
     const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
     bind(IN.uPC, planar ? V.read().color : this.blank); bind(IN.uPZ, planar ? V.read().z : this.blank);
     bind(IN.uMC, M ? M.read().color : this.blank); bind(IN.uMZ, M ? M.read().z : this.blank);

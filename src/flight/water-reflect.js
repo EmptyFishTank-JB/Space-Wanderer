@@ -74,7 +74,9 @@ export function reflectPlan(scene, cam, level) {
   const clipGround = new Float32Array([nb[0], nb[1], nb[2], -h - CLIP_EPS, 1 / (2 * Rw), 0, 0, 0]);
   // (the models' clip, in the mirrored eye's axes (x right, y up, z ahead), as gpu-models-glsl.js has the point; a ship is too small for the curve)
   const clipModels = new Float32Array([v3.dot(upW, mirror.r), v3.dot(upW, mirror.u), v3.dot(upW, mirror.f), -h]);
-  return { body: b, lake: w.lake, h, Rw, upW, nb, mirror, planar, ssr: !!level.ssr, scale: level.scale, clipGround, clipModels, local: localAxes(cam, upW) };
+  // (the star's height at the eye: the lamps' streaks by night, none by day; the star at the system's middle)
+  const L = v3.norm(v3.mul(cam.p, -1)), sunUp = v3.dot(upW, L), night = sunUp >= 0.1 ? 0 : sunUp <= -0.05 ? 1 : (0.1 - sunUp) / 0.15;
+  return { body: b, lake: w.lake, h, Rw, upW, nb, mirror, planar, ssr: !!level.ssr, scale: level.scale, clipGround, clipModels, local: localAxes(cam, upW), night };
 }
 
 /**

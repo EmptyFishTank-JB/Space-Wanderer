@@ -107,9 +107,11 @@ export async function install() {
       const F = local(body, n, v3.mul(C.sea, -1)), g = (m) => Math.max(0, relief(body, v3.norm(F.P(m, 0, 0))) * 1000);
       return { body, mt: t.mt, sun: t.e, models: [model(body, F, [out + 400, 60, g(out + 400)], Math.PI, { mesh: 'base' }), model(body, F, [260, -50, 9], 2.6, { mesh: 'courser' })], cam: cam(body, F, [0, 0, 6], [out, 0, 20]) };
     },
-    sunset: () => SHOTS.coast(1.5),
-    coastB: () => SHOTS.coast(24, -24, 112),
-    coastC: () => SHOTS.coast(24, -21, 136),
+    // the hovering ship at sunset, looking toward the low star over Damian's sea
+    sunset: () => {
+      const { body, n } = damianSite(4000), t = timeFor(body, n, 2), F = local(body, n, headTo(body, n, 0.25));
+      return { body, mt: t.mt, sun: t.e, models: [model(body, F, [0, 0, 5], 0.4, { mesh: 'courser', gearDown: true, lights: true })], cam: cam(body, F, [-45, 10, 6], [0, 0, 3.5]) };
+    },
     // Nyxar's lake from its water, the shore 150 m off, a ship over the liquid
     lake: () => {
       const body = W().nyxar, G = regionsOf(body)[0], ox = Math.cos(0.7), oy = Math.sin(0.7);
