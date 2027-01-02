@@ -112,7 +112,7 @@ renderers, so the processor's air and lightning follow the lives too.
 ## Pictures
 
 `node tools/storm-life-strip.mjs [--realgpu] [--only mavis,saturn] [--every 30] [--card-every 60] [--no-card]`: for Mavis 1102, the ice giant, Jupiter, Saturn, Neptune and the
-generated giant, the system map's face every 30 game days across a game year (Node: the game's own float64 map code), the flight's view from 2 radii every 60 game days (the real
+generated giant, the system map's face every 30 game days across a game year (Node: the game's own float64 map code), the flight's view from 2.6 radii (30 degrees north) every 60 game days (the real
 game in Chromium: SwiftShader here, the card with `--realgpu`), and the storms alive at each date as text. `docs/storm-life/shots/`.
 
 ## Cost

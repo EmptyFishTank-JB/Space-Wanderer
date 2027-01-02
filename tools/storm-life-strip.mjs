@@ -3,7 +3,7 @@
 //   <tag>-<giant>-map.png    the system map's face (giant-mapface.js: the card's storms, the same float64 code the game paints the map with, run here in Node) every
 //                            --every game days across a game year: a grid, read left to right and down (day 0, N, 2N ...), the whole world (longitude 0 to 360 left to right)
 //   <tag>-<giant>-card.png   the flight's far view (the real game in Chromium: SwiftShader here, the card with --realgpu) every --card-every game days: the ship held
-//                            2 radii from its middle over the equator at one longitude of the world (turned with it), the giant turned so that longitude stands 25 degrees past noon
+//                            2.6 radii from its middle, 30 degrees north over one longitude of the world (turned with it), the giant turned so that longitude stands 25 degrees past noon
 //   <tag>-<giant>.txt        the storms alive at each date (storm-life.js lifeStorms): kind, latitude, longitude, width, life, phase, age
 // Giants: mavis (Mavis 1102), ice (the ice giant beside it), jupiter, saturn, neptune (Sol), gen (p9 of mw1:0.0.0.14, a generated giant).
 //
@@ -126,7 +126,7 @@ if (CARD) {
           Wd.advance(sc, MT);
           Object.assign(sh, { dock: null, atSpire: null, dockSpire: null, lift: null, gear: false, mode: 'normal', throttle: 0, hull: 1, fuel: 1, heat: 0.1, shield: 1, redline: null, rlAsk: null, rot: [0, 0, 0], v: [0, 0, 0] });
           s.inside = false; s.at = null; s.comms.length = 0; s.views.ship = 'cockpit';
-          const e = Wd.atLatLon(b, 0, lon), p0 = V.add(b.c, V.mul(e, b.R * 2)), f = V.norm(V.sub(b.c, p0)), ref = b.basis[2], up = V.norm(V.sub(ref, V.mul(f, V.dot(ref, f))));
+          const e = Wd.atLatLon(b, 0.52, lon), p0 = V.add(b.c, V.mul(e, b.R * 2.6)), f = V.norm(V.sub(b.c, p0)), ref = b.basis[2], up = V.norm(V.sub(ref, V.mul(f, V.dot(ref, f)))); // (30 degrees up: clear of a ring's plane)
           const B = C.ortho(f, up); sh.fr = { kind: 'spin', id: b.id }; sh.p = V.sub(p0, b.c); sh.f = B.f; sh.r = B.r; sh.u = B.u;
         }, [at.bodyId, MT0 + d * DAY]);
         await p.waitForTimeout(REAL ? 1500 : 9000);

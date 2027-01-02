@@ -1,0 +1,41 @@
+gen: every 30 game days from mission time 958022642 s (storm-life.js)
+day 0: the weather's storm alive (k 1.00, 10 days old); 1 lifecycle storms
+  BROWN BARGE          -9.5 lat 240 lon  w 0.064  k 1.00 ob 0.00  mature   38.5 of 53 days  lightning 0.45
+day 30: the weather's storm alive (k 1.00, 40 days old); 5 lifecycle storms
+  BROWN BARGE          -9.5 lat 258 lon  w 0.077  k 0.81 ob 0.00  decaying 68.5 of 84 days  lightning 0.36
+  OUTBREAK            -61.0 lat 272 lon  w 0.029  k 1.00 ob 1.00  outbreak 0.6 of 2 days  lightning 1.00
+  OUTBREAK            -43.2 lat 147 lon  w 0.022  k 1.00 ob 1.00  outbreak 0.5 of 2 days  lightning 1.00
+  OUTBREAK            -38.4 lat 133 lon  w 0.022  k 1.00 ob 1.00  outbreak 0.6 of 3 days  lightning 1.00
+  OUTBREAK            -69.1 lat 264 lon  w 0.027  k 0.16 ob 0.47  outbreak 1.3 of 2 days  lightning 0.53
+day 60: the weather's storm gone; 2 lifecycle storms
+  BROWN BARGE         -11.6 lat 194 lon  w 0.051  k 0.65 ob 0.00  decaying 17.3 of 20 days  lightning 0.29
+  OUTBREAK            -51.8 lat  30 lon  w 0.020  k 1.00 ob 1.00  outbreak 0.5 of 2 days  lightning 1.00
+day 90: the weather's storm gone; 3 lifecycle storms
+  BROWN BARGE         -13.0 lat  22 lon  w 0.048  k 1.00 ob 0.00  mature   29.4 of 74 days  lightning 0.45
+  CYCLONE             -11.1 lat 244 lon  w 0.028  k 1.00 ob 0.00  mature   1.5 of 3 days  lightning 0.45
+  CYCLONE             -10.4 lat  60 lon  w 0.028  k 0.35 ob 0.00  decaying 7.6 of 8 days  lightning 0.16
+day 120: the weather's storm alive (k 1.00, 22 days old); 2 lifecycle storms
+  BROWN BARGE         -13.0 lat 127 lon  w 0.046  k 0.89 ob 0.00  decaying 59.4 of 74 days  lightning 0.40
+  OUTBREAK             61.0 lat 306 lon  w 0.023  k 0.58 ob 0.65  outbreak 1.3 of 2 days  lightning 0.77
+day 150: the weather's storm alive (k 1.00, 52 days old); 3 lifecycle storms
+  WHITE OVAL           -5.1 lat   4 lon  w 0.028  k 1.00 ob 0.00  mature   1.1 of 4 days  lightning 0.10
+  OUTBREAK             59.6 lat 328 lon  w 0.022  k 1.00 ob 1.00  outbreak 0.8 of 2 days  lightning 1.00
+  OUTBREAK            -51.0 lat  87 lon  w 0.031  k 0.02 ob 0.41  outbreak 1.6 of 2 days  lightning 0.45
+day 180: the weather's storm gone; 1 lifecycle storms
+  OUTBREAK            -41.2 lat  78 lon  w 0.025  k 1.00 ob 1.00  outbreak 1.5 of 4 days  lightning 1.00
+day 210: the weather's storm alive (k 1.00, 4 days old); 3 lifecycle storms
+  CYCLONE             -11.2 lat 346 lon  w 0.038  k 1.00 ob 0.00  mature   2.9 of 4 days  lightning 0.45
+  CYCLONE             -13.9 lat 290 lon  w 0.031  k 1.00 ob 0.00  mature   2.7 of 9 days  lightning 0.45
+  CYCLONE             -13.1 lat  96 lon  w 0.025  k 0.09 ob 0.00  decaying 8.5 of 9 days  lightning 0.04
+day 240: the weather's storm alive (k 1.00, 34 days old); 0 lifecycle storms
+day 270: the weather's storm gone; 1 lifecycle storms
+  WHITE OVAL           -4.1 lat  55 lon  w 0.035  k 1.00 ob 0.00  mature   4.3 of 9 days  lightning 0.10
+day 300: the weather's storm gone; 1 lifecycle storms
+  CYCLONE             -11.7 lat 213 lon  w 0.022  k 0.14 ob 0.00  decaying 8.0 of 8 days  lightning 0.06
+day 330: the weather's storm alive (k 1.00, 16 days old); 2 lifecycle storms
+  OUTBREAK            -27.5 lat  93 lon  w 0.027  k 1.00 ob 1.00  outbreak 0.8 of 3 days  lightning 1.00
+  OUTBREAK            -11.9 lat  69 lon  w 0.031  k 0.73 ob 0.73  outbreak 2.2 of 3 days  lightning 0.87
+day 360: the weather's storm alive (k 0.42, 46 days old); 3 lifecycle storms
+  BROWN BARGE         -12.1 lat  47 lon  w 0.068  k 1.00 ob 0.00  mature   18.5 of 43 days  lightning 0.45
+  CYCLONE             -16.0 lat 133 lon  w 0.039  k 1.00 ob 0.00  mature   1.8 of 3 days  lightning 0.45
+  CYCLONE             -11.5 lat 239 lon  w 0.032  k 0.63 ob 0.00  decaying 3.6 of 4 days  lightning 0.28
