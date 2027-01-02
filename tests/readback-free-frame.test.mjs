@@ -53,7 +53,7 @@ test('a pass whose key changes every frame (a box\'s size in a climb) asks the c
   asked = 0;
   const p2 = {};
   for (let i = 0; i < 100; i++) glError(p2, gl2, 'k');
-  assert.equal(asked, GL_CHECK_DRAWS + 1, 'the first draws, the error, and the draws after it');
+  assert.equal(asked, GL_CHECK_DRAWS + 2, 'the first draws, the error, the drain after it, and the draws after it'); // (+2, not +1: a found error now drains the flags left with it, one more ask: gl-check.js, docs/engine/gl-probe.md)
   setGlCheck(null); resetGlCheck();
 });
 
@@ -78,6 +78,7 @@ const KNOWN = {
   'src/render/gpu/frame-hdr.js': { readPixels: 1, getError: 1 }, // probeHdr: once, when the card is made
   'src/flight/water-reflect-view.js': { readPixels: 2 }, // (added with the water reflections: reflectCapture, the shot tool's --debug pictures only, never in a frame)
   'src/render/gpu/frame.js': { readPixels: 6 }, // toCpu (a frame the processor must finish: counted in stats.gpuFrame.readbacks) and capture (a screenshot)
+  'src/render/gpu/gl-probe.js': { getError: 1 }, // (added with the GL probe: ?glprobe=1 only, dev, a getError after every call; off, nothing is wrapped. Its calls go through the prototype, so the pattern does not count them)
   'src/render/gpu/gl-check.js': { getError: 2 }, // glError (a pass's first draws, bounded: GL_CHECK_BUDGET) and drainGl before a one-time check
   'src/render/gpu/haze-gl.js': { finish: 1 }, // opts.finish: timing tools only
   'src/render/gpu/mapgeo-gl.js': { finish: 1 }, // opts.finish: timing tools only

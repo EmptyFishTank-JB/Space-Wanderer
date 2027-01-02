@@ -64,7 +64,10 @@ The error is handed back to the next `getError()`, one flag for each kind of err
 Off (the default), nothing is wrapped and nothing is asked, so it costs nothing and adds no readbacks. On, it is slow (a wait for the GPU process after every call), so use it to find a
 fault, never to time a frame.
 
-`tools/grade-shots.mjs --probe` turns it on and prints the probe's lines in full.
+`tools/grade-shots.mjs --probe` turns it on and prints the probe's lines in full. `--set id=value,...` puts graphics settings over every scene's (for example `--set aa=taa,ao=true`).
+
+Swept on SwiftShader after the fix, with the probe on and no `gl probe:` line: strip, mavis, sunset, under, ship and concourse on HIGH (the last two are the walk and its card path),
+then strip, ship and mavis with `--set aa=taa,ao=true`. Before the fix the strip logged the two errors above, with the probe's report on every frame that drew far ships' lines.
 
 ## To confirm on the RTX
 
