@@ -72,9 +72,9 @@ and the sea's wave targets.
 
 All of it keeps the picture the same: the same texels read, by `texelFetch`, the same way.
 
-- **The models' atlas grows on the card as its shelves fill** (`gpu-models-draw.js growAtlas`): 8192 wide and 1,024 rows at the warm-up, doubled when a texture's
-  rows pass the end (the old rows copied into the new texture on the card with `copyTexSubImage2D`, no readback; the uploads still on their way retargeted to it;
-  the old one let go). Outside Sol it stays at 1,024 rows: **32 MB instead of 256 MB**.
+- **The models' atlas grows on the card as its shelves fill** (`gpu-models-draw.js growAtlas`): 8192 wide and 1,024 rows at the warm-up, grown (to the rows needed, rounded up to
+  1,024 and at least a quarter more) when a texture's rows pass the end (the old rows copied into the new texture on the card with `copyTexSubImage2D`, no readback; the uploads still on their way retargeted to it;
+  the old one let go). In a session that never enters Sol it stays at 1,024 rows: **32 MB instead of 256 MB**; in Sol it reached 3,072 rows (96 MB), the drum's atlases being in the index atlas (below).
 - **The built models' baked atlases go to the card as palette indices** (`gpu-models.js TexAtlas`, the index atlas): an hd-model's atlas is stored as a byte per
   texel and a palette of up to 256 colors (`tools/blender/hdlib.py`), and the game turned it into RGBA words. Now it stays as indices (`hdm.js indexedTexture`): the
   card keeps them in an R8UI atlas (as wide as the models' atlas, growing the same way) and the palettes in a 256 x 64 table, and the shader reads
@@ -102,7 +102,7 @@ For textures that are not palette maps (Blender exports, the `.glb` loader's tex
   the card today (`docs/engine/glb-loader.md`), so nothing draws them yet: this is what a textured face will read.
 - **`tools/ktx2-pack.mjs <in.png> [out.ktx2]`:** a picture to BC7 KTX2 with its mips (box averages, as the game makes them), printing the card's memory before and
   after, the PSNR and the worst texel of each level. The drum hangar's atlas (2048 x 2048, 9 levels): **21.3 MB as RGBA8, 5.3 MB as BC7**, level 0 at 51.4 dB, the
-  worst texel off by 115 (a block of four unrelated colors); the drum's 4096 atlas: 43 dB with mode 6 alone, 51 dB class with the split modes.
+  worst texel off by 115 (a block of four unrelated colors); the drum's 4096 atlas and its mips: **85.3 MB as RGBA8, 21.3 MB as BC7**, level 0 at 47.4 dB (43.0 with mode 6 alone), the worst texel off by 103.
 - **Basis Universal** (ETC1S, UASTC) is read as far as the header and refused at upload with a message, as the loader refuses Draco: its transcoder is
   Apache-2.0 (Binomial's, also shipped as three.js's `libs/basis`) and could go in a self-contained worker, but its encoder (`basisu`) could not be run here to make a
   test file, and an untested transcoder was not shipped. BC7 needs no transcoder on desktop cards. The worker job system being built on `claude/wip-workers` was not
@@ -112,7 +112,66 @@ Palette maps keep the index atlas (lossless at the same 4:1 as BC7); BC7 is for 
 
 ## The numbers
 
-RESULTS
+The same session on main (`--root` a worktree of main) and on this branch, SwiftShader, MB after each step (before / after). Main's page was lost at `2.moon`
+in its second round: the container's memory was shared with other agents' browsers, and on SwiftShader the card's memory is the page's own (main's page is the
+heavier one). Its first try's log is `memory/run-before.log`; this branch's run is `memory/run-after.json` (and `.log`). Built with
+`tools/memory-report.mjs`'s columns from the logs.
+
+| step | JS heap | ArrayBuffers | GL total | textures | targets | buffers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.boot | 202 / 202.4 | 322 / 237.8 | 428.9 / 221 | 370.5 / 162.6 | 49.8 / 49.8 | 8.6 / 8.6 |
+| 1.cruise | 205.1 / 205.1 | 322 / 237.8 | 428.9 / 221 | 370.5 / 162.6 | 49.8 / 49.8 | 8.6 / 8.6 |
+| 1.sysmap | 206.2 / 207.9 | 323.1 / 238.9 | 428.9 / 221 | 370.5 / 162.6 | 49.8 / 49.8 | 8.6 / 8.6 |
+| 1.galmap | 170.6 / 172.1 | 327.7 / 243.5 | 467.5 / 307.8 | 395 / 235 | 49.9 / 50.1 | 22.6 / 22.6 |
+| 1.approach | 172.7 / 172.9 | 353.4 / 264.6 | 468.7 / 308.9 | 395.7 / 235.7 | 49.9 / 50.1 | 23.1 / 23.1 |
+| 1.dock | 177 / 177.7 | 373.7 / 278.3 | 470.5 / 350.8 | 396.8 / 276.9 | 49.9 / 50.1 | 23.8 / 23.8 |
+| 1.walk | 178.6 / 179.5 | 382.7 / 287.6 | 471.1 / 351.4 | 397.1 / 277.2 | 49.9 / 50.1 | 24.1 / 24.1 |
+| 1.launch | 179.4 / 180.5 | 383.5 / 290.3 | 471.1 / 351.4 | 397.1 / 277.2 | 49.9 / 50.1 | 24 / 24.1 |
+| 1.earth | 197.4 / 198.3 | 422.5 / 330.5 | 479.3 / 359.6 | 329.5 / 209.6 | 122.6 / 122.8 | 27.2 / 27.2 |
+| 1.mars | 283.9 / 283.2 | 475.7 / 373 | 517.9 / 397.4 | 355.6 / 235.1 | 122.6 / 122.8 | 39.7 / 39.5 |
+| 1.moon | 366 / 364.9 | 524.5 / 420.4 | 557.4 / 437 | 382.3 / 261.9 | 122.6 / 122.8 | 52.5 / 52.3 |
+| 1.jump1 | 369.3 / 367.8 | 531.4 / 427.4 | 563 / 442.5 | 384.9 / 264.4 | 122.6 / 122.8 | 55.5 / 55.3 |
+| 1.jump2 | 371.2 / 370.8 | 535.1 / 430.1 | 563 / 442.5 | 384.9 / 264.4 | 122.6 / 122.8 | 55.6 / 55.3 |
+| 1.world1 | 372 / 371.3 | 545.4 / 440.6 | 563 / 442.5 | 384.9 / 264.4 | 122.6 / 122.8 | 55.5 / 55.3 |
+| 1.jump3 | 374.2 / 372.9 | 543.7 / 438.5 | 563 / 442.5 | 384.9 / 264.4 | 122.6 / 122.8 | 55.5 / 55.3 |
+| 1.jump4 | 375 / 374.3 | 545.5 / 440.3 | 562.9 / 442.5 | 384.9 / 264.4 | 122.6 / 122.8 | 55.5 / 55.2 |
+| 1.world2 | 378 / 375.9 | 557.2 / 452 | 563.2 / 442.8 | 384.9 / 264.4 | 122.8 / 123 | 55.5 / 55.3 |
+| 1.jump5 | 377.4 / 377 | 554.5 / 449.3 | 563.2 / 442.8 | 384.9 / 264.4 | 122.8 / 123 | 55.6 / 55.3 |
+| 1.home | 375.7 / 376.4 | 554.6 / 449.4 | 562.8 / 442.1 | 384.9 / 264.4 | 123 / 123 | 54.9 / 54.6 |
+| 2.cruise | 377.6 / 377.9 | 554.9 / 449.6 | 562.8 / 442.1 | 384.9 / 264.4 | 123 / 123 | 54.9 / 54.6 |
+| 2.sysmap | 378.3 / 378.7 | 555.1 / 449.9 | 562.8 / 442.1 | 384.9 / 264.4 | 123 / 123 | 54.9 / 54.6 |
+| 2.galmap | 375.9 / 376.5 | 556.3 / 451.3 | 563.6 / 442.9 | 384.9 / 264.4 | 123 / 123 | 55.7 / 55.5 |
+| 2.approach | 376.2 / 375.2 | 556.6 / 451.7 | 563.6 / 442.9 | 384.9 / 264.4 | 123 / 123 | 55.7 / 55.5 |
+| 2.dock | 377.2 / 376.4 | 556.8 / 451.9 | 563.7 / 443 | 384.9 / 264.5 | 123 / 123 | 55.8 / 55.5 |
+| 2.walk | 377.7 / 377.5 | 557.1 / 451.9 | 563.8 / 443.1 | 385 / 264.5 | 123 / 123 | 55.8 / 55.6 |
+| 2.launch | 378.7 / 378.5 | 557.1 / 458.1 | 563.8 / 443.6 | 385 / 264.9 | 123 / 123 | 55.8 / 55.7 |
+| 2.earth | 377.3 / 376.1 | 567.9 / 458.9 | 569.2 / 448.5 | 390.3 / 269.9 | 123 / 123 | 55.9 / 55.7 |
+| 2.mars | 377.8 / 377 | 568.5 / 459.5 | 569.3 / 448.6 | 390.4 / 269.9 | 123 / 123 | 55.9 / 55.7 |
+| 2.moon | (lost) / 378.3 | (lost) / 459.8 | (lost) / 448.7 | (lost) / 269.9 | (lost) / 123 | (lost) / 55.7 |
+| 2.jump1 | (lost) / 379.2 | (lost) / 461.4 | (lost) / 449.4 | (lost) / 269.9 | (lost) / 123 | (lost) / 56.5 |
+| 2.jump2 | (lost) / 380.8 | (lost) / 461.4 | (lost) / 449.5 | (lost) / 269.9 | (lost) / 123 | (lost) / 56.5 |
+| 2.world1 | (lost) / 381.4 | (lost) / 465.6 | (lost) / 449.4 | (lost) / 269.9 | (lost) / 123 | (lost) / 56.5 |
+| 2.jump3 | (lost) / 379.7 | (lost) / 461.7 | (lost) / 449.4 | (lost) / 269.9 | (lost) / 123 | (lost) / 56.5 |
+| 2.jump4 | (lost) / 381 | (lost) / 461.6 | (lost) / 449.4 | (lost) / 269.9 | (lost) / 123 | (lost) / 56.4 |
+| 2.world2 | (lost) / 380.9 | (lost) / 465.9 | (lost) / 449.3 | (lost) / 269.9 | (lost) / 123 | (lost) / 56.4 |
+| 2.jump5 | (lost) / 380 | (lost) / 461.6 | (lost) / 449.3 | (lost) / 269.9 | (lost) / 123 | (lost) / 56.4 |
+| 2.home | (lost) / 378.4 | (lost) / 461.8 | (lost) / 448.7 | (lost) / 269.9 | (lost) / 123 | (lost) / 55.7 |
+
+peaks before / after: heap 378.7 / 381.4, ArrayBuffers 568.5 / 465.9, GL 569.3 / 449.5, textures 397.1 / 277.2
+
+- **The card: 208 MB less at the start (221 against 428.9), 120 MB less through the rest of the session** (442.5 against 563 once the station and the worlds are
+  loaded). At the end: the models' atlas 3,072 rows on the card (96 MB) and the index atlas 40 MB, together 136 MB where the atlas alone was 256 MB. A session that
+  starts away from Sol keeps the atlas at 1,024 rows (32 MB): the earlier soak's forest filled 512 rows with 125 textures.
+- **The page: 84 to 105 MB less of ArrayBuffers** (the drum's RGBA words no longer made on the card path). The JS heap and the render targets are unchanged.
+- **No leak** on either: LEAKS found none (every series came back in round 2); this branch's round 2 sits within 5 MB of round 1's last steps.
+- The heap's climb in Sol's ground visits (198 to 365 MB at Mars and the Moon) is the models' store baking the ground's models (72 to 116 meshes, 114 to 194 MB)
+  plus the worlds' caches; it plateaus. The store was capped by count only (288), so a few big meshes could have held any amount: it now also has a byte cap
+  (`gpu-models.js STORE_BYTES`, 256 MB of baked arrays: the least recently used meshes unused for 600 frames go first; never reached in this run).
+- The residency report at the end (SwiftShader, estimated 1 GB card: budgets meshes 246, textures 276, targets 92 MB): meshes 139 MB in 106 card copies,
+  textures 168 MB, targets 86 MB; no evictions (under budget: the picture unchanged).
+- **The pixels:** the drum close up (`tools/drum3-shots.mjs --still`, front 300 m, a side 100 m, the whole hull: the index atlas read where the 4096 atlas is
+  sampled) DRUMDIFF
+- **Upload:** the index atlas sends a quarter of the bytes for the drum's atlases (the upload queue's totals: 118.5 MB sent over the whole session against main's 179.9 MB by `2.mars`).
 
 ## For the coordinator (the RTX)
 
