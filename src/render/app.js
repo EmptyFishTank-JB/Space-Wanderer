@@ -246,12 +246,12 @@ export class TerrariumRenderer {
     const dt = this.last === null ? 0 : Math.min(0.1, now - this.last);
     this.last = now;
     const state = this.runner.state;
-    if (this.runner.catchingUp) return; // still catching up: the screen stays dark
     // walking or flying started or stopped, with FILL SCREEN: the picture's width follows
     if (UI.screenFit() === 'fill' && (W !== W_BASE) !== !!(this.walk && this.walk.on) && innerWidth / innerHeight > W_BASE / H + 0.01) this.resize();
     pad.poll();
     // the loading screen (src/ui/loading.js): up until the card's warm-up and the listed passes are ready, drawn instead of the game (the game held under it)
     if (this.loading && this.loading.shown) { this.loadingFrame(nowMs0); return; }
+    if (this.runner.catchingUp) return; // still catching up: the screen stays dark (the loading screen above is drawn meanwhile: the catch-up runs on a job worker, src/jobs/sim-jobs.js)
     if (pad.justConnected) { pad.justConnected = false; if (this.walk) this.walk.say(`Controller connected. ${this.walk.on ? '' : 'Start to walk the ship'}`, 4); }
     if (pad.notice && this.walk) { this.walk.say(pad.notice, 6); pad.notice = null; } // (a pad whose layout isn't the standard one: say so once; the Controls and Options say more)
     if (this.walk && !this.walk.on && pad.tap(BTN.START)) { pad.consume(BTN.START); this.walk.enter(state); } // from the cameras, Start walks the ship

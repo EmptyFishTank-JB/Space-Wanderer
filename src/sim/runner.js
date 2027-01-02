@@ -9,7 +9,9 @@ import { drain } from './events.js';
 import { catchUp } from './catchup.js';
 
 export class LiveRunner {
-  constructor({ state, data, now = () => Date.now(), onEvents = null, inlineLimit = 900, intervalMs = 250, yieldFn }) {
+  // chunker: (data) => a runChunk for catchUp or null (src/jobs/sim-jobs.js workerChunks: a long gap's chunks lived on a job worker), made for each catch-up
+  constructor({ state, data, now = () => Date.now(), onEvents = null, inlineLimit = 900, intervalMs = 250, yieldFn, chunker = null }) {
+    this.chunker = chunker;
     this.state = state;
     this.data = data;
     this.now = now;
@@ -47,6 +49,8 @@ export class LiveRunner {
       // wallMs advances with each simulated chunk, so an autosave mid-catch-up is a consistent checkpoint
       const opts = { onEvents: this.onEvents, advanceWall: true };
       if (this.yieldFn) opts.yieldFn = this.yieldFn;
+      const rc = this.chunker && this.chunker(this.data);
+      if (rc) opts.runChunk = rc;
       this.catchingUp = catchUp(s, this.data, due, opts).finally(() => { this.catchingUp = null; });
       return 0;
     }

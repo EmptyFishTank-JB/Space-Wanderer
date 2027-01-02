@@ -144,6 +144,11 @@ Nothing here moves until the owner answers or the Blender session delivers. (Ent
 
 **The smoothness push (2026-12-30):**
 - [ ] **The card frame's architecture on the real card** (2026-12-31, `docs/engine/gpu-frame-map.md`): `node tools/gpu-frame-audit.mjs --realgpu --ab --json docs/engine/gpu-frame-map/rtx-ab.json --shots docs/engine/gpu-frame-map/rtx` (or `--only deep,station,rocky,galaxy` then `--only coast,mavis`): per scene the calls off and on, the pixels (must be identical), the pacing both ways, and each pass's GPU time. Then pick the next cut from the GPU times (the passes that cost), and say whether the coast's 2 readbacks a frame (SwiftShader: `render-post.js` flushLayers and lensFor uploads) happen on the card too.
+- [ ] **The job workers, next** (2026-12-31, `docs/engine/workers.md`): the RTX numbers (the commands are in the note: a jump and a 30-day return, workers against `?jobs=0`), and
+  the desktop shell checked isolated with its workers running (`tools/startup-perf.mjs --electron`: `crossOriginIsolated`, `jobLoad().shared`); the ground's rings
+  and the plant and rock cells' heights on the workers from a scene snapshot (rebuild the body in the worker, test every input `relief()` reads, fill
+  `ground.js vertexCache` ahead of the eye); the traffic's hulls, the HD meshes' bakes and the cities on the same pool; a score's room samples made on a worker
+  (`synth.js makeImpulse`, a third of a score's first-play stall).
 - [ ] **Single-frame hitches on the card** (2026-12-30, `docs/engine/hitches.md`): `node tools/hitch-run.mjs --realgpu --json hitch-after.json` on this branch, and `git worktree add ../sw-main <main before the merge>` then `node tools/hitch-run.mjs --realgpu --root ../sw-main --json hitch-before.json`: per event (cruise, audio, cam, sysmap, map, save, combat, dock, onfoot, undock, dock2, drop, jump) the worst frame, the frames over 16.7 ms and the p99, each slow frame with its cause (`--only` for some events, `--tree` for call trees). Then decide whether the scores' rooms are built ahead (about 50 to 75 MB held).
 
 **Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):

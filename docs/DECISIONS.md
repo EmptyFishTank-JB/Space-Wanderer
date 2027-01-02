@@ -22,6 +22,23 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Rejected:** the gameplay `rocksNear` list drawn with new shapes and nothing more (no pebbles, no mountains, no layer); GPU-side LOD selection (WebGL2 has no compute shaders or base instance: the plan is the processor's, 0.3 ms); a time-based fade for new columns (a paused clock never filled the field: frames instead); changing `packProfile` for generated rings (the processor's twin tests pin it: the card's own look is applied in `gpu-rings-draw.js cardPlan`).
 - **Left for the owner:** the RTX run; the radar showing about four times as many rocks on version 2; ice in full sun bright enough to catch the bloom. *Source: Claude, the owner's request of 2026-12-31.*
 
+## 2026-12-31: a job pool of module workers for the deterministic generation; the game's page cross-origin isolated; the catch-up beside the loading screen (Claude)
+
+- **What:** the smoothness push's workers round (`docs/engine/workers.md`). `src/jobs/pool.js`: `hardwareConcurrency - 2` module workers (at most 8), jobs by kind
+  (`src/jobs/kinds.js`) with priorities, an affinity key, cancelling, transfers. A generated world's plates and faces, then its drainage and base map, then its fine
+  map, and the plain worlds' maps are made there (`world-prep.js`, `src/jobs/world-jobs.js`), every world in reach at once; a jump's destination's plates are
+  sent for from its records before its scene is built (`continuum.js`, `prefetchPlates`). A returning player's catch-up runs on a worker in the same chunks
+  (`catchUp`'s `runChunk`, `src/jobs/sim-jobs.js`) while the page mounts and its loading screen runs (`bootSimulation({ defer })`, the SHIP LIFE item). The game's
+  page is served cross-origin isolated (COOP/COEP from `electron/main.js` and `sw.js`, CORP on its files), so the workers share their cancel flags.
+- **Why:** the owner's 16 cores sat idle while the main thread stepped seconds of world building a few milliseconds a frame, and up to two minutes of ship life
+  before anything showed. The same code on the same inputs gives the same bytes (every job is checked against the main thread's result, `tests/jobs.test.mjs`);
+  the main thread's way stays as the fallback and for `?jobs=0`.
+- **Rejected:** moving `systemScene` (a few milliseconds, its bodies carry closures) and the lanes (5 ms); the ground's rings and plant cells for now (their heights
+  read the live body: next, from a scene snapshot, TODO); the developer pages isolated (they load other sites' files); OfflineAudioContext work in a worker (it
+  does not exist there: a room's samples could be, the ConvolverNode's setup cannot). *Source: the owner (2026-12-30: "making the engine stronger and ultra
+  efficient"); Claude for how.*
+
+---
 ## 2026-12-31: the system map's selector is locked at the middle of every view; target ahead goes by the reticle, not the camera's middle (owner, Claude)
 
 - **What:** the owner, playing with a controller: "lock the round morphing selector to the center of the screen like how it behaves on the galaxy map. Same thing for when in planet zoom view", and
