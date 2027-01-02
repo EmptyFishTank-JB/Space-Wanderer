@@ -3,6 +3,7 @@
 // grid. Importable in Node: nothing runs on load.
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { GRID_FS } from './gpu-grid-glsl.js';
 
@@ -12,7 +13,8 @@ export class GpuGrid {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
-    const p = (this.prog = build(gl, VS, GRID_FS, dev.zMode, 'grid'));
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = build(gl, VS, framePassFs(GRID_FS, this.packed), dev.zMode, 'grid'));
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBase'), U.base);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), U.baseZ);
@@ -30,7 +32,9 @@ export class GpuGrid {
     gl.useProgram(this.prog);
     gl.uniform4fv(this.uG, block);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     gl.bindVertexArray(null);
     F.commit();
     return true;

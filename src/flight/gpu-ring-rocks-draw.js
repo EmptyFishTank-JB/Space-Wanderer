@@ -7,6 +7,7 @@
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { queueOf } from '../render/gpu/upload-queue.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { NEAR } from '../walk/raster.js';
@@ -34,7 +35,8 @@ export class GpuRingRocks {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = buildProgram(gl, withZ(RR_VS, dev.zMode), withZ(RR_FS, dev.zMode), `the ring rocks' shader`)); // (built through shader-build.js: the warm-up's kicked program adopted, never a blocking status query: docs/engine/d3d-shaders.md)
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = buildProgram(gl, withZ(RR_VS, dev.zMode), withZ(framePassFs(RR_FS, this.packed), dev.zMode), `the ring rocks' shader`)); // (built through shader-build.js: the warm-up's kicked program adopted, never a blocking status query: docs/engine/d3d-shaders.md)
     gl.useProgram(p);
     for (const [n, u] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(p, n), u);
     this.u = Object.fromEntries(['uRun', 'uView', 'uR', 'uU', 'uF', 'uL', 'uSun', 'uPlanet', 'uShine', 'uRingAx', 'uRing', 'uHaze', 'uMat'].map((n) => [n, gl.getUniformLocation(p, n)]));
@@ -91,6 +93,7 @@ export class GpuRingRocks {
     gl.activeTexture(gl.TEXTURE0 + UNITS.uBaseZ); gl.bindTexture(gl.TEXTURE_2D, F.read().z);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     for (const run of plan.runs) {
       if (run.first >= n) break;
       const count = Math.min(run.count, n - run.first);
@@ -98,6 +101,7 @@ export class GpuRingRocks {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, runVerts(run.lod), count);
       this.last.draws++; this.last.tris += (runVerts(run.lod) / 3) * count;
     }
+    if (this.packed) packEnd(F);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     for (const k of [UNITS.uTable, UNITS.uInst, UNITS.uBaseZ]) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, null); }

@@ -10,6 +10,7 @@
 //                noise floor beside), counted both ways, and the pacing window run both ways
 //     --engine   on|off: the switches for the pacing and GPU-time windows (without --ab)
 //     --set      settings over the HIGH preset (id=value, comma apart)
+//     --q        more of the page's query string ("&outpack=0": the Direct3D packing off, docs/engine/d3d-outputs.md)
 //   -> a table per scene and a line per scene: GPU FRAME AUDIT <scene>: calls N (redundant M), draws, fs passes ...
 // SwiftShader by default (?gpureal=1: every card pass as on a real card; its times are SwiftShader's, for shape only); --realgpu: the machine's Chrome on its card (tools/browser-launch.mjs).
 // Each scene takes about a minute on a real card (two page loads in all): the whole run stays under 8 minutes there; split with --only if needed.
@@ -37,7 +38,7 @@ const srv = http.createServer((req, res) => {
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
 const base = `http://127.0.0.1:${srv.address().port}`;
-const Q = `skipmenu=1&renderer=gpu${REAL ? '' : '&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1&mapgpu=1'}`;
+const Q = `skipmenu=1&renderer=gpu${REAL ? '' : '&gpuframe=1&gpuground=1&gpusea=1&gpufx=1&gputrack=1&gpureal=1&mapgpu=1'}${opt('--q', '')}`; // (--q "&outpack=0": more of the page's switches, docs/engine/d3d-outputs.md)
 const HOME = 'mw1:0.-1.-1.4', GIANT = 'mw1:-1.0.0.11'; // (a station and the rocky p4; Mavis 1102 and Tamsin's coast)
 
 async function open(system) {

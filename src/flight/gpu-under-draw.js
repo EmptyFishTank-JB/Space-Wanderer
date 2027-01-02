@@ -2,6 +2,7 @@
 // keeps, apart from the other passes: a card whose compiler won't build it only loses the underwater view (the sea seen from below is then whatever the passes drew). Importable in Node: nothing runs on load.
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { UNDER_FS } from './gpu-under-glsl.js';
 import { UNDER_FLOATS } from './gpu-under.js';
 
@@ -11,7 +12,8 @@ export class GpuUnder {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
-    const p = (this.prog = build(gl, VS, UNDER_FS, dev.zMode, 'underwater'));
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = build(gl, VS, framePassFs(UNDER_FS, this.packed), dev.zMode, 'underwater'));
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBase'), U.base);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), U.baseZ);
@@ -30,7 +32,9 @@ export class GpuUnder {
     gl.useProgram(this.prog);
     gl.uniform4fv(this.uU, block);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     F.commit();
     this.last = { px: F.w * F.h };
     return true;

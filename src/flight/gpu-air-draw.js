@@ -9,6 +9,7 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
 import { MARCH_FS, marchFs, RAYSET_FS, APRAY_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS, FOGMAP_FS } from './gpu-air-glsl.js';
@@ -62,7 +63,8 @@ export class GpuAir {
     this.march_ = this.marchProg(''); // (the march with other defines is built when first asked for)
     this.raySet_ = prog(VS, RAYSET_FS, 'air rays\' settings', common);
     this.apRay_ = prog(VS, APRAY_FS, 'air aerial perspective', common); // (giant-scale.js: the clear air's extinction and light, a ray at a time)
-    this.over_ = prog(VS, OVER_FS, 'air over', common);
+    this.overPacked = packOn(); // (Direct3D: the over pass one output, the frame's color and depth packed: frame-pack.js)
+    this.over_ = prog(VS, framePassFs(OVER_FS, this.overPacked), 'air over', common);
     this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
     this.wisp_ = null; this.wispBroke = false; this.wseg = null;
     this.vao = gl.createVertexArray();
@@ -283,7 +285,9 @@ export class GpuAir {
     this.bindRecords();
     gl.activeTexture(gl.TEXTURE0 + AU.tab); gl.bindTexture(gl.TEXTURE_2D, this.tab.t);
     gl.bindVertexArray(this.vao);
+    if (this.overPacked) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.overPacked) packEnd(F);
     F.commit();
     return true;
   }
@@ -421,6 +425,17 @@ export class GpuAir {
     gl.viewport(0, 0, 1, 1);
     gl.uniform1i(this.loc(P, 'uLayer'), 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // (the other programs with more than one output, each drawn once into its own framebuffer here in the warm-up: on Direct3D a program's first draw into several targets builds its pixel
+    // shader again (docs/engine/d3d-outputs.md), and these keep their outputs (six and three float targets, too many to pack), so that build is the loading screen's, not the first flight's)
+    for (const [Q, fb, layer] of [[this.march_[1], R.fbs[1], 1], [this.raySet_, R.fbSet, -1], [this.apRay_, R.fbAp, -1]]) {
+      if (!Q) continue;
+      if (Q === this.raySet_) { gl.activeTexture(gl.TEXTURE0 + AU.raySet); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } // (its own target: not bound where it is drawn)
+      gl.useProgram(Q.p);
+      gl.uniform4fv(this.loc(Q, 'uU'), new Float32Array(FRAME_FLOATS));
+      if (layer >= 0) gl.uniform1i(this.loc(Q, 'uLayer'), layer);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} trying the air's shaders`);

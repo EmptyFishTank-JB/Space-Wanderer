@@ -7,6 +7,7 @@ import { VS } from '../render/gpu/compose-gl.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
 import { UI, packTables, packProps, flashSources } from './gpu-air.js';
 import { hdOverFs } from './gpu-air-hd-glsl.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 
 /** The HD pass's settings (the README's table of what each costs). */
 export const HD_DEFAULTS = Object.freeze({
@@ -34,7 +35,8 @@ export class GpuAirHD extends GpuAir {
   constructor(dev, opts = {}) {
     super(dev);
     this.hd = { ...HD_DEFAULTS, ...opts };
-    this.hdP = this.prog_(VS, hdOverFs(), 'air HD', { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uMap: AU.map, uBase: AU.base, uBaseZ: AU.baseZ });
+    this.hdPacked = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    this.hdP = this.prog_(VS, framePassFs(hdOverFs(), this.hdPacked), 'air HD', { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uMap: AU.map, uBase: AU.base, uBaseZ: AU.baseZ });
     this.hdStats = null;
   }
   /** The frame's air: the game's march when HD is off; else only what the HD pass reads (the tables, the slow settings, the cloud map, the flashes). */
@@ -81,6 +83,7 @@ export class GpuAirHD extends GpuAir {
     for (const [k, u] of [['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, this[k].t); }
     gl.bindVertexArray(this.vao);
     gl.enable(gl.SCISSOR_TEST);
+    if (this.hdPacked) packBegin(F); // (the whole frame's box: the tiles' scissors are inside it)
     const ts = o.tile;
     let tiles = 0;
     for (let y = 0; y < F.h; y += ts) {
@@ -91,6 +94,7 @@ export class GpuAirHD extends GpuAir {
         if (o.finish) gl.finish();
       }
     }
+    if (this.hdPacked) packEnd(F);
     gl.activeTexture(gl.TEXTURE0 + AU.map); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
     F.commit();
     this.hdStats = { tiles, ms: +(performance.now() - t0).toFixed(1), w: F.w, h: F.h };

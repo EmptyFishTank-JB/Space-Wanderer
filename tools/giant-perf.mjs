@@ -9,6 +9,7 @@
 //     --only light    the lightning: flashes grown live (a bolt, a superbolt, a megaflash's walk, the ice giant's far deep flashes), and the storm's own strikes for 600 frames
 //     --only orbit    the giants from orbit and high up, the rings, the rings' shadow
 //     NAMES           any views by name, comma-separated (giant:view, or giant:view+flash where flash is one of FLASHES' names)
+//   --q '&outpack=1': more of the page's address (docs/engine/d3d-outputs.md: the packed passes forced on SwiftShader).
 //   --out DIR: each view's picture (its last frame; a flash's at a fixed frame) and run.json. --diff DIR: each picture against DIR's of the same name (levels of 255).
 //   --cpuprofile: V8's sampling profile of each view, its top functions by self time.
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose frame times say only how the work is spread.
@@ -61,7 +62,7 @@ const p = await (await browser.newContext({ viewport: { width: 1000, height: 600
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-await p.goto(`http://127.0.0.1:${srv.address().port}/dev/giant-shots.html?gpu=1`);
+await p.goto(`http://127.0.0.1:${srv.address().port}/dev/giant-shots.html?gpu=1${opt('--q', '')}`);
 await p.waitForFunction(() => window.giantShotsReady, null, { timeout: 240000 });
 
 // the parts: drive-profile-parts.mjs's, and this area's own (the air's setup on the processor, the lightning grown and laid out, its passes, the rings over the air)

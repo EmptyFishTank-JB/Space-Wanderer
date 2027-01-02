@@ -5,6 +5,7 @@
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { NEAR } from '../walk/raster.js';
 import { boxVerts } from './gpu-city-draw.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
@@ -96,7 +97,8 @@ export class GpuCityLife {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = buildProgram(gl, withZ(LIFE_VS, dev.zMode), withZ(LIFE_FS, dev.zMode), `the city life's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = buildProgram(gl, withZ(LIFE_VS, dev.zMode), withZ(framePassFs(LIFE_FS, this.packed), dev.zMode), `the city life's shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uAds'), 5);
     this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));
@@ -143,7 +145,9 @@ export class GpuCityLife {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
     if (this.cap < n) { this.cap = Math.max(n, 4096); gl.bufferData(gl.ARRAY_BUFFER, this.cap * REC * 4, gl.DYNAMIC_DRAW); }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, fr.inst.subarray(0, n * REC));
+    if (this.packed) packBegin(F);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
+    if (this.packed) packEnd(F);
     this.last.draws = 1; this.last.tris = 12 * n;
     gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST);
     gl.activeTexture(gl.TEXTURE0 + 4); gl.bindTexture(gl.TEXTURE_2D, null);

@@ -60,7 +60,7 @@ test('the nodes read the volume\'s shade from the shade pass; the fogs are a pas
   const nodes = codeOf(fsOf('nodes')), fog = codeOf(fsOf('cloud fog')), march = codeOf(fsOf('cloud layers')), shade = codeOf(fsOf('shade px'));
   assert.ok(!/\bwxDens\s*\(/.test(nodes) && !/\bc3SunLitG\s*\(/.test(nodes) && /texelFetch\(uNodeSh,/.test(nodes));
   assert.ok(/uNodeMode == 1/.test(shade) && calls(shade, 'shade3dAt') <= 1);
-  assert.ok(!/\bwxPool\s*\(/.test(march) && !/\bwxCanyon\s*\(/.test(march) && /texelFetch\(uFogC,/.test(march) && /texelFetch\(uFogT,/.test(march));
+  assert.ok(!/\bwxPool\s*\(/.test(march) && !/\bwxCanyon\s*\(/.test(march) && ((/texelFetch\(uFogC,/.test(march) && /texelFetch\(uFogT,/.test(march)) || /texelFetch\(uFogP,/.test(march))); // (uFogP: the fogs' pass packed in one target on Direct3D, docs/engine/d3d-outputs.md)
   assert.ok(/\bwxPool\s*\(o, v,/.test(fog) && /\bwxCanyon\s*\(o, v,/.test(fog) && /oDepth = vec4\(pT0, pHalf, 0\.0, 0\.0\)/.test(fog));
   assert.ok(auditGlsl(fsOf('nodes')).inlined < 70000, 'the nodes without the cloud stack');
 });

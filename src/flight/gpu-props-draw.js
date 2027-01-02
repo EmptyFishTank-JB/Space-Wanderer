@@ -6,6 +6,7 @@
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { NEAR } from '../walk/raster.js';
 import { STRIDE, FLAGS } from './trackside.js';
 import { glError } from '../render/gpu/gl-check.js';
@@ -69,10 +70,16 @@ export class GpuProps {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = buildProgram(gl, withZ(PROPS_VS, dev.zMode), withZ(PROPS_FS, dev.zMode), `the props' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
-    gl.useProgram(p);
-    gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4);
-    this.u = Object.fromEntries(['uView', 'uEye', 'uR', 'uU', 'uF', 'uL', 'uLight', 'uPivot', 'uClear'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    // (Direct3D: the opaque pieces' program one output, the frame's color and depth packed, frame-pack.js; the clear glass is blended onto the frame, so it keeps the program as it is)
+    this.packed = packOn();
+    const made = (fs) => {
+      const p = buildProgram(gl, withZ(PROPS_VS, dev.zMode), withZ(fs, dev.zMode), `the props' shader`); // (the warm-up's kicked program where it kicked one: shader-build.js)
+      gl.useProgram(p);
+      gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4);
+      return [p, Object.fromEntries(['uView', 'uEye', 'uR', 'uU', 'uF', 'uL', 'uLight', 'uPivot', 'uClear'].map((n) => [n, gl.getUniformLocation(p, n)]))];
+    };
+    [this.prog, this.u] = made(framePassFs(PROPS_FS, this.packed));
+    [this.progClear, this.uClear] = this.packed ? made(PROPS_FS) : [this.prog, this.u];
     this.bufs = new Map(); // `${piece}:${level}` -> { vao, vbo, inst, cap, nOpaque, nClear }
     this.kit = null;
     /** What the last frame did: draws, triangles, instances, bytes of instances sent, buffers made. */
@@ -122,17 +129,22 @@ export class GpuProps {
     }
     const box = [0, 0, R.w - 1, R.h - 1];
     F.begin(box, null, R);
-    gl.useProgram(this.prog);
-    gl.uniform4f(u.uView, R.w, R.h, R.focal, NEAR);
-    gl.uniform3fv(u.uEye, hand.eye); gl.uniform3fv(u.uR, hand.r); gl.uniform3fv(u.uU, hand.u); gl.uniform3fv(u.uF, hand.f); gl.uniform3fv(u.uL, hand.sun);
-    gl.uniform4f(u.uLight, hand.amb, hand.sunK, 0, 0);
+    for (const [p, v] of this.packed ? [[this.progClear, this.uClear], [this.prog, this.u]] : [[this.prog, this.u]]) { // (the frame's uniforms on each program the pass draws with)
+      gl.useProgram(p);
+      gl.uniform4f(v.uView, R.w, R.h, R.focal, NEAR);
+      gl.uniform3fv(v.uEye, hand.eye); gl.uniform3fv(v.uR, hand.r); gl.uniform3fv(v.uU, hand.u); gl.uniform3fv(v.uF, hand.f); gl.uniform3fv(v.uL, hand.sun);
+      gl.uniform4f(v.uLight, hand.amb, hand.sunK, 0, 0);
+    }
+    let uu = u;
     gl.activeTexture(gl.TEXTURE0 + 4); gl.bindTexture(gl.TEXTURE_2D, F.read().z);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-    const piv = (id) => { const a = hand.kit.pieces.get(id).pivots.arm || [0, 0, 0]; gl.uniform3f(u.uPivot, a[0], a[1], a[2]); };
-    gl.uniform1f(u.uClear, 0);
+    const piv = (id) => { const a = hand.kit.pieces.get(id).pivots.arm || [0, 0, 0]; gl.uniform3f(uu.uPivot, a[0], a[1], a[2]); };
+    gl.uniform1f(uu.uClear, 0);
+    if (this.packed) packBegin(F);
     for (const { g, b } of items) { if (!b.nOpaque) continue; piv(g.id); gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, b.nOpaque, g.count); this.last.draws++; }
+    if (this.packed) { packEnd(F); gl.useProgram(this.progClear); uu = this.uClear; }
     // the clear glass over them: blended by its alpha, the frame's depth left as it was
-    gl.uniform1f(u.uClear, 1);
+    gl.uniform1f(uu.uClear, 1);
     gl.depthMask(false); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     for (const { g, b } of items) { if (!b.nClear) continue; piv(g.id); gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, b.nOpaque, b.nClear, g.count); this.last.draws++; }

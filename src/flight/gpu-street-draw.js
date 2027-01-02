@@ -6,6 +6,7 @@
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { NEAR } from '../walk/raster.js';
 import { boxVerts } from './gpu-city-draw.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
@@ -134,10 +135,17 @@ export class GpuStreet {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = buildProgram(gl, withZ(STREET_VS, dev.zMode), withZ(STREET_FS, dev.zMode), `the streets' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
-    gl.useProgram(p);
-    gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uAds'), 5);
-    this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uNight', 'uAtlas', 'uSlot', 'uNeon'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));
+    // (Direct3D: the streets' opaque draws one output, the frame's color and depth packed, frame-pack.js; the lamp pools are added onto the frame, so they keep the program as it is)
+    this.packed = packOn();
+    const made = (fs) => {
+      const p = buildProgram(gl, withZ(STREET_VS, dev.zMode), withZ(fs, dev.zMode), `the streets' shader`); // (the warm-up's kicked program where it kicked one: shader-build.js)
+      gl.useProgram(p);
+      gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uAds'), 5);
+      const v = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uNight', 'uAtlas', 'uSlot', 'uNeon'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(v, wxLocs(gl, p));
+      return [p, v];
+    };
+    [this.prog, this.u] = made(framePassFs(STREET_FS, this.packed));
+    [this.progPool, this.uPool] = this.packed ? made(STREET_FS) : [this.prog, this.u];
     this.vao = gl.createVertexArray(); this.box = gl.createBuffer(); this.dyn = gl.createBuffer(); this.cap = 0; this.cells = new Map(); this.plan = null; this.atlas = null; this.dynBoxes = new FolkBoxes(9000);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.box); gl.bufferData(gl.ARRAY_BUFFER, boxVerts(), gl.STATIC_DRAW);
@@ -177,16 +185,19 @@ export class GpuStreet {
     F.size(R.w, R.h);
     const box = [0, 0, R.w - 1, R.h - 1];
     F.begin(box, null, R);
-    gl.useProgram(this.prog);
-    gl.uniform4f(u.uView, R.w, R.h, R.focal, NEAR);
-    gl.uniform3fv(u.uOrg, hand.org); gl.uniform3fv(u.uF, hand.F); gl.uniform3fv(u.uR, hand.R); gl.uniform3fv(u.uN, hand.N);
-    gl.uniform1f(u.uRm, hand.Rm); gl.uniform3fv(u.uSunS, hand.sunS); gl.uniform1f(u.uSunEl, hand.sunEl); gl.uniform1f(u.uNight, night);
-    gl.uniform2f(u.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(u.uSlot, SLOT_W, SLOT_H, PER_ROW, 0);
-    gl.uniform3fv(u.uNeon, hand.pal.neon.flat()); wxBind(gl, u, hand);
+    for (const [p, v] of this.packed ? [[this.progPool, this.uPool], [this.prog, this.u]] : [[this.prog, this.u]]) { // (the frame's uniforms on each program the pass draws with)
+      gl.useProgram(p);
+      gl.uniform4f(v.uView, R.w, R.h, R.focal, NEAR);
+      gl.uniform3fv(v.uOrg, hand.org); gl.uniform3fv(v.uF, hand.F); gl.uniform3fv(v.uR, hand.R); gl.uniform3fv(v.uN, hand.N);
+      gl.uniform1f(v.uRm, hand.Rm); gl.uniform3fv(v.uSunS, hand.sunS); gl.uniform1f(v.uSunEl, hand.sunEl); gl.uniform1f(v.uNight, night);
+      gl.uniform2f(v.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(v.uSlot, SLOT_W, SLOT_H, PER_ROW, 0);
+      gl.uniform3fv(v.uNeon, hand.pal.neon.flat()); wxBind(gl, v, hand);
+    }
     gl.activeTexture(gl.TEXTURE0 + 4); gl.bindTexture(gl.TEXTURE_2D, F.read().z);
     gl.activeTexture(gl.TEXTURE0 + 5); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     const go = (buf, n, key) => { if (!buf || !n) return; this.bind(buf); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n); L.draws++; L.tris += 12 * n; L.instances += n; L[key] += n; };
     for (const { cell, e } of cellsDrawn) go(e.big, e.nbig, 'big');
     for (const { cell, e, d } of cellsDrawn) if (d < smallR + 70) go(e.small, e.nsmall, 'small');
@@ -196,6 +207,7 @@ export class GpuStreet {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, fr.inst.subarray(0, fr.n * REC)); L.bytes += fr.n * REC * 4;
       go(this.dyn, fr.n, 'dyn');
     }
+    if (this.packed) { packEnd(F); gl.useProgram(this.progPool); }
     // the lamp pools, added onto the ground (color only: the depth the passes before left is kept, and the depth attachment is not written)
     if (night > 0.02) {
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);

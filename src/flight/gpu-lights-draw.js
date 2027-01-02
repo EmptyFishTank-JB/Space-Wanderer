@@ -5,6 +5,7 @@
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { NEAR } from '../walk/raster.js';
 import { LIGHTS_VS, LIGHTS_FS, LIGHTS_MAX, SMOKE_VS, SMOKE_FS, SMOKE_N, SMOKE_LIFE } from './gpu-lights-glsl.js';
 import { FLAG } from '../city/gen.js';
@@ -20,7 +21,8 @@ export class GpuLights {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = program(gl, LIGHTS_VS, LIGHTS_FS, dev.zMode, 'lights'));
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = program(gl, LIGHTS_VS, framePassFs(LIGHTS_FS, this.packed), dev.zMode, 'lights'));
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBase'), UNIT_C); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), UNIT_Z);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Sites'), UBO_AT);
@@ -61,7 +63,9 @@ export class GpuLights {
     gl.bindBufferBase(gl.UNIFORM_BUFFER, UBO_AT, this.ubo);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     gl.bindVertexArray(null);
     F.commit();
     if (gl.isContextLost() || !F.end(R, box)) throw new Error('the card was lost drawing the lights');

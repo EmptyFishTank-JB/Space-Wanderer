@@ -9,6 +9,7 @@
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { GpuFrame, withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { RING_VS, RING_FS } from './gpu-rings-glsl.js';
 import { packRing, packProfile, PROF_W, RING_FLOATS } from './gpu-rings.js';
 import { cardGeom, ringThickKm } from './ring-structure.js';
@@ -39,7 +40,8 @@ export class GpuRings {
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation;
-    const p = (this.prog = buildProgram(gl, withZ(RING_VS, dev.zMode), withZ(RING_FS, dev.zMode), `the rings' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
+    this.packed = packOn(); // (Direct3D: one output, the frame's color and depth packed: frame-pack.js)
+    const p = (this.prog = buildProgram(gl, withZ(RING_VS, dev.zMode), withZ(framePassFs(RING_FS, this.packed), dev.zMode), `the rings' shader`)); // (the warm-up's kicked program where it kicked one: shader-build.js)
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Ring'), BINDING);
@@ -79,7 +81,9 @@ export class GpuRings {
     gl.useProgram(this.prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, BINDING, this.ubo);
     gl.bindVertexArray(this.vao);
+    if (this.packed) packBegin(F);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.packed) packEnd(F);
     F.commit();
   }
   /**

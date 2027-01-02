@@ -9,6 +9,7 @@ import { gpuDevice, gpuMade, gpuFeatureOn } from '../render/gpu/context.js';
 import { residency, texBytes } from '../render/gpu/residency.js';
 import { withZ } from '../render/gpu/frame.js';
 import { buildProgram } from '../render/gpu/shader-build.js';
+import { framePassFs, packOn } from '../render/gpu/frame-pack.js';
 import { MESH_VS, MESH_FS, IMP_VS, IMP_FS, GRASS_VS, GRASS_FS, BAKE_VS, BAKE_FS, IMP_N, IMP_SIZE, GRASS_BLADES, GRASS_RINGS, RING_N } from './gpu-flora-glsl.js';
 import { Flora, INST, NEAR_REACH, NEAR_BAND, FAR_REACH, GRASS_REACH, floraWanted, growsFlora } from './flora.js';
 import { grassGround } from './flora-ground.js';
@@ -28,7 +29,8 @@ const BAKE_PER_FRAME = 6;
 export const GEN_MS = 2;
 
 function compile(gl, vs, fs, mode, what) {
-  const p = buildProgram(gl, mode ? withZ(vs, mode) : vs, mode ? withZ(fs, mode) : fs, `the flora's ${what} program`, { lostOk: true }); // (the warm-up's kicked program where it kicked one: shader-build.js)
+  // (a frame program, mode given: packed on Direct3D, as the ground's pass it draws in: frame-pack.js)
+  const p = buildProgram(gl, mode ? withZ(vs, mode) : vs, mode ? withZ(framePassFs(fs, packOn()), mode) : fs, `the flora's ${what} program`, { lostOk: true }); // (the warm-up's kicked program where it kicked one: shader-build.js)
   gl.useProgram(p);
   for (const [name, unit] of Object.entries({ ...GROUND_SAMPLERS, ...FLORA_UNITS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
   const b = gl.getUniformBlockIndex(p, 'Ground');
