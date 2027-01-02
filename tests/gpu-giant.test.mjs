@@ -12,7 +12,7 @@ import { SpaceRenderer } from '../src/flight/render.js';
 import { GraphicsRenderer } from '../src/flight/render-post.js';
 import { NL, NI, TAPS, flowFrame } from '../src/flight/giantflow.js';
 import { canDraw, planRun, worthSending, COST } from '../src/flight/gpu-worlds.js';
-import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, GIANT_VEC4, GIANT_FLOATS, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY, COST_GIANT, MIN_GIANT_PX, canDrawGiant, planGiant, packGiant, packField, ballBox } from '../src/flight/gpu-giant.js';
+import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, STORM_AT, GIANT_VEC4, GIANT_FLOATS, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY, COST_GIANT, MIN_GIANT_PX, canDrawGiant, planGiant, packGiant, packField, ballBox } from '../src/flight/gpu-giant.js';
 import { GIANT_FS, GIANT_VS } from '../src/flight/gpu-giant-glsl.js';
 import { SAMPLERS, setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
 import { setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
@@ -47,7 +47,7 @@ const near = (a, b, what) => assert.ok(Math.abs(a - b) <= Math.abs(b) * 1e-6 + 1
 test('the block: the layout, every number the field and the frame hold, read back as the shader reads it', () => {
   assert.equal(GIANT_FLOATS, GIANT_VEC4 * 4);
   assert.ok(GIANT_FLOATS * 4 <= 16384, `${GIANT_FLOATS * 4} bytes: under the 16 KB every WebGL2 card's uniform blocks hold`);
-  assert.ok(HEAD.N <= VORT_AT && CHAIN_AT === VORT_AT + MAX_V * 4 && FLASH_AT === CHAIN_AT + MAX_C * 2 && GIANT_VEC4 === FLASH_AT + MAX_F * 2, 'the header, then the vortices, the chains, the flashes: no overlap');
+  assert.ok(HEAD.N <= VORT_AT && CHAIN_AT === VORT_AT + MAX_V * 4 && FLASH_AT === CHAIN_AT + MAX_C * 2 && STORM_AT === FLASH_AT + MAX_F * 2 && GIANT_VEC4 === STORM_AT + MAX_V, 'the header, then the vortices, the chains, the flashes: no overlap'); // (and the storms' looks after the flashes, a vec4 a vortex: giant-storm.js, 2026-12-31)
   for (const [name, cam, id, s] of [['jupiter', jupiterCam, 'jupiter', 1], ['saturn', saturnCam, 'saturn', 2], ['jupiter above', VIEWS.jupiter.cam, 'jupiter', 1]]) {
     const { S, view } = setupAt(cam, id, s), run = planGiant({ b: S.b, S }, 3, view);
     assert.ok(run, `${name}: a run`);
@@ -145,7 +145,7 @@ test('the constants the shader shares with giantflow.js and gpu-giant.js: the ta
     ['0.6 * st + (0.18 + 0.3 * near) * bill + 0.14 * (arm - 0.5) * vm', '0.6 * st + (0.18 + 0.3 * near) * c.bill + 0.14 * (c.arm - 0.5) * c.vm'],
     ['pale = clamp01((bill - 0.35) * 1.2) * 0.15 + wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + kh * 0.2 * clamp01(st * 2)', 'pale = clamp01((c.bill - 0.35) * 1.2) * 0.15 + c.wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + c.kh * 0.2 * clamp01(st * 2.0)'],
     ['eye * 0.55 + clamp01(-st - 0.5) * 0.15', 'c.eye * 0.55 + clamp01(-st - 0.5) * 0.15'],
-    ['r > 5.29', 'r2 > 5.29'], ['smooth(2.6, 1.4, r)', 'smth(2.6, 1.4, r)'],
+    ['smooth(2.6, 1.4, r)', 'smth(2.6, 1.4, r)'], // (the processor's wall, eye and arms' reach, r2 > 5.29, not the card's: its storms are giant-storm.js's ovals, 2026-12-31)
     ['(1 + 0.45 * s)', '1.0 + 0.45 * s'],
   ]) {
     if (js.startsWith('const Em') || js.startsWith('Math.max(0.38')) { assert.ok(FLOW_SRC.includes('Em = 2.5') && FLOW_SRC.includes('shK = 0.7'), 'Em, shK'); assert.ok(FLOW_SRC.includes(js.startsWith('const') ? 'const Em' : js), js); has(glsl); continue; }

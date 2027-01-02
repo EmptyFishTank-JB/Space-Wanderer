@@ -22,6 +22,23 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Rejected:** the gameplay `rocksNear` list drawn with new shapes and nothing more (no pebbles, no mountains, no layer); GPU-side LOD selection (WebGL2 has no compute shaders or base instance: the plan is the processor's, 0.3 ms); a time-based fade for new columns (a paused clock never filled the field: frames instead); changing `packProfile` for generated rings (the processor's twin tests pin it: the card's own look is applied in `gpu-rings-draw.js cardPlan`).
 - **Left for the owner:** the RTX run; the radar showing about four times as many rocks on version 2; ice in full sun bright enough to catch the bloom. *Source: Claude, the owner's request of 2026-12-31.*
 
+## 2026-12-31: a job pool of module workers for the deterministic generation; the game's page cross-origin isolated; the catch-up beside the loading screen (Claude)
+
+- **What:** the smoothness push's workers round (`docs/engine/workers.md`). `src/jobs/pool.js`: `hardwareConcurrency - 2` module workers (at most 8), jobs by kind
+  (`src/jobs/kinds.js`) with priorities, an affinity key, cancelling, transfers. A generated world's plates and faces, then its drainage and base map, then its fine
+  map, and the plain worlds' maps are made there (`world-prep.js`, `src/jobs/world-jobs.js`), every world in reach at once; a jump's destination's plates are
+  sent for from its records before its scene is built (`continuum.js`, `prefetchPlates`). A returning player's catch-up runs on a worker in the same chunks
+  (`catchUp`'s `runChunk`, `src/jobs/sim-jobs.js`) while the page mounts and its loading screen runs (`bootSimulation({ defer })`, the SHIP LIFE item). The game's
+  page is served cross-origin isolated (COOP/COEP from `electron/main.js` and `sw.js`, CORP on its files), so the workers share their cancel flags.
+- **Why:** the owner's 16 cores sat idle while the main thread stepped seconds of world building a few milliseconds a frame, and up to two minutes of ship life
+  before anything showed. The same code on the same inputs gives the same bytes (every job is checked against the main thread's result, `tests/jobs.test.mjs`);
+  the main thread's way stays as the fallback and for `?jobs=0`.
+- **Rejected:** moving `systemScene` (a few milliseconds, its bodies carry closures) and the lanes (5 ms); the ground's rings and plant cells for now (their heights
+  read the live body: next, from a scene snapshot, TODO); the developer pages isolated (they load other sites' files); OfflineAudioContext work in a worker (it
+  does not exist there: a room's samples could be, the ConvolverNode's setup cannot). *Source: the owner (2026-12-30: "making the engine stronger and ultra
+  efficient"); Claude for how.*
+
+---
 ## 2026-12-31: the system map's selector is locked at the middle of every view; target ahead goes by the reticle, not the camera's middle (owner, Claude)
 
 - **What:** the owner, playing with a controller: "lock the round morphing selector to the center of the screen like how it behaves on the galaxy map. Same thing for when in planet zoom view", and
@@ -970,5 +987,25 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   levels (47 to 51 dB on the drum's atlases). Only UNORM formats: the game's colors are sRGB bytes read as they are.
 - **Basis Universal is not built in**: its transcoder is Apache-2.0 and could go in a worker, but its encoder could not be run to make a test file, and an untested
   transcoder was not shipped. A Basis file is refused with a message, as Draco is. BC7 needs no transcoder on desktop cards (every one since about 2012, and SwiftShader).
+## 2026-12-31: the giants' storms as real storms (docs/giant-storms/README.md)
+
+- **A giant's storm is an oval the bands flow round, not a swirl on top** (the owner: the great storm "looks like a swirl that was just overlaid"). The card reads the bands'
+  label at the far-field streamline through each point (the flow past an obstacle), colors the storm by its kind from its own band's colors (a red oval, a white oval, a dark spot,
+  a cyclone's folded region), gives it a turbulent wake on its strongest-sheared flank and convective puffs, and lights it as the bands. Spiral arms are for rocky worlds' hurricanes
+  (and a giant's polar cyclone clusters, not drawn yet). `src/flight/giant-storm.js`.
+- **Card only**: the processor's giant keeps its wall, eye and arms. The system map's giants are painted with the card's storms (the float64 twin) whichever renderer flies.
+- **The weather is unchanged**: the storms' places, sizes and winds, the great storm's eye and bands in the air's settings and its lightning stay `greatstorm.js`'s, so the map's
+  ring, the lightning and the targets sit on the drawn storm. Turning the great storm's weather into an anticyclone too is left to the owner.
+- **A painted storm keeps its paint** (Jupiter's red spot), **except a dark spot**, which is a hole in the deck and is drawn over the paint.
+
+## 2027-01-02: the effects and the far ships in a giant's air (docs/air-occlusion/README.md)
+
+- **In a giant's air the card's effects go in after the air's pass, not before it.** The beams, the plumes' discs, the lamps' halos and the trails are dimmed by the air between each
+  and the eye, at each fragment's own distance. They were laid in first and fogged by whatever stood behind them, which painted them out over the giant's disk and in deep cloud.
+- **The air's fog map is the one source for that fog**: the march's records and the clear air's aerial perspective, asked once a frame per ray at 12 log-spaced distances
+  (`gpu-air.js FOG`), combined as the air's pass combines them. An effect that covers what is behind it (a beam, the trails' smoke) also gets back the air's light before it; added
+  light is only dimmed. The single reach and color the trails had is kept only where there is no map.
+- **A streak of a ship in gravitational cruise is seen through the air** by the same ray the star's glare and the flashes take (`A.through`).
+- The processor's frame is unchanged (card only, per the owner's direction). `SpaceRenderer.oldAirFx` is the old order, for before and after pictures.
 
 - **One color output a program on Direct3D 11** (*Claude, 2027-01-02, the owner approved restructuring the outputs; `docs/engine/d3d-outputs.md`*). Where the loop rule is Direct3D, a frame pass's program writes one RGBA32UI texel (the color as half floats and as bytes, the depth's float bits) into a target beside the frame's own depth buffer, and two one-output programs unpack it into the slot; a depth-alone draw and the sea's nodes use one-output halves. Not `gl_FragDepth` into a depth texture: the passes' own depth tests (the sea's mesh and far triangle, the models' sorting) and the early depth test stay as they were. The OpenGL backend and every other card draw both targets as before (`?outpack=1/0` forces it). Programs with more outputs than fit (the air's march) are drawn once in the warm-up instead.

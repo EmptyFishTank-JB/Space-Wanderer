@@ -12,8 +12,8 @@ import { build, VS } from '../render/gpu/compose-gl.js';
 import { framePassFs, packOn, packBegin, packEnd } from '../render/gpu/frame-pack.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
-import { MARCH_FS, marchFs, RAYSET_FS, APRAY_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
-import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, packTablesRing, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
+import { MARCH_FS, marchFs, RAYSET_FS, APRAY_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS, FOGMAP_FS } from './gpu-air-glsl.js';
+import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, packTablesRing, noiseBytes, flashSources, MAX_WISPS, FOG, FOG_LR, fogRays } from './gpu-air.js';
 
 /**
  * The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, the rays' state and their records. Each of the march's textures
@@ -58,7 +58,8 @@ export class GpuAir {
       { ...common, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA1, uRecB: AU.recB1, uRecC: AU.recC1 },
       { ...common, uStA: AU.endA, uStB: AU.endB, uStC: AU.endC, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC },
     ];
-    this.prog_ = prog; this.marchFor = new Map(); this.nt2 = null;
+    this.prog_ = prog; this.marchFor = new Map(); this.nt2 = null; this.units = common;
+    this.fog_ = null; this.fogBroke = false; this.fogT = null; // (the fog map's program, built the first time it is asked for, and its targets: fogMap)
     this.march_ = this.marchProg(''); // (the march with other defines is built when first asked for)
     this.raySet_ = prog(VS, RAYSET_FS, 'air rays\' settings', common);
     this.apRay_ = prog(VS, APRAY_FS, 'air aerial perspective', common); // (giant-scale.js: the clear air's extinction and light, a ray at a time)
@@ -316,6 +317,55 @@ export class GpuAir {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     F.commit();
     return true;
+  }
+  /** The fog map's program, built the first time it is asked for (the loading screen asks: render/warm-list.js 'giant-lightning'), or null where it will not build here (the effects in the air go unfogged). */
+  fogProg() {
+    if (this.fog_ || this.fogBroke) return this.fog_;
+    try { this.fog_ = this.prog_(VS, FOGMAP_FS, 'air fog map', this.units); } catch (e) { this.fogBroke = true; console.warn('The air\'s fog map would not build here: the effects in a giant\'s air are not fogged by it.', e); }
+    return this.fog_;
+  }
+  /**
+   * The air's fog map for the effects' pass (gpu-air.js FOG; docs/air-occlusion/README.md): after march() and over(), one draw of (nbx / FOG.stride) FOG.n x (nby / FOG.stride) fragments into two RGBA16F textures (filtered linearly), every
+   * FOG.stride-th ray each way asked at FOG.n distances for what the air before them lets through and scatters in. Returns { tL, tT, nbx, nby (the map's rays), step (frame pixels between them), n, s0, lr }, or null (no march this frame, or no program).
+   * Nothing read back. Throws on a card trouble.
+   */
+  fogMap() {
+    const R = this.rays, V = this.view;
+    if (!R || !V || !this.fogProg()) return null;
+    const [nfx, nfy] = fogRays(R.nbx, R.nby), gl = this.gl, P = this.fog_, w = nfx * FOG.n, h = nfy;
+    let M = this.fogT;
+    if (!M || M.w !== w || M.h !== h) {
+      if (M) { gl.deleteTexture(M.tL); gl.deleteTexture(M.tT); gl.deleteFramebuffer(M.fb); }
+      const mk = () => {
+        const t = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        return t;
+      };
+      const tL = mk(), tT = mk(), fb = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tL, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, tT, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!ok) { gl.deleteTexture(tL); gl.deleteTexture(tT); gl.deleteFramebuffer(fb); this.fogT = null; throw new Error('the air\'s fog map target is incomplete'); }
+      M = this.fogT = { tL, tT, fb, w, h };
+    }
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.useProgram(P.p);
+    this.bindFrame(P, V.A, V.Fm, V.view, V.fade);
+    this.bindRecords();
+    gl.activeTexture(gl.TEXTURE0 + AU.tab); gl.bindTexture(gl.TEXTURE_2D, this.tab.t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, M.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.viewport(0, 0, w, h);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tL: M.tL, tT: M.tT, nbx: nfx, nby: nfy, step: V.A.step * FOG.stride, off: (V.A.step * (FOG.stride - 1)) / 2, n: FOG.n, s0: FOG.s0, lr: FOG_LR }; // (nbx, nby, step: the map's own rays, every FOG.stride-th of the march's; off: march ray stride i's middle, (stride i + 0.5) step, is (i + 0.5) stride step - off)
   }
   /** The wisps' program, built the first time it is asked for (the loading screen asks: render/warm-list.js 'giant-lightning'), or null where it will not build here. */
   wispProg() {

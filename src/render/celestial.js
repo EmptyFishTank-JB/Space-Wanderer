@@ -510,8 +510,32 @@ export function plainTextureJob(b, sysSeed) {
   })();
 }
 
-/** How many textures are kept (about 0.45 MB each): all of Sol's (about 95) and a generated system's or two besides. */
-const TEX_KEPT = 160;
+/** How many textures are kept (about 0.45 MB each): all of Sol's (about 95) and a generated system's or two besides (a job worker keeps a few: capTextureCache). */
+let TEX_KEPT = 160;
+/** How many textures are kept (a job worker holds only the few it works on: src/jobs/world-jobs.js). */
+export const capTextureCache = (n) => { TEX_KEPT = Math.max(1, n | 0); while (texCache.size > TEX_KEPT) texCache.delete(texCache.keys().next().value); };
+/** A world's texture let go here (a job worker, once it has sent it). */
+export const forgetTexture = (b, sysSeed) => texCache.delete(cacheKey(b, sysSeed));
+/**
+ * A world's base map made by a job worker (src/jobs/world-jobs.js: the same typeTextureGen on the same plates, so the same bytes) taken in, as textureJob's end
+ * would: kept, no longer wanted, its coarse stand-in let go. Kept as it is where this thread made one meanwhile. Returns the texture kept.
+ */
+export function adoptTexture(b, sysSeed, t) {
+  const key = cacheKey(b, sysSeed);
+  const had = texCache.get(key);
+  if (had) return had;
+  if (!t) return null;
+  if (texCache.size >= TEX_KEPT) texCache.delete(texCache.keys().next().value);
+  texCache.set(key, t); wanted.delete(key); coarseMaps.delete(key);
+  return t;
+}
+/** A built world's fine map made by a job worker, taken in (where its base map is kept and has no fine map yet). True if it was. */
+export function adoptHiTexture(b, sysSeed, hi) {
+  const t = texCache.get(cacheKey(b, sysSeed));
+  if (!t || t.hi || !hi) return false;
+  t.hi = hi;
+  return true;
+}
 trackCache('planet maps (celestial.js)', () => { let bytes = 0, hi = 0; for (const t of texCache.values()) { bytes += bytesDeep(t, 3); if (t.hi) hi++; } return { n: texCache.size, cap: TEX_KEPT, hi, bytes }; });
 const texLater = new Set();
 /**

@@ -1,7 +1,7 @@
 // The cloud map's shader (gas giants stage 4; gpu-cloudmap.js): the giant's face shader's own functions (gpu-giant-glsl.js: the same streamlines, vortices, cat's eyes, noise,
-// colors), run for the places of a tangent square instead of the pixels of a ball. Out: the color before it is lit (rgb, 0..1) and the cloud tops' height (a, in units of the
-// giant's layer scale k, km at Mavis 1102): bright zones piled high and dark belts sunk (the bands as decks at different heights), the billows, a storm's wall towering round a
-// sunk eye, the cat's eyes rolled up.
+// colors, the card's storms: giant-storm.js), run for the places of a tangent square instead of the pixels of a ball. Out: the color before it is lit (rgb, 0..1) and the cloud tops' height (a, in units of the
+// giant's layer scale k, km at Mavis 1102): bright zones piled high and dark belts sunk (the bands as decks at different heights), the billows, a storm's puffs towering, an
+// anticyclone's dome raised and a dark spot's hollow sunk, the cat's eyes rolled up.
 import { GIANT_FS, GIANT_VS } from './gpu-giant-glsl.js';
 
 export const MAP_VS = GIANT_VS;
@@ -27,7 +27,7 @@ void main() {
   compose(c, bv, fw, abs(gxs) + abs(gys), texel, rgb, glow, ridge);
   float lum = dot(rgb, vec3(0.3, 0.5, 0.2)) / 255.0, lo = uM[3].y * 0.55;
   float bright = clamp01((lum - lo) / max(0.05, uM[3].z - lo));
-  float h = (bright - 0.45) * 11.0 + clamp(c.bill, -1.0, 1.0) * 3.5 + c.wall * 10.0 + c.dome * 4.0 - c.eye * 9.0 + c.kh * 3.0;
+  float h = (bright - 0.45) * 11.0 + clamp(c.bill, -1.0, 1.0) * 3.5 + c.wall * 10.0 + c.pf * 10.0 + c.dome * 4.0 * sign(stormDomeK(c.near >= 0 ? stormP(c.near).x : 0.0)) - c.eye * 9.0 + c.kh * 3.0;
   oColor = vec4(clamp(rgb / 255.0, 0.0, 1.0), clamp(h, -9.0, 16.0));
   oDepth = vec4(0.0);
 }`;

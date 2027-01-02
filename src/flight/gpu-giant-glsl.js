@@ -14,11 +14,16 @@
 //
 // What float32 changes: the noise's hash is the same bits (uint arithmetic), its lattice coordinates a few digits shorter
 // (the noise is continuous across a cell, so that is a smaller value, never a jump), the exponential falloffs are exp()
-// not the processor's table, the spiral's turn cos and sin of 3.4 ln(r + 0.08) not its table's interpolation.
+// not the processor's table.
+//
+// What the card draws its own way (2026-12-31, the owner: the great storm "shows as a spiral... like a swirl that was just overlaid"): the storms. Not the
+// processor's wall, eye and spiral arms laid over the bands but ovals the bands flow round, each with its kind's colors, its turbulent wake and its puffs
+// (giant-storm.js STORM_GLSL; docs/giant-storms/README.md). The processor's picture keeps what it drew.
 import { NL, NI, TAPS } from './giantflow.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { G as GSCAT, HAZE } from '../render/scatter.js';
-import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, GIANT_VEC4, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY } from './gpu-giant.js';
+import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, STORM_AT, GIANT_VEC4, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY } from './gpu-giant.js';
+import { STORM_GLSL } from './giant-storm.js';
 import { GREAT_ASPECT } from './greatstorm.js';
 import { AURORA_GLSL } from './aurora.js';
 import { STREAK_GLSL, LOD_NOISE_GLSL } from './giant-lod.js';
@@ -46,6 +51,7 @@ const int MAX_F = ${MAX_F};
 const int VORT_AT = ${VORT_AT};
 const int CHAIN_AT = ${CHAIN_AT};
 const int FLASH_AT = ${FLASH_AT};
+const int STORM_AT = ${STORM_AT};
 const int GIANT_VEC4 = ${GIANT_VEC4};
 const int H_VIEW = ${HEAD.VIEW}, H_BOX = ${HEAD.BOX}, H_OC = ${HEAD.OC}, H_T0 = ${HEAD.T0}, H_T1 = ${HEAD.T1}, H_T2 = ${HEAD.T2}, H_LD = ${HEAD.LD}, H_GEO = ${HEAD.GEO};
 const int H_FLD = ${HEAD.FLD}, H_LOOK = ${HEAD.LOOK}, H_RIM = ${HEAD.RIM}, H_LIMB = ${HEAD.LIMB}, H_EDGE = ${HEAD.EDGE}, H_TROUGH = ${HEAD.TROUGH}, H_PAL = ${HEAD.PAL}, H_POL = ${HEAD.POL};
@@ -126,37 +132,8 @@ Vort vortex(int q) {
   vec4 a = uG[VORT_AT + q * 4], b = uG[VORT_AT + q * 4 + 1], c = uG[VORT_AT + q * 4 + 2], d = uG[VORT_AT + q * 4 + 3];
   return Vort(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w);
 }
-// giantflow.js greatFace: a great storm's eye, its eyewall and the sharp crests of its spiral bands (greatstorm.js bandsAt)
-void greatFace(Vort v, float dx, float dy, float r, out float eye, out float wall, out float arm, out float dome, out float core) {
-  vec4 G = uG[H_GREAT];
-  float rw = G.y, x = (r - rw) / (0.3 * rw);
-  float band = r < 1e-6 ? 0.0 : 0.5 + 0.5 * cos(G.z * atan(dy, dx) + v.sgn * G.w * log(r + 0.05)), b2 = band * band;
-  float win = smth(rw * 0.9, rw * 1.9, r) * smth(2.3, 1.0, r);
-  eye = v.eyeK * smth(G.x * 1.15, G.x * 0.6, r);
-  wall = max(exp(-x * x), 0.75 * b2 * b2 * win);
-  arm = band * win;
-  dome = 0.0;
-  core = smth(1.3, 0.8, r);
-}
-// giantflow.js vortexAt: the eye, wall, arms, dome and core at (dx, dy) widths from its middle
-void vortexAt(Vort v, float dx, float dy, out float eye, out float wall, out float arm, out float dome, out float core) {
-  float r2 = dx * dx + dy * dy;
-  if (r2 > 5.29) { eye = 0.0; wall = 0.0; arm = 0.0; dome = 0.0; core = 0.0; return; }
-  if (v.great > 0.0) { greatFace(v, dx, dy, sqrt(r2), eye, wall, arm, dome, core); return; }
-  float r = sqrt(r2), x = (r - 0.55) / 0.22;
-  eye = v.eyeK * smth(0.42, 0.06, r);
-  wall = v.wallK * exp(-x * x);
-  if (r > 0.2) {
-    float c2 = (dx * dx - dy * dy) / r2, s2 = (2.0 * dx * dy) / r2, ca = c2 * v.c2 + s2 * v.s2, sa = s2 * v.c2 - c2 * v.s2;
-    float ang = 3.4 * log(r + 0.08), cp = cos(ang), sp = sin(ang) * v.sgn;
-    arm = v.armK * (0.5 + 0.5 * (ca * cp - sa * sp)) * smth(0.2, 0.5, r) * smth(2.3, 1.1, r);
-  } else arm = 0.0;
-  dome = (1.0 - v.eyeK) * exp(-r2 * 2.2);
-  core = smth(1.3, 0.8, r);
-}
-
 // giantflow.js's grid point's values (cornerAt), here worked out where the pixel is
-struct Cn { float chi, a0, a1, bill, hv, glow, kh, vm; int near; float ndx, ndy, eye, wall, arm, dome, core; };
+struct Cn { float chi, a0, a1, bill, hv, glow, kh, vm; int near; float ndx, ndy, eye, wall, arm, dome, core, sr, pf, it; }; // (sr, pf, it: the nearest storm's fuzzed radius, its puffs and its inner arcs, giant-storm.js)
 
 // the colors by streamline at chi: the rows i and i+1 blended, floats 0-3, 4-7, 8-9 in the three vec4s
 void palAt(float chi, out vec4 p0, out vec4 p1, out vec4 p2) {
@@ -167,6 +144,15 @@ void palAt(float chi, out vec4 p0, out vec4 p1, out vec4 p2) {
   p0 = mix(texelFetch(uPal, ivec2(i, 0), 0), texelFetch(uPal, ivec2(i + 1, 0), 0), fr);
   p1 = mix(texelFetch(uPal, ivec2(i, 1), 0), texelFetch(uPal, ivec2(i + 1, 1), 0), fr);
   p2 = mix(texelFetch(uPal, ivec2(i, 2), 0), texelFetch(uPal, ivec2(i + 1, 2), 0), fr);
+}
+
+// the storms (giant-storm.js): ovals the bands flow round, their kinds' colors, wakes and puffs
+${STORM_GLSL}
+// a vortex at (E, N) of its widths (E along the ground), r its distance as the processor measures it: the card's storm's shape (no wall, eye or arms), and the core a
+// painted storm's paint is turned in (giantflow.js vortexAt's)
+void vortexAt(int q, float E, float N, float r, out float sr, out float X, out float Y, out float dome, out float ring, out float core) {
+  stormShape(vortex(q), stormP(q), E, N, sr, X, Y, dome, ring);
+  core = smth(1.3, 0.8, r);
 }
 
 /**
@@ -185,21 +171,28 @@ Cn corner(vec3 b, float kmPx, bool full) {
   float chi = t0.x + (t1.x - t0.x) * fl;
   chi += 0.018 * sin(2.0 * lon - gMer) * R * 0.6;
   // the vortices
-  float vm = 0.0, vdx = 0.0, vdy = 0.0, vr = 0.0, nr2 = 16.0, ndx = 0.0, ndy = 0.0;
+  float vm = 0.0, vdx = 0.0, vdy = 0.0, vr = 0.0, nr2 = 100.0, ndx = 0.0, ndy = 0.0, dLat = 0.0; // (the nearest within 10 of its widths, not 4: its wake runs that far, giant-storm.js)
   int vb = -1, near = -1;
   for (int q = 0; q < MAX_V; q++) {
     if (q >= gNV) break;
     Vort v = vortex(q);
-    float dx = (wrapA(lon - v.lonC) * cl) / ((v.great > 0.0 ? GREAT_ASPECT : 1.5) * v.w), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
+    float E = (wrapA(lon - v.lonC) * cl) / v.w, dx = E / (v.great > 0.0 ? GREAT_ASPECT : 1.5), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
     if (r2 < nr2) { nr2 = r2; near = q; ndx = dx; ndy = dy; }
+    // (the streamlines bent round its oval, as the flow past an obstacle: giant-storm.js stormDefl; the processor's bump, chiK, not drawn)
+    if (full) dLat += stormDefl(v, stormP(q).x, E, dy); // (the relief's taps want no label)
     if (r2 > 9.0) continue;
     float r = sqrt(r2);
-    chi += v.chiK * exp(-r2);
     float m = smth(2.6, 1.4, r);
     if (m > vm) { vm = m; vb = q; vdx = dx; vdy = dy; vr = r; }
   }
-  float eye = 0.0, wall = 0.0, arm = 0.0, dome = 0.0, core = 0.0;
-  if (near >= 0) vortexAt(vortex(near), ndx, ndy, eye, wall, arm, dome, core);
+  if (dLat != 0.0) chi += chiAt(lat + dLat) - chiAt(lat);
+  float eye = 0.0, wall = 0.0, arm = 0.5, dome = 0.0, core = 0.0, sr = 9.0, sX = 0.0, sY = 0.0, ring = 0.0, nE = 0.0;
+  if (near >= 0) {
+    Vort v = vortex(near);
+    nE = ndx * (v.great > 0.0 ? GREAT_ASPECT : 1.5);
+    vortexAt(near, nE, ndy, sqrt(nr2), sr, sX, sY, dome, ring, core);
+    if (!(v.mainK > 0.5)) core = 0.0;
+  }
   // the cat's eyes along the band edges
   float kh = 0.0;
   if (full) {
@@ -248,7 +241,8 @@ Cn corner(vec3 b, float kmPx, bool full) {
     }
     if (g1 > 0.001) {
       Vort v = vortex(vb);
-      float th = -v.om0 * exp(-vr * vr) * pa, cth = cos(th), sth = sin(th);
+      // (turned as one inside its oval and less out through its collar: the processor's exp(-r^2) turn winds the billows into a spiral over the phase's life; giant-storm.js)
+      float th = -v.om0 * 0.7 * smth(1.6, 0.7, vr) * pa, cth = cos(th), sth = sin(th);
       float qx = (vdx * cth - vdy * sth) * v.w * R * 1.5, qy = (vdx * sth + vdy * cth) * v.w * R, rr = length(vec2(qx, qy));
       float b1 = 0.0, h1 = 0.0, l = lb0;
       for (int o2 = 0; o2 < 6; o2++) {
@@ -268,25 +262,33 @@ Cn corner(vec3 b, float kmPx, bool full) {
     }
     amp0 += pw * A0 * gn; amp1 += pw * A1 * gn; warp += pw * Wp * gn; bill += pw * Bl * gn; hv += pw * Hv * gn;
   }
+  wall = 0.6 * ring; // (the storm's collar churned most: its tops' billows)
   float nr = gNrm, wk = 1.0 + 1.5 * wall;
   chi += warp * nr * 3000.0 * kx;
+  // (the storm's wake and collar: the label folded into filaments and eddies, the puffs; giant-storm.js stormTurb)
+  float pf = 0.0, it = 0.0;
+  if (full && near >= 0) {
+    Vort v = vortex(near);
+    vec4 sp = stormP(near);
+    float T, tw;
+    stormTurb(v, sp, nE, ndy, sr, sX, sY, ring, kmPx, T, tw, pf, it);
+    chi += tw * T * STORM_FOLD * stormAxes(sp.x, v.great).y * v.w * R * (t0.z + (t1.z - t0.z) * fl);
+  }
   c.chi = chi;
   c.a0 = clamp01(0.5 + amp0 * nr * 2.4); c.a1 = clamp01(0.5 + amp1 * nr * 2.6);
   c.bill = bill * nr * 1.6 * gLook.y * wk;
-  // the storm's relief for the light
+  // the storm's relief for the light: an anticyclone's dome, a dark spot's hollow (giant-storm.js), let go while the storm spans few grid cells
   float hvV = 0.0;
   if (near >= 0) {
     Vort v = vortex(near);
-    vec4 G = uG[H_GREAT];
-    float rw = v.great > 0.0 ? G.y : 0.6, ek = v.great > 0.0 ? 1.0 / (G.x * G.x) : 8.0;
-    float r = sqrt(nr2), x = (r - rw) / (rw * 0.5), res = smth(1.5, 4.0, (0.55 * v.w * R) / (kmPx * gGp));
-    if (res > 0.0) hvV = min(gRelX * k, 0.006 * v.w * R) * res * (12.0 * v.wallK * exp(-x * x) - 15.0 * v.eyeK * exp(-r * r * ek) + 5.0 * (1.0 - v.eyeK) * exp(-r * r * 2.2));
+    float res = smth(1.5, 4.0, (0.55 * v.w * R) / (kmPx * gGp));
+    if (res > 0.0) hvV = min(gRelX * k, 0.006 * v.w * R) * res * stormDomeK(stormP(near).x) * dome;
   }
   c.hv = hv * nr * gLook.y * wk + hvV;
   c.glow = 0.0;
   if (full) { vec4 p0, p1, p2; palAt(chi, p0, p1, p2); c.glow = p2.y; }
   c.kh = kh; c.vm = vm; c.near = near; c.ndx = ndx; c.ndy = ndy;
-  c.eye = eye; c.wall = wall; c.arm = arm; c.dome = dome; c.core = core;
+  c.eye = eye; c.wall = 0.0; c.arm = arm; c.dome = dome; c.core = core; c.sr = sr; c.pf = pf; c.it = it;
   return c;
 }
 
@@ -363,6 +365,8 @@ void compose(Cn c, vec3 b, float fw, float sw, float FP, out vec3 rgb, out float
   rgb += (E - rgb) * pale;
   float darkK = c.eye * 0.55 + clamp01(-st - 0.5) * 0.15 + gg * 0.22 * clamp01(c.core - c.arm * 1.6 - c.wall) * (1.0 - c.eye);
   rgb += (Tr * 0.6 - rgb) * darkK;
+  // (the storm's own colors and its puffs: giant-storm.js stormColor; a painted storm's paint stays its core)
+  rgb = stormColor(rgb, c.near, c.sr, c.pf, c.it, gk, c.core > 0.0 && (flags & F_BAKE) != 0);
   glow = c.glow; ridge = SX.z * sK;
 }
 

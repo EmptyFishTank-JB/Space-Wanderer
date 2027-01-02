@@ -106,8 +106,18 @@ function serve(req) {
   const file = path.resolve(GAME_ROOT, rel);
   if (file !== GAME_ROOT && !file.startsWith(GAME_ROOT + path.sep)) return new Response('forbidden', { status: 403 });
   if (/(^|[\\/])(electron|\.git|node_modules)([\\/]|$)/.test(path.relative(GAME_ROOT, file))) return new Response('not found', { status: 404 });
-  return fs.promises.readFile(file).then((buf) => new Response(buf, { status: 200, headers: { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream' } }),
+  return fs.promises.readFile(file).then((buf) => new Response(buf, { status: 200, headers: { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', ...isolation(rel) } }),
     () => { console.warn('app://: not found', rel); return new Response('not found', { status: 404 }); });
+}
+// The game's page cross-origin isolated (COOP same-origin, COEP require-corp: it loads nothing from other sites), so its job workers share a SharedArrayBuffer
+// (src/jobs/pool.js: a job's cancel flag read at each step); every other file says it may be used by this origin's isolated pages (CORP) and carries the
+// embedder policy (the job workers' scripts must, to start under an isolated page). The developer pages, which load other sites' files, stay as they were.
+// SW_NO_COI=1 leaves the headers off (to measure the difference).
+const COI = process.env.SW_NO_COI !== '1';
+function isolation(rel) {
+  if (!COI) return {};
+  if (rel === 'index.html') return { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' };
+  return /\.html?$/i.test(rel) ? {} : { 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' };
 }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
   '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.txt': 'text/plain', '.md': 'text/markdown', '.frag': 'text/plain', '.vert': 'text/plain', '.glsl': 'text/plain' };

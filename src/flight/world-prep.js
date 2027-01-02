@@ -8,14 +8,16 @@
 // coarse one; the drainage's carving fades in over 2.5 s when it lands (relief without rivers must not pop), and a
 // player who is low over a world gets it finished at once (settle), so the ground never changes under a landed ship.
 // Pure apart from the clock: tick() works from a scene, a camera point and a time step.
-import { hasPlates, terrainFor, peekTerrain, terrainJob, startRivers, fadeRivers, settleRivers, riversState, facesGen, facesBuilt } from './terrain.js';
+import { hasPlates, terrainFor, peekTerrain, terrainJob, startRivers, fadeRivers, settleRivers, riversState, facesGen, facesBuilt, adoptTerrain } from './terrain.js';
+import { submit, jobsAvailable } from '../jobs/pool.js';
+import { defaultVersion } from './terrain-version.js';
 import { warmSea } from './sea.js';
 import { warmGround } from './ground.js';
 import { v3, rotate, relief, solid } from './world3d.js';
 import { giantFieldJob, hasGiantField } from './giantflow.js';
 import { onSystemLeft } from '../render/resource-life.js';
 import { hullsAhead } from '../ships/index.js';
-import { bodyTexture, textureJob, plainTextureJob, hiTextureJob, dropHiTexture, dropHiTexturesExcept, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
+import { bodyTexture, textureJob, plainTextureJob, hiTextureJob, dropHiTexture, dropHiTexturesExcept, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, adoptTexture, adoptHiTexture, HI_W, HI_H } from '../render/celestial.js';
 
 /** The knobs: budgetMs a frame (more for a world the player is near: nearK), how far (in the world's radii) worlds are made ready from, how near the fine map is wanted, and when the player counts as low (settled whole). */
 export const PREP = { shipMs: 1, giantR: 1e5, giantMs: 1.5, plainK: 1e-7, plainMs: 2, seaR: 4, seaMs: 2, groundK: 4, groundMs: 2, budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
@@ -23,9 +25,60 @@ export const PREP = { shipMs: 1, giantR: 1e5, giantMs: 1.5, plainK: 1e-7, plainM
 const jobs = new Map(); // key → { gen, kind }
 const plainKept = new Set(); // (the plain worlds whose maps are made: not asked about again each frame)
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-/** What the last frames cost: the longest tick, the ticks' total, and the ticks run. */
-export const prepStats = { worst: 0, total: 0, ticks: 0, settled: 0 };
-export const resetPrepStats = () => { prepStats.worst = 0; prepStats.total = 0; prepStats.ticks = 0; prepStats.settled = 0; };
+/** What the last frames cost: the longest tick, the ticks' total, and the ticks run; and the worker jobs' results taken in (their count, and the main thread's time for it: its total and longest). */
+export const prepStats = { worst: 0, total: 0, ticks: 0, settled: 0, adopted: 0, adoptMs: 0, adoptWorst: 0 };
+export const resetPrepStats = () => { Object.assign(prepStats, { worst: 0, total: 0, ticks: 0, settled: 0, adopted: 0, adoptMs: 0, adoptWorst: 0 }); };
+
+// ---- the job workers' way (src/jobs/pool.js, src/jobs/world-jobs.js; docs/engine/workers.md) ----
+// Where there are module workers, a plate world's base (plates, faces, drainage, base map), its fine map and a plain world's map are made there, every world in reach
+// at once (nearest first: the job's priority), and taken in when they come back (terrain.js adoptTerrain, celestial.js adoptTexture / adoptHiTexture: the same bytes
+// as the slices here make). The slices stay: where there are no workers, for a world whose job failed, and for settling (a low world made whole now).
+let prepWorkers = true;
+/** Worker jobs on or off (off: everything sliced here, as before). */
+export function setPrepWorkers(on) { prepWorkers = !!on; }
+const useWorkers = () => prepWorkers && jobsAvailable();
+const mainOnly = new Set(); // (worlds whose worker job failed: theirs is made here)
+/**
+ * The plates and faces of a system's plate worlds sent for at once, from their records (a jump's destination, as soon as its system is known: continuum.js
+ * destinationJob, before systemScene, which reads the heights of some of them and would build their plates here). records: the system's bodies (space/system.js);
+ * texSeed: the scene's (world3d.js systemScene: strHash of the system's id). Returns ready() (all in, or not coming: a failed job), or null where there are no workers.
+ */
+export function prefetchPlates(records, texSeed) {
+  if (!useWorkers()) return null;
+  const want = [];
+  for (const b of records || []) {
+    if (!b || !hasPlates(b) || peekTerrain(b, texSeed)) continue;
+    const key = `${texSeed}:${b.id}`, pk = `${key}:plates`;
+    if (mainOnly.has(key)) continue;
+    want.push(b);
+    if (!jobs.has(pk) && !jobs.has(key)) postJob(pk, 'world-plates', b, texSeed, { priority: -2e5, affinity: key }, (P) => { adoptTerrain(b, texSeed, P); jobs.delete(pk); });
+  }
+  return () => want.every((b) => peekTerrain(b, texSeed) || !jobs.has(`${texSeed}:${b.id}:plates`));
+}
+/** Whether a world's base is all made on this thread: its plates, faces, drainage (landed) and base map. */
+function builtHere(b, ts) { const P = peekTerrain(b, ts); if (!P || !facesBuilt(P) || !textureReady(b, ts)) return false; const st = riversState(P); return st === 'none' || st === 'ready' || st === 'fading'; }
+/** A job let go: a worker's is cancelled. */
+function dropJob(key) { const j = jobs.get(key); if (j && j.h) j.h.cancel(); return jobs.delete(key); }
+/** A job posted to the workers: its entry, or null (no workers: the caller slices it here). take(result) runs when it comes back, if the entry is still the one kept. */
+function postJob(key, kind, b, sysSeed, opts, take) {
+  const h = submit(kind, { b, sysSeed, tv: defaultVersion() }, opts);
+  if (!h) return null;
+  const job = { kind: kind === 'world-base' ? 'base' : kind, h, worker: true };
+  jobs.set(key, job);
+  h.promise.then((r) => {
+    if (jobs.get(key) !== job) return;
+    job.h = null;
+    const t0 = now();
+    take(r, job);
+    const ms = now() - t0;
+    prepStats.adopted++; prepStats.adoptMs += ms; prepStats.adoptWorst = Math.max(prepStats.adoptWorst, ms);
+  }, (e) => {
+    if (jobs.get(key) !== job) return;
+    jobs.delete(key);
+    if (!(e && e.cancelled)) mainOnly.add(key.replace(/:(hi|plain|plates)$/, '')); // (it failed there: made here from now on)
+  });
+  return job;
+}
 
 /** The game turns the lazy maps on (a plate world's texture asked for before it's ready is a coarse stand-in, the real one built here). */
 export function enableWorldPrep(on = true) { setLazyTextures(on); }
@@ -71,7 +124,22 @@ export function prepTick(scene, camP, dt, opts = {}) {
   // then the jobs, the nearest world's first, until the frame's budget is spent
   let hiHeld = 0;
   const end = t0 + budget * (cand.length && cand[0].dR < 6 ? PREP.nearK : 1);
+  const wk = useWorkers();
   for (const c of cand) {
+    if (wk && !mainOnly.has(c.key) && !(jobs.get(c.key) && jobs.get(c.key).gen)) { // (the workers' way: every world in reach posted at once; nothing here spends the frame)
+      const b = c.body.b, ts = c.body.texSeed;
+      let job = jobs.get(c.key);
+      if (!job && builtHere(b, ts)) { job = { kind: 'base', done: true }; jobs.set(c.key, job); } // (made here already, as by a settle: nothing to post)
+      if (!job && !peekTerrain(b, ts)) { const pk = `${c.key}:plates`; if (!jobs.has(pk)) postJob(pk, 'world-plates', b, ts, { priority: c.pri - 1e5, affinity: c.key }, (P) => { adoptTerrain(b, ts, P); jobs.delete(pk); }); } // (the plates and faces first, quick: the renderer's first look at the world (its coarse map, its heights) reads them, and would build them here)
+      if (!job) job = postJob(c.key, 'world-base', b, ts, { priority: c.pri, affinity: c.key }, (r, jb) => { if (r) { adoptTerrain(b, ts, r.P); adoptTexture(b, ts, r.t); } jb.done = true; });
+      else if (job.h) job.h.setPriority(c.pri);
+      if (job && job.done && textureReady(b, ts) && !hiReady(b, ts) && (c.dR < PREP.hiR || (c.body.id === opts.targetId && c.dR < PREP.hiTargetR)) && hiHeld < PREP.maxHi) {
+        hiHeld++;
+        const hk = `${c.key}:hi`;
+        if (!jobs.has(hk)) postJob(hk, 'world-hi', b, ts, { priority: c.pri, affinity: c.key }, (hi) => { adoptHiTexture(b, ts, hi); jobs.delete(hk); });
+      }
+      if (job) continue;
+    }
     if (now() >= end) break;
     let job = jobs.get(c.key);
     if (!job) { job = { gen: baseJob(c.body.b, c.body.texSeed), kind: 'base' }; jobs.set(c.key, job); }
@@ -105,8 +173,19 @@ export function prepTick(scene, camP, dt, opts = {}) {
   }
   if (plain.length) {
     plain.sort((p, q) => q[0] - p[0]);
-    for (const [, body] of plain) {
+    if (wk) { // (the workers' way: all of them posted, the biggest first)
+      plain.forEach(([, body], i) => {
+        const key = `${keyOf(body)}:plain`;
+        if (mainOnly.has(keyOf(body))) return;
+        out.pending++;
+        if (jobs.has(key)) return;
+        const b = body.b, ts = body.texSeed;
+        postJob(key, 'plain-tex', b, ts, { priority: 0.5 + i * 0.01 }, (t) => { if (t) adoptTexture(b, ts, t); plainKept.add(keyOf(body)); jobs.delete(key); });
+      });
+    }
+    if (!wk || plain.some(([, body]) => mainOnly.has(keyOf(body)))) for (const [, body] of plain) {
       const key = `${keyOf(body)}:plain`;
+      if (wk && !mainOnly.has(keyOf(body))) continue;
       let job = jobs.get(key);
       if (!job) { const g = plainTextureJob(body.b, body.texSeed); if (!g) { plainKept.add(keyOf(body)); continue; } job = { gen: g, kind: 'plain' }; jobs.set(key, job); }
       out.pending++;
@@ -143,7 +222,7 @@ export function prepTick(scene, camP, dt, opts = {}) {
   for (const body of scene.bodies) {
     if (!ok(body)) continue;
     const dR = Math.hypot(camP[0] - body.c[0], camP[1] - body.c[1], camP[2] - body.c[2]) / body.R;
-    if (dR > PREP.hiDropR) { if (dropHiTexture(body.b, body.texSeed)) jobs.delete(`${keyOf(body)}:hi`); }
+    if (dR > PREP.hiDropR) { if (dropHiTexture(body.b, body.texSeed)) dropJob(`${keyOf(body)}:hi`); else if (jobs.get(`${keyOf(body)}:hi`)?.h) dropJob(`${keyOf(body)}:hi`); }
   }
   for (const c of cand) { const j = jobs.get(c.key); if (!j || !j.done) out.pending++; if (jobs.has(`${c.key}:hi`)) out.pending++; }
   out.ms = now() - t0;
@@ -161,7 +240,7 @@ export function leaveWorlds(scene) {
   const keep = new Set(), bodies = (scene && scene.bodies) || [];
   for (const b of bodies) if (b.b && b.texSeed !== undefined) keep.add(keyOf(b));
   let n = 0;
-  for (const k of [...jobs.keys()]) if (!keep.has(k.replace(/:(hi|plain)$/, ''))) { jobs.delete(k); n++; }
+  for (const k of [...jobs.keys()]) if (!keep.has(k.replace(/:(hi|plain|plates)$/, ''))) { dropJob(k); n++; }
   for (const k of [...plainKept]) if (!keep.has(k)) plainKept.delete(k);
   return { jobs: n, hi: dropHiTexturesExcept(bodies) };
 }
@@ -186,7 +265,7 @@ export function settleWorld(body, P = terrainFor(body.b, body.texSeed)) {
   if (!facesBuilt(P)) { for (const _ of facesGen(P)); did = true; }
   if (st === 'idle' || st === 'building' || st === 'fading') { settleRivers(P); did = true; }
   if (!textureReady(body.b, body.texSeed)) { textureNow(body.b, body.texSeed); did = true; }
-  jobs.delete(keyOf(body));
+  dropJob(keyOf(body)); // (a worker's job for it, still out, is let go: what it would bring is made here now)
   if (did) prepStats.settled++;
   return did;
 }
