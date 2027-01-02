@@ -4,6 +4,10 @@
 //   -> <out>/<name>-before.png, <name>-after.png (960 x 540: the 320 x 180 picture three times up), <name>-pair.png (the two cells side by side, 1X), and with --debug <name>-view.png and
 //      <name>-resolve.png (the reflected view and the resolve's texture: premultiplied, black where nothing is reflected); --times: each viewpoint's frame time (ms, median of 7, the card
 //      finished each frame) with the reflections off, low and high, and the reflection's numbers (stats.reflect). Every picture prints the frame's syncs and readbacks (none wanted).
+//   --times options: --frames N (timed frames a level, 30), --warm N (frames drawn first at each level and not timed, 12: a pass's first draws ask the card for errors, which waits on it, and
+//      its caches fill), --levels off,high (the levels, off,low,high by default), --parts (the section timer: processor and card time of the reflected view's parts, its ground, its models,
+//      the rest of it, the resolve, and the main view's ground and models; the card's by EXT_disjoint_timer_query_webgl2 where the browser has it, read once ready: nothing waits on the card).
+//      Each level prints the frame's median, p90, p99, worst and frames over 16.7 ms, the processor's median (before the card is waited for) and the reflection's processor time.
 // Names: pill, hover, station, station-night, coast, sunset, lake (all, by default).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,7 +19,8 @@ import { decodePng, encodePng } from './png.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const OUT = path.resolve(ROOT, opt('--out', 'docs/water-reflect')), SCALE = Number(opt('--scale', '1')), LEVEL = opt('--level', 'high'), DEBUG = args.includes('--debug'), TIMES = args.includes('--times');
-const names = args.filter((a, i) => !a.startsWith('--') && !['--out', '--scale', '--level'].includes(args[i - 1]));
+const FRAMES = Number(opt('--frames', '30')), WARM = Number(opt('--warm', '12')), LEVELS = opt('--levels', 'off,low,high').split(','), PARTS = args.includes('--parts');
+const names = args.filter((a, i) => !a.startsWith('--') && !['--out', '--scale', '--level', '--frames', '--warm', '--levels'].includes(args[i - 1]));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.webmanifest': 'application/json' };
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
@@ -56,8 +61,14 @@ try {
   for (const name of list) {
     if (TIMES) {
       const t = {};
-      for (const level of ['off', 'low', 'high']) { const r = await page.evaluate(([n, s, level]) => window.waterReflect.render(n, { s, k: 1, n: 7, level }), [name, SCALE, level]); t[level] = r.ms; line(name, level, r); }
-      console.log(`${name.padEnd(14)} frame ms off ${t.off}, low ${t.low} (+${(t.low - t.off).toFixed(1)}), high ${t.high} (+${(t.high - t.off).toFixed(1)})`);
+      for (const level of LEVELS) {
+        const r = await page.evaluate(([n, s, level, frames, warm, parts]) => window.waterReflect.render(n, { s, k: 1, n: frames, warm, level, parts }), [name, SCALE, level, FRAMES, WARM, PARTS]);
+        t[level] = r.frame.median; line(name, level, r);
+        console.log(`${name.padEnd(14)} ${level.padEnd(6)} frame ${JSON.stringify(r.frame)}  cpu ${r.cpuMs} ms  reflect.ms ${JSON.stringify(r.reflectMs)}${r.partsCpu ? `  parts cpu ${JSON.stringify(r.partsCpu)}` : ''}`);
+      }
+      const d = (l) => (t[l] == null ? '' : `, ${l} ${t[l]} (${t[l] - t.off >= 0 ? '+' : ''}${(t[l] - t.off).toFixed(1)})`);
+      console.log(`${name.padEnd(14)} frame ms (median of ${FRAMES} after ${WARM} warm) off ${t.off}${d('low')}${d('high')}`);
+      if (PARTS) { await page.waitForTimeout(400); const cp = await page.evaluate(() => window.waterReflect.cardParts()); console.log(`${name.padEnd(14)} card parts ms (medians, EXT_disjoint_timer_query_webgl2): ${cp ? JSON.stringify(cp) : 'n/a here'}`); }
       continue;
     }
     // (the viewpoint drawn a few times first, a second apart: the models' meshes and the ground's tables sent, the built models loaded, so both pictures show the same things)

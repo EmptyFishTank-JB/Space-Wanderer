@@ -14,7 +14,8 @@ import { skyFor } from '../src/render/sky.js';
 import { dirOf as geoDir } from '../src/flight/geo.js';
 import { regionsOf, dirOf as lakeDir, edgeM } from '../src/flight/lakes.js';
 import { diveSite } from '../src/flight/divedev.js';
-import { REFLECT_FORCE, reflectCapture } from '../src/flight/water-reflect-view.js';
+import { REFLECT_FORCE, reflectCapture, reflectState, gpuReflect } from '../src/flight/water-reflect-view.js';
+import { createSectionTimer, summarize } from '../src/bench/section-timer.js';
 
 const POST = { fog: false, shafts: false, dof: 0, shadows: true, detail: true, gpu: true, sea: true, ground: true, frame: true, raceFx: true, tone: 'filmic', planetshine: true, cloud3d: 'sheet' };
 const SYS = 'mw1:-1.0.0.11';
@@ -121,28 +122,61 @@ export async function install() {
       return { body, mt: t.mt, sun: t.e, models: [model(body, F, [70, 25, 10], 1.2, { mesh: 'courser' })], cam: cam(body, F, [0, 0, 4], [150, 0, 6]) };
     },
   };
-  let last = null;
-  /** A viewpoint drawn n times at render scale s with the reflections at `level` ('off', 'low', 'high'); the picture k times up. ms: the median of the draws, the card finished each. */
-  function render(name, { s = 1, k = 3, n = 3, level = 'high', post = {}, debug = false } = {}) {
+  let last = null, timer = null;
+  const cardFrames = [];
+  /** The section timer (src/bench/section-timer.js: processor and card time per part, the card's read only once ready), made once; the reflection's parts wrapped as they exist. */
+  function sections() {
+    if (!timer) timer = createSectionTimer({ gl: gpuDevice().gl });
+    const own = (obj, m, name) => { if (!obj || typeof obj[m] !== 'function' || (Object.prototype.hasOwnProperty.call(obj, m) && obj[m].__sectionOf)) return; obj[m] = obj[m]; timer.wrap(obj, m, name); }; // (an own copy of the method first: wrap takes own methods only)
+    const st = reflectState(), Vw = st.view, G = gpuReflect();
+    own(Vw, 'render', 'reflect.other'); own(Vw, 'ground', 'reflect.ground'); own(Vw, 'sceneOnCard', 'reflect.models'); own(Vw, 'wxFrame', 'reflect.other'); own(G, 'resolve', 'reflect.resolve');
+    own(gp, 'ground', 'main.ground'); own(gp, 'sceneOnCard', 'main.models');
+    return timer;
+  }
+  const q = (a, p) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
+  /** Frame-time numbers of a list (ms): median, p90, p99, worst, and how many past 16.7 ms. */
+  const statsOf = (a) => ({ median: +q(a, 0.5).toFixed(2), p90: +q(a, 0.9).toFixed(2), p99: +q(a, 0.99).toFixed(2), max: +Math.max(0, ...a).toFixed(2), over16: a.filter((x) => x > 16.7).length, n: a.length });
+  /**
+   * A viewpoint drawn n times at render scale s with the reflections at `level` ('off', 'low', 'high'); the picture k times up. ms: the median of the draws, the card finished each.
+   * warm: frames drawn first and not timed (the passes' first draws ask the card for errors and their caches fill: not the steady cost); parts: the section timer on (per part
+   * processor times per frame here, the card's later from cardParts()).
+   */
+  function render(name, { s = 1, k = 3, n = 3, warm = 0, level = 'high', post = {}, debug = false, parts = false } = {}) {
     const V = SHOTS[name](), c = canvas(s);
     sc.mt = V.mt; advance(sc, V.mt);
     REFLECT_FORCE.level = level;
-    const T = [];
+    const T = [], C = [], R = [], P = [];
+    const frame = () => gp.render(c.getContext('2d'), { scene: sc, sky, cam: V.cam, t: 12.5, orbits: false, models: V.models, craft: null, rocks: [], lamps: [], figures: false, post: { ...POST, ...post } }, s);
     try {
+      for (let i = 0; i < warm; i++) { frame(); gpuDevice().gl.finish(); }
+      const Tm = parts ? sections() : null;
       for (let i = 0; i < n; i++) {
         const t0 = performance.now();
-        gp.render(c.getContext('2d'), { scene: sc, sky, cam: V.cam, t: 12.5, orbits: false, models: V.models, craft: null, rocks: [], lamps: [], figures: false, post: { ...POST, ...post } }, s);
+        if (Tm) Tm.beginFrame({ name, level, i });
+        frame();
+        if (Tm) P.push(Tm.endFrame().cpu);
+        C.push(performance.now() - t0); // (the processor's time for the frame, before the card is waited for)
         gpuDevice().gl.finish();
         T.push(performance.now() - t0);
+        R.push(gp.stats.reflect ? gp.stats.reflect.ms : 0);
       }
     } finally { REFLECT_FORCE.level = undefined; }
-    T.sort((a, b) => a - b);
     const big = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
     drawPicture(big.getContext('2d'), c, big.width, big.height, 0, 0, 'pixel');
     const F = gp.stats.gpuFrame || {};
     last = { name, level };
-    return { url: big.toDataURL('image/png'), ms: +T[T.length >> 1].toFixed(1), msAll: T.map((x) => +x.toFixed(1)), syncs: F.syncs || [], readbacks: F.readbacks ?? null, uploads: F.uploads ?? null, reflect: gp.stats.reflect, sea: gp.stats.gpuSea && { ok: gp.stats.gpuSea.ok, reason: gp.stats.gpuSea.reason }, lakes: gp.stats.gpuLakes, ground: !!(gp.stats.gpuGround && gp.stats.gpuGround.ok), sunDeg: +V.sun.toFixed(1), debug: debug ? reflectCapture() : null };
+    const partsCpu = P.length ? Object.fromEntries(Object.entries(summarize(P)).map(([k2, v]) => [k2, +v.median.toFixed(3)])) : null;
+    return { url: big.toDataURL('image/png'), ms: +q(T, 0.5).toFixed(1), frame: statsOf(T), cpuMs: +q(C, 0.5).toFixed(2), cpu: statsOf(C), reflectMs: statsOf(R), partsCpu, main: Object.fromEntries(Object.entries(gp.stats).filter(([, v]) => typeof v === 'number').map(([k2, v]) => [k2, +v.toFixed(2)])), msAll: T.map((x) => +x.toFixed(1)), syncs: F.syncs || [], readbacks: F.readbacks ?? null, uploads: F.uploads ?? null, reflect: gp.stats.reflect, sea: gp.stats.gpuSea && { ok: gp.stats.gpuSea.ok, reason: gp.stats.gpuSea.reason }, lakes: gp.stats.gpuLakes, ground: !!(gp.stats.gpuGround && gp.stats.gpuGround.ok), sunDeg: +V.sun.toFixed(1), debug: debug ? reflectCapture() : null };
   }
-  window.waterReflect = { render, names: Object.keys(SHOTS), last: () => last };
+  /** The card's times per part (ms, medians) of the frames drawn with parts on whose queries are in, by viewpoint and level; null where the card can't time (no EXT_disjoint_timer_query_webgl2). */
+  function cardParts() {
+    if (!timer || !timer.available) return null;
+    for (const f of timer.poll()) cardFrames.push(f);
+    const by = {};
+    for (const f of cardFrames) { const key = `${f.tag.name}|${f.tag.level}`; (by[key] ||= []).push({ ...f.card, total: f.total }); }
+    cardFrames.length = 0;
+    return Object.fromEntries(Object.entries(by).map(([key, L]) => [key, Object.fromEntries(Object.entries(summarize(L)).map(([k2, v]) => [k2, +v.median.toFixed(3)]))]));
+  }
+  window.waterReflect = { render, cardParts, names: Object.keys(SHOTS), last: () => last };
   window.wrReady = true;
 }
