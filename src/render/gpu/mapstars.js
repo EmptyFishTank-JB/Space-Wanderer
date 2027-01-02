@@ -13,6 +13,7 @@
 // The processor still works out where the stars are on the screen (the pick, the sight's snap, the names and the marks need that, and the
 // card is never read back), but only that: one lean pass with no drawing in it (galmw.js).
 import { GEO_FS } from './mapgeo-glsl.js';
+import { buildProgram } from './shader-build.js';
 
 /** Floats a slot holds: A = (x, y, z relative to the origin, R ly), B = (aura sigma at a dot, aura strength, glint flare n, flags), C = (r, g, b 0..1, brightness). */
 export const SLOT = 12;
@@ -115,12 +116,6 @@ export function slotRuns(list) {
   const v = Int32Array.from(list).sort(), out = [];
   for (let i = 0; i < v.length; i++) { const x = v[i]; if (out.length && x <= out[out.length - 1]) { if (x === out[out.length - 1]) out[out.length - 1] = x + 1; continue; } out.push(x, x + 1); }
   return out;
-}
-function compile(gl, type, src) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src); gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the map stars' shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
 }
 
 /**
@@ -274,11 +269,7 @@ export class StarDeck {
   init(m) {
     const gl = (this.gl = m.gl);
     this.gen = m.generation;
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, STARS_VS));
-    gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, STARS_FS));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the map stars' shader: ${gl.getProgramInfoLog(prog)}`);
+    const prog = buildProgram(gl, STARS_VS, STARS_FS, `the map stars' shader`, { lostOk: true }); // (the warm-up's kicked program where it kicked one: shader-build.js)
     const U = (n) => gl.getUniformLocation(prog, n);
     const P = (this.p = { prog, vao: gl.createVertexArray(), fb: gl.createBuffer(), kb: gl.createBuffer(), cap: -1,
       u: { size: U('uSize'), sc: U('uS'), e: U('uE'), f: U('uF'), r: U('uR'), u: U('uU'), view: U('uView'), win: U('uWin'), ras: U('uRas') } });

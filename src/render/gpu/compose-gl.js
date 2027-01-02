@@ -22,6 +22,7 @@
 // path stays). Importable in Node: nothing runs on load.
 import { gpuDevice, gpuMade, onWarm } from './context.js';
 import { frameOf, GpuFrame, withZ, UPLOAD_UNIT } from './frame.js';
+import { buildProgram } from './shader-build.js';
 import { quantTables } from '../post.js';
 import { TONE, shoulderS } from '../tone.js';
 import { GRADE_PIVOT, EXPO_KNEE } from '../grade.js';
@@ -263,19 +264,7 @@ void main() {
 }`;
 
 export function build(gl, vs, fs, mode, what) {
-  const sh = (type, src) => {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, withZ(src, mode));
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the frame's ${what} shader: ${gl.getShaderInfoLog(s)}`);
-    return s;
-  };
-  const p = gl.createProgram();
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the frame's ${what} shader: ${gl.getProgramInfoLog(p)}`);
-  return p;
+  return buildProgram(gl, withZ(vs, mode), withZ(fs, mode), `the frame's ${what} shader`); // (the warm-up's kicked program where it kicked one: shader-build.js)
 }
 
 /**

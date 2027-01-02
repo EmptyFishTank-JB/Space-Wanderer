@@ -4,25 +4,15 @@
 //   drawSmoke: an instanced quad a puff, 12 puffs on each stack of the city's industrial yard, each puff placed by the vertex shader from the clock (no per-frame data but a few uniforms), alpha-blended, lit by the star.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { NEAR } from '../walk/raster.js';
 import { LIGHTS_VS, LIGHTS_FS, LIGHTS_MAX, SMOKE_VS, SMOKE_FS, SMOKE_N, SMOKE_LIFE } from './gpu-lights-glsl.js';
 import { FLAG } from '../city/gen.js';
 import { glError } from '../render/gpu/gl-check.js';
 
 const BLOCK_FLOATS = (LIGHTS_MAX * 4 + 8) * 4, UNIT_C = 5, UNIT_Z = 4, UBO_AT = 2;
-function compile(gl, type, src, mode, what) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the ${what} shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
 function program(gl, vs, fs, mode, what) {
-  const p = gl.createProgram();
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs, mode, what)); gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs, mode, what));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the ${what} shader: ${gl.getProgramInfoLog(p)}`);
-  return p;
+  return buildProgram(gl, withZ(vs, mode), withZ(fs, mode), `the ${what} shader`); // (the warm-up's kicked program where it kicked one: shader-build.js)
 }
 const locs = (gl, p, names) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
 

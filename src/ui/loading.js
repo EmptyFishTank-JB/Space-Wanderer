@@ -28,6 +28,8 @@ export const STUDIO = 'EMPTYFISHTANK', TITLE = 'DEEP-SPACE WANDERER';
 export const MIN_MS = { card: 900, software: 500 };
 /** How long the full bar stays up before it hands over (ms). */
 export const HOLD_MS = 250;
+/** How long a frame may spend finding and kicking items' programs ahead of their turns (ms; at least one a frame): the screen is up, and an item kicked late builds late. */
+export const PREFETCH_MS = 20;
 /** The record of a warm-up that ran to its end on this machine (localStorage), what makes a later start skippable. */
 export const RECORD_KEY = 'space-wanderer.loadingDone';
 
@@ -117,7 +119,8 @@ export function wasWarmed(store, key) {
 /**
  * The controller: what the app asks each frame. deps (each has its game default, given by src/main.js; the tests give stand-ins):
  *   warmState()    context.js gpuWarmState
- *   list           warm-list.js WARM_LIST; warmItem(item, env) its stepper
+ *   list           warm-list.js WARM_LIST; warmItem(item, env, { pre }) its stepper; prefetchItem(item, env, pre) (optional) an item's programs kicked ahead of its turn, from the first frames of
+ *                  the card's warm-up on (as many a frame as fit in PREFETCH_MS); dropPrefetched(pre, keep) (optional) the ones kicked for items that turned out not wanted, deleted
  *   store          localStorage (the record of a finished warm-up)
  *   cardKey(r)     the record's key for a renderer answer (its card and the game's build)
  *   search         the page's query
@@ -146,11 +149,23 @@ export class LoadingScreen {
       if (!this.plan.warm.final) this.software = softwareNow && (this.d.warmState().state === 'idle');
       this.plan.setWarm(this.d.warmState(), this.software);
       if (!this.plan.itemsKnown) this.plan.expect(this.d.list.filter((it) => it.wanted({ renderer: { path: 'gpu', softwareGpu: !!r.softwareGpu }, search: this.d.search || '' })).length);
+      // (the items' programs kicked from the card's first warm-up frames on, while the card's own passes build: the browser builds them all side by side, and an item's turn then finds them
+      // built. They used to be kicked only once the card's warm-up was over, one a frame, so they built after it: round 3, docs/engine/d3d-shaders.md. As wanted on the card: the warm-up's answer is
+      // 'preparing' until it is done)
+      if (!this.preQ && this.d.prefetchItem && !softwareNow && !this.plan.itemsKnown) {
+        const envPre = { renderer: { path: 'gpu', softwareGpu: !!r.softwareGpu }, search: this.d.search || '' };
+        this.pre = new Map(); this.envPre = envPre;
+        this.preQ = this.d.list.filter((it) => { try { return it.wanted(envPre); } catch { return false; } });
+      }
+      if (this.preQ && !this.plan.itemsKnown) this.prefetchSome(this.envPre, PREFETCH_MS);
       if (this.plan.warm.final && !this.plan.itemsKnown) {
         const env = { renderer: r, search: this.d.search || '' };
         this.queue = this.d.list.filter((it) => { try { return it.wanted(env); } catch { return false; } });
         this.plan.setItems(this.queue.map((it) => it.id));
         this.env = env;
+        if (!this.pre) this.pre = new Map();
+        if (this.d.dropPrefetched) this.d.dropPrefetched(this.pre, new Set(this.queue)); // (kicked for an item not wanted after all: a pass the warm-up left on the processor)
+        this.preQ = this.preQ ? this.preQ.filter((it) => this.queue.includes(it) && it !== this.queue[0]) : this.queue.slice(1); // (the items after the first, kicked early: docs/engine/d3d-shaders.md)
         if (!this.canSkip && !this.software) this.canSkip = wasWarmed(this.d.store, this.d.cardKey(r));
       }
       if (this.plan.itemsKnown) this.stepItems(now, budgetMs);
@@ -169,22 +184,33 @@ export class LoadingScreen {
   /** The listed items, stepped within the frame's budget: an item's yield (a build being polled) gives the frame back. */
   stepItems(now, budgetMs) {
     const t0 = this.d.clock ? this.d.clock() : now;
+    this.prefetchSome(this.env, PREFETCH_MS);
     for (let guard = 0; guard < 64; guard++) {
       if (!this.item) {
         const next = this.queue.shift();
         if (!next) return;
-        this.item = { it: next, gen: this.d.warmItem(next, this.env), t0: this.d.clock ? this.d.clock() : now };
+        this.item = { it: next, gen: this.d.warmItem(next, this.env, { pre: this.pre }), t0: this.d.clock ? this.d.clock() : now };
         this.label = `${next.kind === 'tables' ? 'TABLES' : 'SHADERS'} · ${next.name}`;
       }
       let step;
       try { step = this.item.gen.next(); } catch { step = { done: true, value: 'failed' }; }
       if (!step.done) return; // (polling a build: the frame back)
       const ms = (this.d.clock ? this.d.clock() : now) - this.item.t0;
-      this.results.push({ id: this.item.it.id, result: step.value || 'done', ms: Math.round(ms * 10) / 10 });
+      this.results.push({ id: this.item.it.id, result: step.value || 'done', ms: Math.round(ms * 10) / 10, at: Math.round(this.item.t0 - (this.t0 ?? this.item.t0)) }); // (at: when it began, ms after the screen came up)
       this.plan.finish(this.item.it.id, step.value || 'done');
       this.item = null;
       if (this.d.clock && this.d.clock() - t0 >= budgetMs) return;
       if (!this.d.clock) return; // (no clock: an item a frame)
+    }
+  }
+  /** Items' programs kicked ahead of their turns: at least one a frame, more while the frame's PREFETCH_MS last (with no clock, one). Only items still to come (one done or in hand kicks nothing). */
+  prefetchSome(env, budgetMs) {
+    if (!this.d.prefetchItem || !this.preQ) return;
+    const t0 = this.d.clock ? this.d.clock() : 0;
+    while (this.preQ.length) {
+      const it = this.preQ.shift();
+      if (!this.queue || this.queue.includes(it)) this.d.prefetchItem(it, env, this.pre);
+      if (!this.d.clock || this.d.clock() - t0 >= budgetMs) return;
     }
   }
   /** A finished warm-up noted for this card and build (not on the processor: there is nothing to skip). */
