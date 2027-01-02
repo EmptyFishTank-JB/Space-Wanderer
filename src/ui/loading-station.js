@@ -48,7 +48,7 @@ export class LoadingStation {
     const t0 = performance.now(), x = this.cache.getContext('2d');
     x.fillStyle = '#000'; x.fillRect(0, 0, PW, PH);
     this.R.render(x, { scene: S.scene, sky: this.sky, cam: S.base, t, wt: t * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], beams: [], rounds: [], impacts: [], booms: [], frameToWorld: (d) => d,
-      post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu, planetshine: gfx('planetshine') } }, 1);
+      post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu, planetshine: gfx('planetshine'), skyLight: gfx('skyLight') } }, 1);
     if (gpu) this.onCard = true;
     this.at = t; this.ms = this.ms ? this.ms * 0.8 + (performance.now() - t0) * 0.2 : performance.now() - t0;
   }

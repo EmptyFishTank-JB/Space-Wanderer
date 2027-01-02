@@ -2,6 +2,7 @@
 // frame loop. Reads the live sim (never writes it), asks the director which
 // feed to show, and blits at the largest whole-number scale that fits.
 import { uploadFrame } from './gpu/upload-queue.js';
+import { residency } from './gpu/residency.js';
 import { W, H, PPM, rect, text, textWidth, setPictureWidth, W_BASE } from './gfx.js';
 import { Director, interestingRooms, EVA } from './director.js';
 import { spaceView } from './spaceview.js';
@@ -19,7 +20,8 @@ import { speedPost, radialBlur, speedPostOn } from './speedpost.js';
 import { frameBegin, frameEnd, noteReadback, cpuContext } from './gpu/readback-watch.js';
 /** Frames in a row the card's frame may leave the picture's effects undone before the picture moves to a canvas kept in memory for the processor to do them (app.js frame). */
 export const CARD_MISS_FRAMES = 3;
-import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk } from './graphics.js';
+import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk, scaleOut, upPlan } from './graphics.js';
+import { taaPlan, upScaleOf } from './taa.js';
 import { gpuDecide, gpuFrameWanted, frameState, gpuFrameTook } from './gpu/context.js';
 import { gpuPost } from './gpu/post-gl.js';
 import { drawDevice } from './gpu/device-canvas.js';
@@ -92,7 +94,7 @@ export class TerrariumRenderer {
   }
   /** The render scale the HUD's grid follows: the one set (capped to what the screen has), or under AUTO a fixed one (2 at most), so the HUD never reflows as AUTO moves. */
   hudScale() {
-    const cap = Math.max(1, this.canvas.width / W), set = gfx('renderScale');
+    const cap = Math.max(1, this.canvas.width / W), set = scaleOut(); // (an upscale's: its output scale)
     return Math.min(set === 'auto' ? 2 : set, cap);
   }
   /** The layer's canvas, at the size the layout says (made again when that changes). */
@@ -239,16 +241,17 @@ export class TerrariumRenderer {
 
   frame() {
     uploadFrame(); // (the card's uploads: a new frame's budget, src/render/gpu/upload-queue.js)
+    residency.frame(); // (the card's residency: what was not used for long, past the budgets, let go: src/render/gpu/residency.js)
     const nowMs0 = performance.now(), now = nowMs0 / 1000;
     const dt = this.last === null ? 0 : Math.min(0.1, now - this.last);
     this.last = now;
     const state = this.runner.state;
-    if (this.runner.catchingUp) return; // still catching up: the screen stays dark
     // walking or flying started or stopped, with FILL SCREEN: the picture's width follows
     if (UI.screenFit() === 'fill' && (W !== W_BASE) !== !!(this.walk && this.walk.on) && innerWidth / innerHeight > W_BASE / H + 0.01) this.resize();
     pad.poll();
     // the loading screen (src/ui/loading.js): up until the card's warm-up and the listed passes are ready, drawn instead of the game (the game held under it)
     if (this.loading && this.loading.shown) { this.loadingFrame(nowMs0); return; }
+    if (this.runner.catchingUp) return; // still catching up: the screen stays dark (the loading screen above is drawn meanwhile: the catch-up runs on a job worker, src/jobs/sim-jobs.js)
     if (pad.justConnected) { pad.justConnected = false; if (this.walk) this.walk.say(`Controller connected. ${this.walk.on ? '' : 'Start to walk the ship'}`, 4); }
     if (pad.notice && this.walk) { this.walk.say(pad.notice, 6); pad.notice = null; } // (a pad whose layout isn't the standard one: say so once; the Controls and Options say more)
     if (this.walk && !this.walk.on && pad.tap(BTN.START)) { pad.consume(BTN.START); this.walk.enter(state); } // from the cameras, Start walks the ship
@@ -274,9 +277,14 @@ export class TerrariumRenderer {
     // (never finer than the screen has pixels for: a picture bigger than the canvas only costs, and scaling it down
     // unevenly makes it worse)
     // (AUTO doesn't move while a picture's held: the frames it would go by aren't being drawn)
-    const cap = Math.max(1, this.canvas.width / W), set = gfx('renderScale'), rs = Math.min(set === 'auto' ? (this.holding ? gfxLive.scale : this.autoPick()) : set, cap), ss = gfx('aa') === 'ssaa' ? Math.min(4, rs * 2, Math.max(rs, cap)) : rs;
+    const cap = Math.max(1, this.canvas.width / W), set = scaleOut(), rs = Math.min(set === 'auto' ? (this.holding ? gfxLive.scale : this.autoPick()) : set, cap);
+    // (temporal upscaling, the RENDER SCALE's FROM choices or ?taau=R: the flight's views drawn smaller (taa.js upScaleOf) and rebuilt at the render scale by the card's frame
+    // (src/render/gpu/taa-gl.js, docs/taa/README.md); walking, or with no card frame to rebuild it, drawn at the render scale as ever)
+    const flying = !!(this.walk && this.walk.on && this.walk.hooks && this.walk.hooks.flying && this.walk.hooks.flying()), up = upPlan();
+    const upOn = !!up && flying && rs > 1 && gpuFrameWanted(gfxLive.renderer) && !!gpuPost() && upScaleOf(rs, up.ratio) < rs, ri = upOn ? upScaleOf(rs, up.ratio) : rs;
+    const ss = upOn ? ri : gfx('aa') === 'ssaa' ? Math.min(4, rs * 2, Math.max(rs, cap)) : rs;
     // (walking with no flight under way, the voyage's own, the same: the interior, the hull and what's outside it at the scale)
-    const hi = ss > 1 && this.walk && this.walk.on;
+    const hi = (ss > 1 || ss !== rs) && this.walk && this.walk.on;
     // the palette and the dither, on the 3D (walking or flying: the cameras' own pictures are left as they are)
     let quant = this.walk && this.walk.on ? quantOf() : null;
     // (read back for the picture's own effects: kept in memory then, not on the graphics card; what the card did to the last frame needs none)
@@ -306,10 +314,13 @@ export class TerrariumRenderer {
     // the picture's own effects on the card (stage 5b), where the flight's GPU frame ends the picture: the SSAA average, bloom, FXAA, sharpening
     // and the palette, as passes of that frame (its tail does what it can and says what in frameState.fxDone); the render scale's canvas the
     // average goes into is made here, and the motion blur's trail is kept there too (the last picture and the likeness it is judged by)
-    const ssOut = hi && ss > rs ? (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : own) : null;
+    const ssOut = hi && ss !== rs ? (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : own) : null; // (and the upscale's output, made the same way)
+    // (TAA, on the flight's views (the card's frame resolves it at its end): the ANTI-ALIASING row's TAA (at 1X only the shimmer calmed, no blur), or the upscale; walking, FXAA in its place)
+    const taaAa = gfx('aa') === 'taa', plan = flying ? taaPlan({ aa: gfx('aa'), up: upOn ? rs : 0, scale: ri, out: rs, search: location.search }) : null;
     this.frameNo = (this.frameNo || 0) + 1;
     frameState.fx = this.walk && this.walk.on && frameOn && gpuPost()
-      ? { bloom: gfx('bloom') | 0, fxaa: gfx('aa') === 'fxaa', sharpen: !!gfx('sharpen'), motionBlur: gfx('motionBlur') | 0, dt, frame: this.frameNo, quant, scale: hi ? rs : 1, ssaa: ssOut ? { w: ssOut.canvas.width, h: ssOut.canvas.height, ctx: ssOut.ctx } : null }
+      ? { bloom: gfx('bloom') | 0, fxaa: gfx('aa') === 'fxaa' || (taaAa && !plan), sharpen: !!gfx('sharpen'), motionBlur: gfx('motionBlur') | 0, dt, frame: this.frameNo, quant, scale: hi ? rs : 1, ssaa: ssOut && !upOn ? { w: ssOut.canvas.width, h: ssOut.canvas.height, ctx: ssOut.ctx } : null,
+        taa: plan ? { ...plan, out: upOn ? { w: ssOut.canvas.width, h: ssOut.canvas.height, ctx: ssOut.ctx } : null } : null }
       : null;
     frameState.fxDone = null;
     if (this.walk && this.walk.on) {
@@ -337,9 +348,9 @@ export class TerrariumRenderer {
     this.holding = held !== 'none';
     if (held === 'use' && this.heldPic) fb = this.heldPic; // (the kept picture: nothing drawn under it, nothing to do to it)
     else {
-      // SSAA: the picture drawn twice as fine, averaged down to the render scale
-      if (hi && ss > rs) {
-        const out = fxd && fxd.ssaa && ssOut ? ssOut : (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : own); // (averaged on the card already: what's drawn over the picture is averaged down over it)
+      // SSAA: the picture drawn twice as fine, averaged down to the render scale (and an upscale's: drawn smaller, rebuilt at the render scale by the card, or here smoothly scaled up where it was not)
+      if (hi && ss !== rs) {
+        const out = fxd && (fxd.ssaa || fxd.taa) && ssOut ? ssOut : (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : own); // (averaged or rebuilt on the card already: what's drawn over the picture is scaled over it)
         out.ctx.save(); out.ctx.setTransform(1, 0, 0, 1, 0, 0);
         out.ctx.imageSmoothingEnabled = true; out.ctx.imageSmoothingQuality = 'high';
         out.ctx.drawImage(fb, 0, 0, out.canvas.width, out.canvas.height);

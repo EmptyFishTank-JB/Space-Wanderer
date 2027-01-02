@@ -63,7 +63,7 @@ class Keys {
       if (!this.map.has(id)) color = M.color.map((c, j) => Math.round(c * toSrgbK([r, g, b][j] / 31)));
     }
     let k = this.map.get(id);
-    if (k === undefined) { k = this.list.length; this.list.push({ mat: mi, color, kind: M.kind, two: M.two }); this.map.set(id, k); }
+    if (k === undefined) { k = this.list.length; this.list.push({ mat: mi, color, kind: M.kind, two: M.two, rough: M.roughness, metal: M.metallic }); this.map.set(id, k); }
     return k;
   }
 }
@@ -160,7 +160,7 @@ export function makeChunk(soup, ids, keys) {
     }
   }
   const table = new Float32Array(tableFloats(recs.length));
-  recs.forEach((k, j) => { const R = keys.list[k]; writeGlbRecord(table, recordAt(j), R.color, R.kind, R.two); });
+  recs.forEach((k, j) => { const R = keys.list[k]; writeGlbRecord(table, recordAt(j), R.color, R.kind, R.two, R.rough, R.metal); }); // (its roughness and metalness: the sky light's reflection, gpu-models-glsl.js)
   return { verts, table, nVerts: ids.length * 3, tris: ids.length, nRecs: recs.length, center: c, radius: Math.sqrt(r2) || 0.01, lo, hi, bytes: verts.byteLength + table.byteLength, keys: recs };
 }
 

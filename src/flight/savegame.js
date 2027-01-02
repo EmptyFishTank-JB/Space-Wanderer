@@ -9,7 +9,7 @@
 // is kept beside it by career.js. Pure: no DOM.
 import { MW1, MW1_SEED } from '../space/world.js';
 import { systemScene, advance } from './world3d.js';
-import { SPEC, ortho } from './craft.js';
+import { SPEC, ortho, toWorld } from './craft.js';
 import { arrivalDistance, ARRIVE } from './arrival.js';
 import { specFor } from './combat.js';
 import { typeOf } from './shiptypes.js';
@@ -17,6 +17,11 @@ import { migrateFlightSave } from '../persist/rename-drives.js';
 import { writeLater, flushWrites, dropWrites } from '../persist/write-behind.js';
 import { packMarks, unpackMarks, wpNum, markById } from './waypoint.js';
 import { packPins, applyPins } from './terrain-version.js';
+import { packRingPins, applyRingPins } from './ring-version.js';
+import { ringAt } from './rings.js';
+
+/** The ring a craft is in (rings.js ringAt, within 8 km of its layer, as the flight's own rocks are made), or null: for the ring versions' pins (ring-version.js). */
+export const craftRing = (s, c) => { try { return c && c.fr && Array.isArray(c.p) && c.mode !== 'docked' && c.fr.kind !== 'station' ? ringAt(s.scene, toWorld(s.scene, c.fr, c.p), 8) : null; } catch { return null; } };
 import { iceGiantAt, keepNextWorld, nextWorldKept, releaseNextWorldsBut } from '../space/authored.js';
 
 export const FLIGHT_KEY = 'terrarium.flight';
@@ -78,6 +83,8 @@ export function packSession(s, extra = {}) {
   out.nextWorld = nextWorldKept(s.seed, s.systemId) ? 'kept' : 'giant'; // (the world next out from Mavis 1102 as this flight has it: authored.js ICE_GIANT; a save from before it has none)
   const terrain = packPins(s); // (the worlds a craft of yours stands on, on a ground newer than version 1: terrain-version.js)
   if (terrain) out.terrain = terrain;
+  const rings = s.scene ? packRingPins(s, (c) => craftRing(s, c)) : null; // (the rings a craft of yours is in, on the version they are on: ring-version.js)
+  if (rings) out.rings = rings;
   return out;
 }
 
@@ -134,6 +141,7 @@ export function unpackSession(o, space, missions = []) {
   for (const k of MINE) s[k] = unpackCraft(o[k]);
   for (const k of MINE) clearOfStar(scene, s[k]); // (a save from before the catalog giants had their size: a ship that was near a dwarf Betelgeuse is inside the real one)
   applyPins(s, o.terrain); // (before any height is asked: a world a craft stands on keeps the ground it was saved on; docs/terrain/contract.md)
+  applyRingPins(s, o.rings, (c) => craftRing(s, c)); // (a ring a craft is in keeps the solid rocks it was saved with: a save from before ring versions, version 1; docs/ring-rocks/README.md)
   // who shot whom, by name again
   const byName = new Map([...MINE.filter((k) => s[k]).map((k) => [k, s[k]]), ...s.fighters.map((f) => [f.id, f])]);
   for (const c of [...MINE.map((k) => s[k]), ...s.fighters]) if (c && c.lastBy != null) c.lastBy = byName.get(c.lastBy) || null;

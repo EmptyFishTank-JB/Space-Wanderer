@@ -1,0 +1,224 @@
+{
+ "card": "SwiftShader (software: the times are not a card's)",
+ "tag": "times",
+ "scale": 2,
+ "n": 40,
+ "ratio": 0.5,
+ "shots": {},
+ "times": {
+  "plants": {
+   "2X off": {
+    "ms": 381.8,
+    "p90": 4230.7,
+    "drawn": [
+     640,
+     360,
+     2
+    ],
+    "readbacks": 1,
+    "passes": 10
+   },
+   "2X taa": {
+    "ms": 277.2,
+    "p90": 411.1,
+    "drawn": [
+     640,
+     360,
+     2
+    ],
+    "taa": 0.2,
+    "readbacks": 1,
+    "passes": 12
+   },
+   "2X up": {
+    "ms": 133,
+    "p90": 161.2,
+    "drawn": [
+     640,
+     360,
+     1
+    ],
+    "taa": 0.5,
+    "readbacks": 1,
+    "passes": 11
+   },
+   "4X off": {
+    "ms": 424.2,
+    "p90": 445.1,
+    "drawn": [
+     1280,
+     720,
+     4
+    ],
+    "readbacks": 1,
+    "passes": 10
+   },
+   "4X taa": {
+    "ms": 717.6,
+    "p90": 745.8,
+    "drawn": [
+     1280,
+     720,
+     4
+    ],
+    "taa": 0.1,
+    "readbacks": 1,
+    "passes": 12
+   },
+   "4X up": {
+    "ms": 465,
+    "p90": 957.6,
+    "drawn": [
+     1280,
+     720,
+     2
+    ],
+    "taa": 0.2,
+    "readbacks": 1,
+    "passes": 12
+   },
+   "6X off": {
+    "ms": 1045.9,
+    "p90": 1199.2,
+    "drawn": [
+     1920,
+     1080,
+     6
+    ],
+    "readbacks": 1,
+    "passes": 10
+   },
+   "6X taa": {
+    "ms": 1796.9,
+    "p90": 2034.9,
+    "drawn": [
+     1920,
+     1080,
+     6
+    ],
+    "taa": 0.2,
+    "readbacks": 1,
+    "passes": 12
+   },
+   "6X up": {
+    "ms": 1206.7,
+    "p90": 1270.4,
+    "drawn": [
+     1920,
+     1080,
+     3
+    ],
+    "taa": 0.2,
+    "readbacks": 1,
+    "passes": 12
+   }
+  },
+  "station": {
+   "2X off": {
+    "ms": 449.9,
+    "p90": 565.1,
+    "drawn": [
+     640,
+     360,
+     2
+    ],
+    "readbacks": 0,
+    "passes": 12
+   },
+   "2X taa": {
+    "ms": 680.8,
+    "p90": 691.3,
+    "drawn": [
+     640,
+     360,
+     2
+    ],
+    "taa": 0.2,
+    "readbacks": 0,
+    "passes": 14
+   },
+   "2X up": {
+    "ms": 379.4,
+    "p90": 402.6,
+    "drawn": [
+     640,
+     360,
+     1
+    ],
+    "taa": 3.4,
+    "readbacks": 0,
+    "passes": 14
+   },
+   "4X off": {
+    "ms": 829.1,
+    "p90": 1417.2,
+    "drawn": [
+     1280,
+     720,
+     4
+    ],
+    "readbacks": 0,
+    "passes": 12
+   },
+   "4X taa": {
+    "ms": 1317.9,
+    "p90": 1605.9,
+    "drawn": [
+     1280,
+     720,
+     4
+    ],
+    "taa": 0.1,
+    "readbacks": 0,
+    "passes": 14
+   },
+   "4X up": {
+    "ms": 741.1,
+    "p90": 772.6,
+    "drawn": [
+     1280,
+     720,
+     2
+    ],
+    "taa": 0.2,
+    "readbacks": 0,
+    "passes": 14
+   },
+   "6X off": {
+    "ms": 1438.8,
+    "p90": 1643.3,
+    "drawn": [
+     1920,
+     1080,
+     6
+    ],
+    "readbacks": 0,
+    "passes": 12
+   },
+   "6X taa": {
+    "ms": 1917.8,
+    "p90": 2184.9,
+    "drawn": [
+     1920,
+     1080,
+     6
+    ],
+    "taa": 5.5,
+    "readbacks": 0,
+    "passes": 14
+   },
+   "6X up": {
+    "ms": 1439.1,
+    "p90": 1924.3,
+    "drawn": [
+     1920,
+     1080,
+     3
+    ],
+    "taa": 0.1,
+    "readbacks": 0,
+    "passes": 14
+   }
+  }
+ }
+}

@@ -36,6 +36,8 @@ function runChunk(state, data, n, advanceWall) {
   for (let i = 0; i < n; i++) step(state, data);
   if (advanceWall && state.wallMs != null) state.wallMs += n * 1000;
 }
+/** A chunk on this thread, its events drained: the default way (a job worker's, src/jobs/sim-jobs.js workerChunks, is the same loop on a copy of the state). */
+export function localChunk(state, data, n, advanceWall) { runChunk(state, data, n, advanceWall); return drain(state); }
 
 /** Synchronous catch-up (tests, Node tools). Returns the plan. */
 export function catchUpSync(state, data, elapsedSeconds, { onEvents, advanceWall = false } = {}) {
@@ -61,9 +63,10 @@ const defaultYield = () => new Promise((r) => setTimeout(r, 0));
  * checkpoint hook runs and before yielding, so the journal is never behind a
  * saved checkpoint. If it is ahead (the page closed after a journal write but
  * before the next save), resuming regenerates the same events with the same
- * ids, and the journal stores them idempotently.
+ * ids, and the journal stores them idempotently. runChunk: (state, n, advanceWall) => events (may be async), a chunk done elsewhere (a job worker:
+ * src/jobs/sim-jobs.js workerChunks); the default is this thread.
  */
-export async function catchUp(state, data, elapsedSeconds, { onEvents, onProgress, onCheckpoint, yieldFn = defaultYield, advanceWall = false } = {}) {
+export async function catchUp(state, data, elapsedSeconds, { onEvents, onProgress, onCheckpoint, yieldFn = defaultYield, advanceWall = false, runChunk: chunkFn = null } = {}) {
   const plan = planCatchup(data, elapsedSeconds);
   const chunk = data.config.catchup.chunkTicks;
   bookTorpor(state, plan.torpor, advanceWall);
@@ -72,10 +75,10 @@ export async function catchUp(state, data, elapsedSeconds, { onEvents, onProgres
   let chunks = 0;
   while (done < plan.simulate) {
     const n = Math.min(chunk, plan.simulate - done);
-    runChunk(state, data, n, advanceWall);
+    // (runChunk: the chunk done elsewhere, a job worker's (src/jobs/sim-jobs.js), the state changed in place and its events handed back: the same loop, the same result)
+    const evs = chunkFn ? await chunkFn(state, n, advanceWall) : localChunk(state, data, n, advanceWall);
     done += n;
     chunks++;
-    const evs = drain(state);
     if (onEvents) await onEvents(evs);
     if (onCheckpoint) await onCheckpoint(state, chunks);
     if (onProgress) onProgress(done / plan.simulate);

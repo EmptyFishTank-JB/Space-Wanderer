@@ -8,6 +8,8 @@ import { zModeFor, colorModeFor, setLoopRule } from './frame.js';
 import { drainGl } from './gl-check.js';
 import { report as reportBackend } from './backend-ui.js';
 import { watchGl } from './readback-watch.js';
+import { cacheGl } from './state-cache.js';
+import { residency } from './residency.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
 import { parallelBuild, kickAll, programsReady, dropPrograms, sweepRetired } from './shader-build.js';
@@ -105,14 +107,16 @@ export function gpuDevice() {
     // (zMode: how the shared frame holds depth, 'float' where the card renders to float textures, else 'bytes': frame.js)
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
     watchGl(gl); // (its readbacks and waits counted into the frame's own counts: readback-watch.js)
+    cacheGl(gl); // (the calls that would change nothing left out: state-cache.js)
     const d = { gl, canvas, probe: probeOf(gl), rendererTrue: rawRendererName(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
+    residency.setCard(d.rendererTrue || (d.probe && d.probe.renderer) || ''); // (the budgets follow the card's memory, estimated from its name: residency.js)
     setLoopRule(d.rendererTrue); // (which loops are hidden from the compiler: Direct3D's FXC writes out every loop it can count, the other backends' unroll well: frame.js noUnroll)
     d.colorMode = colorModeFor(gl, d.zMode, typeof location !== 'undefined' ? location.search : ''); // ('hdr': the shared frame's color is RGBA16F; else 'ldr', RGBA8: frame.js)
     // Lost (the driver reset it: on Windows a TDR after a shader ran too long, or the card was unplugged): marked so and the generation moves on, so whatever was built on it is built again by its owner
     // once it is back, through the same step-by-step warm-up (never all at once in one frame). A card lost three times in five minutes is not trusted again until a reload: a driver that resets on every
     // build would otherwise be asked to build everything again forever.
     canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault(); d.lost = true; d.generation = ++generation;
+      e.preventDefault(); d.lost = true; d.generation = ++generation; residency.clear(); // (what was registered is gone with the card: the owners register again as they build again)
       const t = Date.now(); loses.push(t); while (loses.length && t - loses[0] > 300000) loses.shift();
       diagEvent(`the graphics context was lost (${loses.length} in 5 minutes)${warm.state === 'running' ? `, while preparing ${warm.label}` : ''}`);
       if (loses.length >= 3 && !broken) { broken = true; say('THE GRAPHICS CARD WAS LOST THREE TIMES: BACK ON THE PROCESSOR UNTIL A RELOAD'); }

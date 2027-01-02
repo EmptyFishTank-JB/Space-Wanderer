@@ -102,7 +102,7 @@ import { chart, chartOf, worldValue, WORLD } from '../flight/explore.js';
 import { getSystem, sysDir } from '../space/system.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
-import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
+import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive, upOut, upNote } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
 import { angleBackendOf, backendLine, nextPick, backendName } from '../render/gpu/backend-ui.js';
 import { gpuTrackWanted, frameState } from '../render/gpu/context.js';
@@ -828,7 +828,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     rows.preset = { label: 'PRESET', value: preset, note: preset === 'CUSTOM' ? 'CUSTOM: SET ROW BY ROW. LEFT/RIGHT PICKS LOW, MEDIUM, HIGH OR ULTRA' : 'SETS THE NINE ROWS UNDER IT. THE ROWS BELOW THE LINE ARE YOURS TO SET' };
     for (const r of GFX) rows[r.id] = { label: r.label, value: gfxName(r.id), note: r.note };
     if (rs === 'auto') { rows.renderScale.value = `AUTO ${gfxLive.scale}X`; rows.renderScale.note = `AUTO: AS SHARP AS KEEPS THE FRAMES COMING, 1X TO 3X (NOW ${gfxLive.scale}X, ${px(gfxLive.scale)})`; }
-    else rows.renderScale.note = rs > 1 ? `${rs}X: ${px(rs)}, ${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320X180 PIXELS. MORE ARE SHARPER, AND SLOWER';
+    else rows.renderScale.note = upOut(rs) ? upNote(rs, px) : rs > 1 ? `${rs}X: ${px(rs)}, ${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320X180 PIXELS. MORE ARE SHARPER, AND SLOWER';
     if (hz && gfxLive.ms < 900 / hz) rows.fpsCap.note = `AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS (THIS ONE ${hz} HZ)`;
     if (gfx('dither') && gfx('palette') === 'off') rows.dither.note = 'NO PALETTE: A LIGHT DITHER, 32 SHADES A CHANNEL, SEEN IN SMOOTH SHADING';
     // the renderer: GPU asked for but the processor drawing (no WebGL2, the card lost, ...), and why, in the note

@@ -14,6 +14,30 @@ uniform sampler2D uBaseZ;
 uniform vec4 uView;   // W, H, focal, the render scale (what a halo's floor and ceiling are in)
 uniform vec3 uF, uR, uU;
 `;
+/**
+ * In a giant's air (docs/air-occlusion/README.md): what the air between the eye and a point s km along this pixel's way lets through (T, rgb) and scatters in (L, 0..255), read from the air's fog map
+ * (gpu-air-draw.js fogMap: each ray of the march at FOG.n log-spaced distances, side by side) between the four nearest rays (filtered) and the two nearest distances; nearer than the first, toward
+ * none. False (T 1, L 0) where there is no map this frame (out of a giant's air, the processor's air, SpaceRenderer.oldAirFx). airLn: the pixel's way per meter of depth along the view.
+ */
+export const AIR_FOG = `
+uniform sampler2D uAirL;
+uniform sampler2D uAirT;
+uniform vec4 uAirG; // the rays across and down, the rays' step (frame pixels), on (1) or off (0)
+uniform vec4 uAirS; // the first distance (km), the log step between them, how many, the map's rays' offset (frame pixels)
+vec3 airAt(sampler2D t, float k, vec2 g) { return texture(t, vec2((k * uAirG.x + g.x) / (uAirG.x * uAirS.z), g.y / uAirG.y)).rgb; }
+bool airFog(float s, out vec3 T, out vec3 L) {
+  T = vec3(1.0); L = vec3(0.0);
+  if (uAirG.w < 0.5 || !(s > 0.0)) return false;
+  vec2 g = clamp((gl_FragCoord.xy + uAirS.w) / uAirG.z, vec2(0.5), uAirG.xy - 0.5); // (the map's ray i at frame pixel (i + 0.5) uAirG.z - uAirS.w)
+  float q = log(s / uAirS.x) / uAirS.y, n1 = uAirS.z - 1.0;
+  if (q < 0.0) { float w = s / uAirS.x; T = mix(vec3(1.0), airAt(uAirT, 0.0, g), w); L = airAt(uAirL, 0.0, g) * w; return true; }
+  float k0 = min(floor(q), n1), k1 = min(k0 + 1.0, n1), f = clamp(q - k0, 0.0, 1.0);
+  T = mix(airAt(uAirT, k0, g), airAt(uAirT, k1, g), f);
+  L = mix(airAt(uAirL, k0, g), airAt(uAirL, k1, g), f);
+  return true;
+}
+float airLn() { vec2 d = (gl_FragCoord.xy - uView.xy * 0.5) / uView.z; return sqrt(1.0 + dot(d, d)); }
+`;
 /** A disc: an instanced quad over its pixels. */
 export const DISC_VS = `${FX_HEAD}
 layout(location = 0) in vec4 aA; // dx, dy, dz (m from the eye), radius (m)
@@ -51,7 +75,7 @@ void main() {
   gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
   vA = vec4(s, rr, halo ? 1.0 / (z - ${f(HALO.back)}) * ${f(HALO.iz)} : 1.0 / z); vB = vec4(amp, aB.rgb); vH = halo ? 1.0 : 0.0;
 }`;
-export const DISC_FS = `${FX_HEAD}
+export const DISC_FS = `${FX_HEAD}${AIR_FOG}
 flat in vec4 vA;
 flat in vec4 vB;
 flat in float vH;
@@ -65,6 +89,8 @@ void main() {
   float w = vH > 0.5 ? vB.x * (1.0 - q) * (1.0 - q) / (1.0 + 3.0 * q) : vB.x * (1.0 - q);
   if (vH > 0.5 && (q >= 1.0 || w < ${f(HALO.min)})) discard; // (a halo's rim reaches 0 and its faint end is dropped, as the processor's loop does)
   oColor = vec4(min(floor(vB.yzw * w) / 255.0, vec3(1.0)), 0.0); // (at most white: the byte frame clamps there anyway, and the float frame's screen blend (GLOW_HDR) wants a disc's light in 0..1)
+  vec3 aT, aL;
+  if (airFog(airLn() / (vA.w * 1000.0), aT, aL)) oColor.rgb *= aT; // (in a giant's air: its light dimmed by the air before it; what the air scatters in is in the frame behind it already)
 }`;
 /** A line: two vertices, cut at the near plane, projected, drawn one pixel wide with its depth and weight running along it (w = 1: linear on the screen, as the processor's steps are). */
 export const LINE_VS = `${FX_HEAD}
@@ -90,7 +116,7 @@ void main() {
   gl_Position = dead ? vec4(2.0, 2.0, 0.0, 1.0) : vec4(sc / uView.xy * 2.0 - 1.0, 0.0, 1.0);
   vT = float(gl_VertexID); vIz = 1.0 / P.z; vC = vec4(aC.rgb, 0.0); vW = vec2(aB.w, aA.w); // (aA.w: 0 plain, 1 fading toward the tail, 2 mixed in: an orbit line's, a beam's)
 }`;
-export const LINE_FS = `${FX_HEAD}
+export const LINE_FS = `${FX_HEAD}${AIR_FOG}
 flat in vec4 vC;
 flat in vec2 vW;
 in float vT;
@@ -98,9 +124,11 @@ in float vIz;
 layout(location = 0) out vec4 oColor;
 void main() {
   if (zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0)) > vIz) discard;
-  if (vW.y > 1.5) { oColor = vec4(vC.rgb * vW.x / 255.0, vW.x); return; } // (mixed in: toward the color by the share, premultiplied for the frame's blender)
+  vec3 aT, aL;
+  bool fog = airFog(airLn() / (vIz * 1000.0), aT, aL); // (in a giant's air: the air before it, by its own distance)
+  if (vW.y > 1.5) { vec3 c = fog ? min(vC.rgb * aT + aL, vec3(255.0)) : vC.rgb; oColor = vec4(c * vW.x / 255.0, vW.x); return; } // (mixed in: toward the color by the share, premultiplied for the frame's blender; in the air what it hides behind it is given back as the air before it)
   float w = vW.x * (vW.y > 0.5 ? 1.0 - vT * 0.75 : 1.0);
-  oColor = vec4(floor(vC.rgb * w) / 255.0, 0.0);
+  oColor = vec4(floor(vC.rgb * w) / 255.0 * aT, 0.0);
 }`;
 
 /**
@@ -308,7 +336,7 @@ void main() {
   vSide = vec3(dot(S, uR), dot(S, uU), dot(S, uF));
   vC = a4; vSeed = a5.w; vFogT = uFog.w > 0.0 ? exp(-length(Q) / uFog.w) : 1.0;
 }`;
-export const RIBBON_FS = `${FX_HEAD}
+export const RIBBON_FS = `${FX_HEAD}${AIR_FOG}
 uniform vec4 uSunC;   // the star's color, and the share it lights the trail here (eclipsed: less)
 uniform vec3 uSunV;   // toward the star, eye axes
 uniform vec3 uAmb;    // the light from all round (a world's sky inside its air, faint starlight out of it)
@@ -330,11 +358,15 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 void main() {
   if (vZ <= 0.0 || zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0)) > 1.0 / vZ) discard;
   float s = clamp(vS, -1.0, 1.0), s2 = s * s;
+  // (in a giant's air: the air before it from the air's fog map, by its own distance; else the one reach and color worked out on the processor, vFogT and uFog)
+  vec3 aT, aL;
+  bool fog = airFog(length(vPos) / 1000.0, aT, aL);
+  if (!fog) aT = vec3(vFogT);
   if (vC.w < 0.5) {
     // the glow: a soft band of its color, a white core while it is fresh
     float band = 1.0 - s2, core = pow(band, 6.0) * vA * vA * 2.2;
     vec3 c = vC.rgb * band * vA + vec3(225.0, 238.0, 255.0) * core * vA;
-    oColor = vec4(c / 255.0 * vFogT, 0.0); // (the fog before it dims its light; the air behind is already there)
+    oColor = vec4(c / 255.0 * aT, 0.0); // (the fog before it dims its light; the air behind is already there)
     return;
   }
   // the smoke: billows fixed along the run (u, in widths), ragged at its edges
@@ -347,6 +379,6 @@ void main() {
   float lit = clamp(dot(nrm, uSunV) * 0.5 + 0.5, 0.0, 1.0), scat = pow(max(dot(vd, uSunV), 0.0), 8.0) * 1.2;
   vec3 L = uAmb + uSunC.rgb * uSunC.a * (0.85 * lit + scat);
   for (int i = 0; i < 2; i++) { vec4 D = uPs[2 * i], C = uPs[2 * i + 1]; if (D.w > 0.5) L += C.rgb * clamp(dot(nrm, D.xyz) * 0.5 + 0.5, 0.0, 1.0); }
-  vec3 c = mix(uFog.rgb, vC.rgb / 255.0 * L, vFogT);
+  vec3 c = fog ? min(vC.rgb / 255.0 * L * aT + aL / 255.0, vec3(1.0)) : mix(uFog.rgb, vC.rgb / 255.0 * L, vFogT);
   oColor = vec4(c * a, a);
 }`;

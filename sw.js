@@ -126,6 +126,22 @@ async function external(req) {
   return res;
 }
 
+// Cross-origin isolation for the game's page (as electron/main.js serves it): its job workers share a SharedArrayBuffer (src/jobs/pool.js). The page gets COOP
+// same-origin and COEP require-corp; every other file of the app (not the developer pages, which load other sites' files) CORP same-origin and COEP, so the
+// workers' scripts start under the isolated page. Only what this worker hands back is changed; a page it doesn't control (the very first visit) is not isolated,
+// and the pool works without the shared flags there.
+function isolated(res, rel) {
+  if (!res || res.type === 'opaque' || res.type === 'opaqueredirect' || res.status === 0) return res;
+  const page = rel === 'index.html';
+  if (!page && /\.html?$/i.test(rel)) return res;
+  const h = new Headers(res.headers);
+  if (page) h.set('cross-origin-opener-policy', 'same-origin');
+  else h.set('cross-origin-resource-policy', 'same-origin');
+  h.set('cross-origin-embedder-policy', 'require-corp');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+const isolate = (p, rel) => p.then((res) => isolated(res, rel));
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' && req.method !== 'HEAD') return;
@@ -141,7 +157,7 @@ self.addEventListener('fetch', (e) => {
     if (req.mode === 'navigate') e.respondWith(fetch(req).catch(() => offlinePage(rel.split('/')[0].toUpperCase())));
     return;
   }
-  if (rel === 'index.html') { e.respondWith(req.method === 'HEAD' ? listed(req, 'index.html') : page(req)); return; }
-  if (Object.prototype.hasOwnProperty.call(M.files, rel)) { e.respondWith(listed(req, rel)); return; }
-  if (req.method === 'GET') e.respondWith(fallback(req));
+  if (rel === 'index.html') { e.respondWith(isolate(req.method === 'HEAD' ? listed(req, 'index.html') : page(req), rel)); return; }
+  if (Object.prototype.hasOwnProperty.call(M.files, rel)) { e.respondWith(isolate(listed(req, rel), rel)); return; }
+  if (req.method === 'GET') e.respondWith(isolate(fallback(req), rel));
 });

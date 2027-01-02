@@ -196,6 +196,7 @@ function* makeField(b, tex) {
   // the poles' turn (the painting there turned as one, by the jets' rate at 75 degrees)
   const at = (lat) => om[Math.round((lat / Math.PI + 0.5) * (NL - 1))];
   return {
+    ice: (b.b || b).type === 'ice_giant', // (giant-storm.js: an ice giant's storms dark spots)
     R, k, kh: Math.min(k, (1.7 * R) / 144628), seed, st: stretches(seed), W, B, look, tex, TW, TH, U, om, chi, sh, cr, Uref, shMax, rows, pal, chi0, iSpan: (NI - 1) / (chiN - chi0),
     vort, chains, T: 2 * 86400, omN: at(1.31), omS: at(-1.31), edge: W.edge, trough: W.trough, sPol0: Math.sin((72 * Math.PI) / 180), sPol1: Math.sin((78 * Math.PI) / 180),
   };
@@ -536,13 +537,15 @@ const CA = new Float64Array(VN), CO = new Float64Array(6);
 /**
  * The color before it's lit at a body-fixed direction, pixels kmPx km across there, its streaks fw km of chi a pixel
  * (as the face works it out on a grid point there): for the air's paint, its decks the face's own clouds. Into out
- * [r, g, b, glow].
+ * [r, g, b, glow]. card: giant-storm.js stormCard for the card's storms (the system map's face), null for the processor's.
  */
-export function unlitAt(GF, FR, bx, by, bz, kmPx, fw, out) {
+export function unlitAt(GF, FR, bx, by, bz, kmPx, fw, out, card = null) {
   cornerAt(GF, FR, bx, by, bz, kmPx, CA, 0);
   if (CA[8] > 0) { vortexAt(FR.vs[CA[8] - 1], CA, 9, VX); CA[11] = VX[0]; CA[12] = VX[1]; CA[13] = VX[2]; CA[14] = VX[3]; CA[15] = VX[4]; }
+  if (card) card.corner(GF, FR, CA, bx, by, bz, kmPx); // (the card's storms, giant-storm.js stormCard: the system map's face)
   CA[VF] = fw; CA[VP] = kmPx; CA[VB] = bx; CA[VB + 1] = by; CA[VB + 2] = bz;
   compose(GF, FR, CA, CO);
+  if (card) card.color(GF, FR, CA, CO, kmPx);
   out[0] = CO[0]; out[1] = CO[1]; out[2] = CO[2]; out[3] = CO[3];
   return out;
 }
