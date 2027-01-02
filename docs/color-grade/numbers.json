@@ -297,7 +297,72 @@
   }
  },
  "sunset": {
-  "failed": "page.evaluate: Target crashed "
+  "where": {
+   "body": "earth",
+   "lon": 0.641,
+   "sunDot": 0.15
+  },
+  "grade": {
+   "k": 1,
+   "eye": false,
+   "pass": true,
+   "ctx": {
+    "night": 0,
+    "sunset": 0.82,
+    "giant": null,
+    "under": null,
+    "walk": null,
+    "jump": 0,
+    "alert": 0,
+    "hangar": false,
+    "key": 1
+   },
+   "tail": true,
+   "frameOn": true,
+   "live": {
+    "path": "gpu",
+    "reason": "url",
+    "softwareGpu": false,
+    "gpu": "SIMULATED REAL CARD (?gpureal=1)"
+   }
+  },
+  "eye": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.07835,
+   "light": 0.07835
+  },
+  "eyeAfter": {
+   "exposure": 1,
+   "target": 1,
+   "adapted": 0.07835,
+   "light": 0.07835
+  },
+  "beforeToAfter": {
+   "meanDiff": 11.41,
+   "meanRgb": [
+    [
+     91,
+     101.4,
+     114.8
+    ],
+    [
+     99.4,
+     99.2,
+     103.4
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 47
+  },
+  "ms": {
+   "off": 778.8,
+   "on": 716.7
+  }
  },
  "night": {
   "where": {
@@ -519,62 +584,6 @@
     "alert": 0,
     "hangar": false,
     "key": 0.12
-   }
-  },
-  "eye": {
-   "exposure": 1,
-   "target": 1,
-   "adapted": 0.00411,
-   "light": 0.00411
-  },
-  "eyeAfter": {
-   "exposure": 1,
-   "target": 1,
-   "adapted": 0.00411,
-   "light": 0.00411
-  },
-  "beforeToAfter": {
-   "meanDiff": 1.98,
-   "meanRgb": [
-    [
-     62.1,
-     64.4,
-     71.9
-    ],
-    [
-     60.6,
-     64.3,
-     73.2
-    ]
-   ],
-   "blackKept": null
-  },
-  "frame": {
-   "readbacks": 0,
-   "readPixels": 0,
-   "passes": 37
-  },
-  "ms": {
-   "off": 139.9,
-   "on": 142.5
-  }
- },
- "concourse": {
-  "where": null,
-  "grade": {
-   "k": 1,
-   "eye": true,
-   "pass": true,
-   "ctx": {
-    "night": 0,
-    "sunset": 0,
-    "giant": null,
-    "under": null,
-    "walk": "ship",
-    "jump": 0,
-    "alert": 0,
-    "hangar": false,
-    "key": 0.12
    },
    "tail": true,
    "frameOn": true,
@@ -586,29 +595,29 @@
    }
   },
   "eye": {
-   "exposure": 0.9984,
+   "exposure": 1,
    "target": 1,
-   "adapted": 0.00542,
-   "light": 0.0054
+   "adapted": 0.00412,
+   "light": 0.00412
   },
   "eyeAfter": {
-   "exposure": 0.9984,
+   "exposure": 1,
    "target": 1,
-   "adapted": 0.00542,
-   "light": 0.0054
+   "adapted": 0.00412,
+   "light": 0.00412
   },
   "beforeToAfter": {
-   "meanDiff": 0,
+   "meanDiff": 1.98,
    "meanRgb": [
     [
-     38.8,
-     39.7,
-     40.5
+     62.3,
+     64.6,
+     72
     ],
     [
-     38.8,
-     39.7,
-     40.5
+     60.8,
+     64.5,
+     73.3
     ]
    ],
    "blackKept": null
@@ -619,8 +628,92 @@
    "passes": 37
   },
   "ms": {
-   "off": 18.3,
-   "on": 23
+   "off": 95.7,
+   "on": 103.4
+  }
+ },
+ "concourse": {
+  "where": null,
+  "grade": {
+   "hint": "concourse:stn:mw1:0.-1.-1.4",
+   "place": "concourse:stn:mw1:0.-1.-1.4",
+   "flight": {
+    "k": 1,
+    "eye": true,
+    "pass": true,
+    "ctx": {
+     "night": 0,
+     "sunset": 0,
+     "giant": null,
+     "under": null,
+     "walk": "ship",
+     "jump": 0,
+     "alert": 0,
+     "hangar": false,
+     "key": 0.12
+    }
+   },
+   "walkEnd": {
+    "k": 1,
+    "eye": true,
+    "pass": true,
+    "walk": "concourse:stn:mw1:0.-1.-1.4",
+    "key": 0.12
+   },
+   "walkLast": {
+    "kind": "interior",
+    "w": 320,
+    "h": 180,
+    "passes": 16,
+    "uploads": 0,
+    "done": "bloom,fxaa",
+    "ms": 0
+   },
+   "tail": true,
+   "frameOn": true,
+   "live": {
+    "path": "gpu",
+    "reason": "url",
+    "softwareGpu": false,
+    "gpu": "SIMULATED REAL CARD (?gpureal=1)"
+   }
+  },
+  "eye": {
+   "exposure": 1.1748,
+   "target": 1.1748,
+   "adapted": 0.00201,
+   "light": 0.00201
+  },
+  "eyeAfter": {
+   "exposure": 1.1748,
+   "target": 1.1748,
+   "adapted": 0.00201,
+   "light": 0.00201
+  },
+  "beforeToAfter": {
+   "meanDiff": 4.33,
+   "meanRgb": [
+    [
+     41.6,
+     42.5,
+     43.5
+    ],
+    [
+     37.3,
+     43.2,
+     42.7
+    ]
+   ],
+   "blackKept": null
+  },
+  "frame": {
+   "readbacks": 0,
+   "readPixels": 0,
+   "passes": 37
+  },
+  "ms": {
+   "off": 19.3,
+   "on": 20.5
   }
  },
  "jump": {

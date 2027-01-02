@@ -46,7 +46,7 @@ import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
 import { gustShakeCam } from '../../flight/giant-gusts.js';
 import { emptyField, tintOf } from '../../flight/gpu-jump.js';
-import { setGradePlace } from '../../flight/grade-context.js';
+import { setGradePlace, setGradePlaceSource } from '../../flight/grade-context.js';
 
 export function viewOps(pl) {
   const { data, walk, renderer, profile } = pl; // (the pilot's own objects, fixed for its life)
@@ -467,6 +467,7 @@ export function viewOps(pl) {
     return show(cam, () => ({ ...renderOpts(pl.session.ship, cam, models(pl.session.ship, cam.p)), cockpit: cockpitFor(pl.session.ship, eye) }));
   }
   outside.unseen = (eye, R) => outside(null, eye, R, true);
+  setGradePlaceSource(() => walk.place); // (the walk's place, for the color grade where the walk ends its own picture (no glass in view): grade-end.js)
   outside.cover = true; // (it takes a cover, the walk's interior to lie over the view inside the card's frame: src/walk/render.js)
   /** Where a station's concourse sits in it (m, station frame, from the concourse's own origin): its bay gallery's glass (x 68) just behind the hangar's back wall, half way up. */
   const CONCOURSE_AT = [STATION.hangar.x[0] - 69, -3, -40];

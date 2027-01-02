@@ -28,8 +28,11 @@ export const gradeAlert = (now = clock()) => (typeof globalThis.__gradeAlert ===
 let placeNow = null, placeAt = -Infinity;
 /** The walk's place this frame (view.js, on foot; null at the helm), for the walk's own picture end (grade-end.js). */
 export function setGradePlace(place, now = clock()) { placeNow = place || null; placeAt = now; }
-/** The walk's place as last handed over, or null once not said for half a second. */
-export const gradePlace = (now = clock()) => (now - placeAt < 500 ? placeNow : null);
+let placeSrc = null;
+/** Where the walk's place is read from (view.js: the pilot's walk), for the walk's own picture end, which runs only on foot. */
+export function setGradePlaceSource(fn) { placeSrc = typeof fn === 'function' ? fn : null; }
+/** The walk's place as last handed over (null once not said for half a second), else as its source says. */
+export const gradePlace = (now = clock()) => (now - placeAt < 500 ? placeNow : placeSrc ? placeSrc() || null : null);
 
 /** A giant's kind of grade: the ice giant's, Mavis 1102's, or the warm one. */
 export const giantKind = (b) => (b.type === 'ice_giant' ? 'ice' : b.b && b.b.authored === 'mavis' ? 'mavis' : 'warm');
