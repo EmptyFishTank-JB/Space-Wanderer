@@ -9,6 +9,7 @@
 import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuAerialWanted, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { buildProgram } from '../render/gpu/shader-build.js';
 import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, SH, packRock, packPlant, ShapeTable } from './gpu-ground.js';
@@ -28,14 +29,6 @@ import { poolOf, LOD_N } from './rock-pool.js';
 export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11, uShad: 12, uPoolShapes: 13, uPoolInst: 14 }; // (13, 14: stage 3's rock pool, gpu-rock-pool.js)
 const MAX_FAILS = 3;
 
-function shader(gl, type, src, mode, what) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the near ground's ${what} shader: ${gl.getShaderInfoLog(s)}`);
-  return s;
-}
-
 export class GpuGround {
   /** On a card (context.js gpuDevice's): its programs, tables and block. Throws where they can't be made. */
   constructor(dev) {
@@ -45,11 +38,7 @@ export class GpuGround {
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
     if (!(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= LAYERS)) throw new Error('the card\'s texture arrays are too short for the near ground');
     const make = (vs, fs, what) => {
-      const p = gl.createProgram();
-      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
-      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near ground's ${what} program: ${gl.getProgramInfoLog(p)}`);
+      const p = buildProgram(gl, withZ(vs, dev.zMode), withZ(fs, dev.zMode), `the near ground's ${what} program`); // (the warm-up's kicked program where it kicked one: shader-build.js)
       gl.useProgram(p);
       for (const [name, unit] of Object.entries(GROUND_SAMPLERS)) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const b = gl.getUniformBlockIndex(p, 'Ground');

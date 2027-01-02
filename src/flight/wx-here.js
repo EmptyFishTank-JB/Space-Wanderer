@@ -20,6 +20,7 @@ import { seaMaskOf } from './sea.js';
 import { liquidOf } from './liquid.js';
 import { meanTempC, tempAtLat, LAPSE } from './planet-climate.js';
 import { planetFlags } from './terrain3.js';
+import { wxNoise } from './wx-noise.js';
 
 const TEX_W = 384, TEX_H = 192, TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -66,21 +67,8 @@ export function hash3(x, y, s) {
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-/** The genera's lattice hash and noise (gpu-cloud-wx-glsl.js wxH, wxN). */
-function wxH(x, y, z) {
-  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647)) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-  return ((h ^ (h >>> 16)) & 65535) * 1.52587890625e-5;
-}
-export function wxN(x, y, z) {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
-  let tx = x - ix, ty = y - iy, tz = z - iz;
-  tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); tz = tz * tz * (3 - 2 * tz);
-  const L = (a, b, t) => a + (b - a) * t;
-  const a = L(L(wxH(ix, iy, iz), wxH(ix + 1, iy, iz), tx), L(wxH(ix, iy + 1, iz), wxH(ix + 1, iy + 1, iz), tx), ty);
-  const b = L(L(wxH(ix, iy, iz + 1), wxH(ix + 1, iy, iz + 1), tx), L(wxH(ix, iy + 1, iz + 1), wxH(ix + 1, iy + 1, iz + 1), tx), ty);
-  return L(a, b, tz);
-}
+/** The genera's noise (gpu-cloud-wx-glsl.js wxN): its lattice table, wx-noise.js. */
+export const wxN = wxNoise;
 const seq = (r, s) => { const up = smooth(r[0], r[1], s); return r[3] > 1 ? up : up * (1 - (1 - r[4]) * smooth(r[2], r[3], s)); };
 const cosLat = (j) => Math.max(0.05, Math.cos((Math.min(j, TEX_H - 1) / (TEX_H - 1) - 0.5) * Math.PI));
 function windL(sl) { // (wxWind at the low level)

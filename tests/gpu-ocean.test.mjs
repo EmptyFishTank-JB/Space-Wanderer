@@ -141,7 +141,7 @@ test('the shader\'s text: its version first, its precisions, no discard, one Oce
   const loops = [...code.matchAll(/for \(int \w+ = (-?\d+); \w+ (<|<=) (\w+);/g)];
   assert.equal(loops.length, (code.match(/for \(/g) || []).length, 'every loop of the form for (int i = a; i < bound;');
   for (const m of loops) assert.ok(/^\d+$/.test(m[3]), `a loop bound the compiler knows: ${m[3]}`);
-  for (const fn of ['hash3', 'noise3', 'detailN', 'cloudCover', 'cuCells', 'cumulusAt', 'stormAt', 'stormCover', 'cloudAt', 'cloudSheet', 'offTexel', 'fresnelOf', 'smithOf', 'glintK', 'roughRefl', 'skyLight', 'waterBody', 'depthAt', 'waterMottle', 'beltWind', 'seaLight', 'seaFar', 'hazeOver', 'wetFrac', 'worldColor']) assert.ok(new RegExp(`\\b${fn}\\(`).test(code), fn);
+  for (const fn of ['hash3', 'noise3', 'detailN', 'cloudCover', 'cuCellStep', 'cumulusAt', 'stormAt', 'stormCover', 'cloudAt', 'cloudSheet', 'offTexel', 'fresnelOf', 'smithOf', 'glintK', 'roughRefl', 'skyLight', 'waterBody', 'depthAt', 'waterMottle', 'beltWind', 'seaLight', 'seaFar', 'hazeOver', 'wetFrac', 'worldColor']) assert.ok(new RegExp(`\\b${fn}\\(`).test(code), fn); // (cuCells is cuCellStep now: the cumulus's cells walked in one flat loop, docs/engine/d3d-shaders.md)
 });
 test('the constants the shader shares with sea-draw.js, sea.js, coast.js and gpu-ocean.js: the block\'s layout, the tables\' places, the water\'s numbers', () => {
   const has = (s) => assert.ok(OCEAN_FS.includes(s), s);
