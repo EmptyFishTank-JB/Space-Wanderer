@@ -432,7 +432,9 @@ layout(location = 1) out vec4 oZ;
 uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (the shared frame's: frame.js)
 /*Z_GLSL*/
 uniform sampler2D uAtlas;   // every texture's texels, side by side
-uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap
+uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap, the feed's mark, an indexed texture's palette row + 1
+uniform highp usampler2D uIdx; // the index atlas: a texture kept as palette indices, a byte a texel (gpu-models.js TexAtlas, docs/engine/memory.md)
+uniform sampler2D uPal;     // the palettes, a row each: the index's color
 ${FEED_GLSL}
 uniform float uFilter;      // 0: nearest (the look); 1: bilinear
 uniform vec4 uEm;           // the float frame's light sources as factors on the gamma value: a lit lamp, a beacon, a screen, a station's lamp (emissive.js; all 1 on a byte frame)
@@ -487,6 +489,7 @@ vec4 texel(int e, ivec2 t) {
   ivec2 size = ivec2(r.zw);
   if (x.x > 0.5) { t = ivec2(((t.x % size.x) + size.x) % size.x, ((t.y % size.y) + size.y) % size.y); }
   else { t = clamp(t, ivec2(0), size - 1); }
+  if (x.z > 0.5) return feedTexel(texelFetch(uPal, ivec2(int(texelFetch(uIdx, ivec2(r.xy) + t, 0).r), int(x.z) - 1), 0), x, t, size); // (indexed: its palette's color, the same bytes as its words would be)
   return feedTexel(texelFetch(uAtlas, ivec2(r.xy) + t, 0), x, t, size);
 }
 

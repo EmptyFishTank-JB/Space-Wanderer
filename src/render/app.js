@@ -2,6 +2,7 @@
 // frame loop. Reads the live sim (never writes it), asks the director which
 // feed to show, and blits at the largest whole-number scale that fits.
 import { uploadFrame } from './gpu/upload-queue.js';
+import { residency } from './gpu/residency.js';
 import { W, H, PPM, rect, text, textWidth, setPictureWidth, W_BASE } from './gfx.js';
 import { Director, interestingRooms, EVA } from './director.js';
 import { spaceView } from './spaceview.js';
@@ -240,6 +241,7 @@ export class TerrariumRenderer {
 
   frame() {
     uploadFrame(); // (the card's uploads: a new frame's budget, src/render/gpu/upload-queue.js)
+    residency.frame(); // (the card's residency: what was not used for long, past the budgets, let go: src/render/gpu/residency.js)
     const nowMs0 = performance.now(), now = nowMs0 / 1000;
     const dt = this.last === null ? 0 : Math.min(0.1, now - this.last);
     this.last = now;

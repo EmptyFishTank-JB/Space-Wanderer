@@ -915,3 +915,12 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
   sent to the card before its first sight. The moons' look textures sliced by time (1 ms, was up to 70 ms a frame). The target hologram's raster 2x faster
   (same pixels). Noise and rooms made once an audio context. The galaxy map's lanes 3x faster, its records and lanes made while it is shut. Saves written
   between frames. Guards: `tests/hitches.test.mjs`, `tests/write-behind.test.mjs`.
+
+## The card's memory and asset streaming (docs/engine/memory.md)
+
+- Done (2026-12-31): `tools/memory-run.mjs` (a long scripted session, the memory after every step by category and creation site, the game's caches, the residency report,
+  the upload queue, LEAKS; `--realgpu`, `--sample`, `--buffers`, `--uasm`) and `tools/memory-report.mjs`. The residency manager (`src/render/gpu/residency.js`: budgets
+  from the card's estimated memory, LRU eviction, idle release, in the GPU diagnostics). The models' atlas grown on the card as its shelves fill (32 MB instead of
+  256 MB outside Sol). The built models' palette atlases on the card as indices (lossless, a quarter of the memory; their RGBA words no longer kept in the page). The
+  interior's atlas let go while flying. BC7 (our own, checked against the card's decoder), KTX2 read/write and compressed uploads through the queue, `.glb` textures
+  read, `tools/ktx2-pack.mjs`. Guards: `tests/residency.test.mjs`, `tests/bc7-ktx2.test.mjs`.

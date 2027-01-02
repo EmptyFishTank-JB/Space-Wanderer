@@ -3,7 +3,7 @@
 // picture wants it (the game held still, the traffic worked out for that moment). Writes docs/models/drum3/ingame/<name>.png:
 //   approach-10km, approach-3km, approach-1km   the drum from 10, 3 and 1 km on its axis      front-300m   300 m out along the front plate
 //   side-100m   a close pass 100 m off a side face           hull-side, hull-back   the whole hull from the side and from behind     lod   the LOD fly-away measure
-//   node tools/drum3-shots.mjs [--only approach-10km,...] [--out DIR] [--system ID]
+//   node tools/drum3-shots.mjs [--only approach-10km,...] [--out DIR] [--system ID] [--still (no grain, fringes, corners: runs compared pixel for pixel)] [--realgpu] [--root <checkout>]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,11 +41,11 @@ const srv = http.createServer((req, res) => {
   fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch(args.includes('--realgpu') ? (await import('./browser-launch.mjs')).launchOptions(true) : { args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); // (--realgpu: the machine's Chrome on its card, tools/browser-launch.mjs)
 fs.mkdirSync(OUT, { recursive: true });
 async function open(query = '') {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
-  await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } });
+  await ctx.addInitScript((still) => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); if (still) for (const k of ['filmGrain', 'colorFringes', 'darkCorners']) localStorage.setItem(`space-wanderer.${k}`, '0'); } catch { /* fine */ } }, args.includes('--still')); // (--still: no film grain, fringes or corners: two runs' pictures compared pixel for pixel, docs/engine/memory.md)
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 240)); });
