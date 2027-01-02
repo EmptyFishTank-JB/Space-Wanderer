@@ -1670,7 +1670,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const sky = this.skylightOf(o, ps); // (the surroundings' own light on them, and their reflection: skylight.js)
     const left = SpaceRenderer.oldFallbacks ? null : {}; // (a plan with nothing on the picture still says what the processor draws: below)
     const radii = (this.taaRad = new Map()); // (each model's radius as the card draws it: TAA follows the move of what is inside it, taaThings)
-    const plan = planScene(store, this.ringField ? { ...o, rocks: null } : o /* (a ring's field on the card draws its rocks: ringRocksOnCard) */, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, sky: !!sky, left, radii });
+    const plan = planScene(store, this.ringField ? { ...o, rocks: null } : o /* (a ring's field on the card draws its rocks: ringRocksOnCard) */, { view: { W: R.w, H: R.h, FOCAL: R.focal }, lodFocal: this.lodFocal, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps, sky: !!sky, left, radii });
     if (!plan) return left && left.cpu ? this.leftOnly(o, left) : false;
     if (AL) plan.airLight = AL;
     if (sky) plan.sky = sky;

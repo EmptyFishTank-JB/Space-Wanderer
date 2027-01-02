@@ -7,7 +7,7 @@
 //   - THE RESOLVE: once a frame, just before the first water pass, one full-screen triangle at the reflected view's size: the planar view where it was drawn, the march over
 //     the main frame's depth for the rest (RESOLVE_FS). Nothing is read back; the view's picture never leaves the card.
 // main.stats.reflect: { ok, ms (the view's processor time), resolveMs, w, h, height (m over the water), planar, ssr, ground, openSea (no ground out of the sea: none drawn), models, uploads, readbacks,
-// reused (the last frame's view stood for this one: water-reflect.js REUSE) }, { ok: false, none } with no water in the picture, or null with none this frame.
+// reused (the last frame's view stood for this one: water-reflect.js REUSE), empty (nothing for the view to draw: none drawn) }, { ok: false, none } with no water in the picture, or null with none this frame.
 // Importable in Node: nothing runs on load.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, onWarm } from '../render/gpu/context.js';
 import { GpuFrame, withFrame, frameOf } from '../render/gpu/frame.js';
@@ -143,6 +143,14 @@ function nearOf(scene, cam) {
   return best;
 }
 
+/** The stations (the scene's, each a place in km) nearer than STATION_KM to the eye: past it a station is under a pixel of the reflected view, drawn as a speck if at all. */
+export const STATION_KM = 300;
+function stationNear(scene, p) {
+  const list = scene.stations || (scene.station ? [scene.station] : []);
+  for (const st of list) { const q = st && (st.p || st.c); if (q && v3.len(v3.sub(q, p)) < STATION_KM) return true; }
+  return false;
+}
+
 const VIEWS = new WeakMap();
 /** The reflected view's renderer class for a flight renderer class (made once a class: render-post.js hands its GraphicsRenderer over, so this module needn't import it). */
 function viewClass(Base) {
@@ -193,6 +201,9 @@ function viewClass(Base) {
       this.stats.planetshine = null;
       return { ecl: m.ecl, U: psUniforms(m.F, o.cam), F: m.F };
     }
+    /** The models: at the main view's levels of detail (the focal length it picks them by: lodFocal), so no level is made for the reflection alone (a first frame's hitch) and the two views'
+     *  memory of each model's level (src/models/index.js planFor, by the model's id) agrees. */
+    sceneOnCard(o, stations, rest) { this.lodFocal = this.R.focal / (this.lodScale || 1); return super.sceneOnCard(o, stations, rest); }
     /** The ring's rocks: none near water; and the pool of their shapes is left to the main view to make (a page opened straight into flight makes it a shape a frame). */
     ringRocksPlan(o) { return ringRockPoolReady(0) ? super.ringRocksPlan(o) : null; }
     /** The ground on the card, or none (never the processor's: it would bring the frame back). */
@@ -220,7 +231,7 @@ function viewClass(Base) {
 }
 
 /** The state (one: the reflected view is the main view's, and there is one card). */
-const S = { F: null, gen: -1, view: null, ctx: null, plan: null, owner: null, frame: 0, done: -1, ok: false, size: null, last: null, reused: 0, Q: null, tick: 0, eye: null, eyeWas: null };
+const S = { F: null, gen: -1, view: null, ctx: null, plan: null, owner: null, frame: 0, done: -1, ok: false, size: null, last: null, reused: 0, Q: null, tick: 0, eye: null, eyeWas: null, empty: false };
 
 /** For the tools and the tests: a level ('off', 'low', 'high') over the setting's, or undefined for the setting's again. */
 export const REFLECT_FORCE = { level: undefined };
@@ -250,7 +261,7 @@ export function reflectBefore(main, Base, ctx, o, scale) {
   // (no water on the picture near enough to show a reflection (the eye looks up, or over land): none this frame, the water's pass reads nothing reflected, as the resolve would have left it)
   const fov = o.fov > 0.3 && o.fov < 2.6 ? o.fov : fovRad();
   if (!(waterShare(a.local, a.h, a.Rw, { W: mainW, H: mainH, focal: mainW / 2 / Math.tan(fov / 2) }) > 0)) { main.stats.reflect = { ok: false, none: 'no water in the picture', ms: 0 }; S.last = null; return; }
-  S.owner = main; S.frame++; S.plan = a; S.size = size; S.ok = true; S.Q = null;
+  S.owner = main; S.frame++; S.plan = a; S.size = size; S.ok = true; S.Q = null; S.empty = false;
   const st = (main.stats.reflect = { ok: false, ms: 0, resolveMs: 0, w: size.w, h: size.h, height: +a.h.toFixed(2), planar: +a.planar.toFixed(2), ssr: a.ssr, ground: false, models: 0, uploads: 0, readbacks: 0, reused: false });
   if (!(a.planar > 0)) { S.last = null; return; } // (the march alone: nothing to draw ahead)
   if (!S.F || S.gen !== dev.generation) {
@@ -264,9 +275,17 @@ export function reflectBefore(main, Base, ctx, o, scale) {
     Object.assign(st, { ok: true, reused: true, ground: L.ground, models: L.models });
     return;
   }
-  if (!S.ctx || S.ctx.canvas.width !== size.w || S.ctx.canvas.height !== size.h) S.ctx = makeCanvas(size.w, size.h).getContext('2d'); // (drawn on only where the card is lost under the view)
   const V = S.view, near = nearOf(o.scene, o.cam);
-  V.nearFixed = near; V.waterBody = a.body;
+  // (nothing for the view to draw: no model, no station near enough to be more than a speck, no ground out of the sea (open water's rings are all seabed, clipped away): an empty view, which
+  // the resolve reads as a view with nothing in it (no pixel of it covered), so none is drawn)
+  if (!(o.models && o.models.length) && !stationNear(o.scene, o.cam.p) && (!near || near.body !== a.body || V.openSea(near, o))) {
+    S.empty = true; S.last = null;
+    Object.assign(st, { ok: true, empty: true, openSea: true });
+    return;
+  }
+  S.empty = false;
+  if (!S.ctx || S.ctx.canvas.width !== size.w || S.ctx.canvas.height !== size.h) S.ctx = makeCanvas(size.w, size.h).getContext('2d'); // (drawn on only where the card is lost under the view)
+  V.nearFixed = near; V.waterBody = a.body; V.lodScale = level.scale;
   V.psFrom = S.eyeWas && v3.len(v3.sub(S.eyeWas, o.cam.p)) < 0.5 ? main.psNow : null; // (the main view's planetshine of its last frame, where its eye has not jumped since)
   const om = {
     ...o, cam: a.mirror, cockpit: null, spots: null, props: null, rocks: null, orbits: false, speedCues: null, cover: null, nightVision: false, jump: null, track: o.track,
@@ -307,7 +326,7 @@ export function reflectBind(main, R, F) {
     try {
       F.size(R.w, R.h);
       F.upload(R); // (the march reads the frame as the water finds it: what the processor drew since sent up, as the water's own pass would)
-      const V = a.planar > 0 && S.F && S.F.slots ? S.F : null;
+      const V = a.planar > 0 && S.F && S.F.slots && !S.empty ? S.F : null;
       G.resolve(V, a.ssr ? F : null, a, { W: R.w, H: R.h, focal: R.focal }, S.size.w, S.size.h, S.Q || a.local);
       G.ok(); gpuOk();
     } catch (e) { G.failed(e); S.ok = false; G.bindOut(false); return false; }
