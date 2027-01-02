@@ -5,7 +5,9 @@
 // enabled targets pays for its pixel shader twice: once at its link (on the browser's threads, side by side) and once at its first draw (alone, waited for).
 //
 // This records, for every program the game draws with, the layouts it is drawn with, and says which differ from the link's. The layouts are the game's, whatever the card: SwiftShader here.
-//   node tools/d3d-variants.mjs [--realgpu] [--viewport 960x540] [--json out.json]
+//   node tools/d3d-variants.mjs [--realgpu] [--viewport 960x540] [--json out.json] [--dump dir]
+// --dump dir: every program with more than one output (drawn or not) written as dir/NNN.vs, NNN.fs and a list for tools/fxc-wine/draw-time.c (dir/list.txt: one line a layout to warm, the attachments
+// as formats that match the outputs' types), to time each draw-time build under ANGLE's D3D11 and FXC (docs/engine/d3d-outputs.md).
 // It opens the game's loading screen (?loading=1, a cold start, every pass of a real card warmed: ?gpureal=1 on SwiftShader) and reads what was drawn until the screen goes.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,7 +17,7 @@ import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), JSON_OUT = opt('--json', null);
+const REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), JSON_OUT = opt('--json', null), DUMP = opt('--dump', null);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -44,7 +46,9 @@ await ctx.addInitScript(() => {
     outs.sort((a, b) => a - b);
     let label = '';
     try { const w = window.__swGpuContext && window.__swGpuContext.warm(); label = (w && w.state === 'running' && w.label) || (window.__loading && window.__loading.label) || 'late'; } catch { label = '?'; }
-    const r = { label, fsChars: fsrc.length, head: (/void main\(\)[^]{0,0}/.test(fsrc) ? '' : ''), outs, layouts: {}, draws: 0, sig: fsrc.length + ':' + fsrc.slice(-160).replace(/\s+/g, ' ') };
+    const vsrc = (att.get(p) || []).map((s) => src.get(s) || '').find((t) => /\bgl_Position\b/.test(t)) || '';
+    const types = {}; for (const m of fsrc.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\s+(?:highp\s+|mediump\s+|lowp\s+)?(\w+)/g)) types[m[1]] = m[2];
+    const r = { label, fsChars: fsrc.length, outs, layouts: {}, draws: 0, sig: fsrc.length + ':' + fsrc.slice(-160).replace(/\s+/g, ' '), vs: outs.length > 1 ? vsrc : '', fs: outs.length > 1 ? fsrc : '', types };
     info.set(p, r); all.push(r);
     return orig.linkProgram.call(this, p);
   };
@@ -73,7 +77,7 @@ await p.goto(`http://127.0.0.1:${srv.address().port}/?loading=1&renderer=gpu${RE
 await p.waitForFunction(() => window.__loading && window.__loading.frames > 1, null, { timeout: 180000 });
 await p.waitForFunction(() => window.__loading && !window.__loading.shown, null, { timeout: 900000, polling: 500 });
 await p.waitForTimeout(3000); // (the first frames of play: the passes drawn at once aboard)
-const rows = await p.evaluate(() => window.__variants.map((r) => ({ label: r.label, fsChars: r.fsChars, outs: r.outs, layouts: r.layouts, draws: r.draws, sig: r.sig })));
+const rows = await p.evaluate(() => window.__variants.map((r) => ({ label: r.label, fsChars: r.fsChars, outs: r.outs, layouts: r.layouts, draws: r.draws, sig: r.sig, vs: r.vs, fs: r.fs, types: r.types })));
 await browser.close(); srv.close();
 // (one row a program source: the link default is the lowest active output alone; every other layout drawn is one more FXC build in a draw call)
 const seen = new Map();
@@ -89,3 +93,22 @@ const bad = out.filter((r) => r.extraBuilds);
 console.log(`programs drawn: ${out.filter((r) => r.drawn).length} of ${out.length}; with a layout other than the link's (a second FXC build in their first draw on Direct3D 11): ${bad.length}, ${bad.reduce((n, r) => n + r.fsChars * r.extraBuilds, 0)} source characters`);
 for (const r of bad) console.log(`  ${r.label.padEnd(18)} ${String(r.fsChars).padStart(7)} chars  outputs ${r.outs.padEnd(5)} link [${r.linkLayout}]  drawn ${r.drawn}`);
 if (JSON_OUT) fs.writeFileSync(path.resolve(ROOT, JSON_OUT), JSON.stringify(out, null, 1));
+if (DUMP) {
+  // (each multi-output program once; its layouts: the ones drawn, else all its outputs together, as its pass's framebuffer has them)
+  const dir = path.resolve(DUMP); fs.mkdirSync(dir, { recursive: true });
+  const fmt = (t) => (/^u/.test(t) ? 'rgba32ui' : /^i/.test(t) ? 'rgba32i' : 'rgba32f'), lines = [];
+  let n = 0;
+  for (const r of seen.values()) {
+    if (r.outs.length < 2 || !r.fs) continue;
+    const id = String(++n).padStart(3, '0'); fs.writeFileSync(path.join(dir, `${id}.vs`), r.vs); fs.writeFileSync(path.join(dir, `${id}.fs`), r.fs);
+    const lays = Object.keys(r.layouts).filter((l) => l !== '' && l !== String(r.outs[0]));
+    if (!r.draws) lays.push(r.outs.join(','));
+    for (const l of lays) {
+      const on = l.split(',').map(Number), top = Math.max(...on), f = [];
+      for (let i = 0; i <= top; i++) f.push(on.includes(i) ? fmt(r.types[i] || 'vec4') : 'none');
+      lines.push(`${id} ${r.label.replace(/\s+/g, '_')} ${r.fsChars} [${l}]${r.draws ? '' : ' undrawn'}\t${id}.vs\t${id}.fs\t${f.join(',')}`);
+    }
+  }
+  fs.writeFileSync(path.join(dir, 'list.txt'), lines.join('\n') + '\n');
+  console.log(`dumped ${n} programs with more than one output, ${lines.length} layouts other than the link's, to ${dir}`);
+}
