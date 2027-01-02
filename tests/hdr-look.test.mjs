@@ -73,7 +73,7 @@ test('the glare follows BLOOM: none when off, two levels and no cross at LOW, fo
 
 test('the glare and the eye are small passes on a float frame, nothing read back; on a byte frame neither runs', () => {
   const H = card('hdr'), eye = H.X.eye(H.F, 0.016);
-  assert.ok(eye && H.draws() === 2, 'the meter and the eye');
+  assert.ok(eye && H.draws() === 3, 'the meter, its step down and the eye'); // (edited 2026-12-31: the eye's meter is a chain to 1 x 1 now, every pixel counted: color grading round)
   const n0 = H.draws(), g = H.X.glare(H.F, glareOptions(2), eye);
   assert.equal(H.draws() - n0, 1 + 3 + 3 + 2, 'gather, three down, three up, the cross\'s gather and cross');
   assert.equal(g.tex.w, 80); assert.equal(g.tex.h, 45); assert.equal(g.cross.w, 320);

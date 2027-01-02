@@ -948,6 +948,19 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   is, not its calm eye.
 
 
+## 2026-12-31: color grading by place and mood, and auto exposure (docs/color-grade/README.md)
+
+- **One grade pass, parametric, after the tone curve and before the palette** (`grade.js`, `compose-gl.js FS.grade`): white balance, contrast, a shadow tint, lift/gamma/gain by
+  channel, saturation; no 3D lookup tables (a dozen numbers a frame blend exactly and cost no uploads). Every step keeps black black. Neutral is no pass (OFF the same to the byte).
+- **The grades are data per context and laid in layers**: space under all, then the night side, a sunset, a giant's air (by depth), the water (by depth), an interior on foot
+  (by the walk's place), the jump; the combat alert added at half weight over whatever holds. Eased over 1.2 s. At the helm the ship's interior grade is not used.
+- **COLOR GRADING (OFF / SUBTLE / FULL) and AUTO EXPOSURE (OFF / ON) are GRAPHICS rows**, FULL and ON in every preset and by default; AUTO EXPOSURE needs TONE MAPPING FILMIC.
+- **The eye's meter is a downsample chain to 1 x 1** counting every pixel (80 x 45 blocks, at most 16 x 9, the eye), not sparse samples.
+- **The eye adapts to the light, not only to the picture**: a light key per place (1 sunlight and space, 0.12 interiors on foot and a station's hangar, dimmer at night, under
+  water and deep in a giant), because the art draws a lit hall and a sunlit plain at one brightness (measured L 0.139 and 0.101). The exposure taken is the light now against
+  the light adapted to (power 0.6, 0.3 to 2.5): 1 when settled, so the game's look is kept and only changes of light show (a dazzle that settles in about a second, a dark
+  that opens over a few). Frozen where little is lit, so space stays black.
+- **Where the walk's cover or a byte frame ends the picture, the grade pass carries the exposure** (metered on the finished picture). The aft camera's frames leave the eye alone.
 ## 2026-12-31: the card frame's architecture (docs/engine/gpu-frame-map.md)
 
 - **One state cache on each WebGL context** (`src/render/gpu/state-cache.js`, put on in `context.js` and `mapgl.js`): passes keep setting the state they need without knowing what came

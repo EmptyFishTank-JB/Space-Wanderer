@@ -25,6 +25,8 @@ import { frameOf, GpuFrame, withZ, UPLOAD_UNIT } from './frame.js';
 import { buildProgram } from './shader-build.js';
 import { quantTables } from '../post.js';
 import { TONE, shoulderS } from '../tone.js';
+import { GRADE_PIVOT, EXPO_KNEE } from '../grade.js';
+import { EYE } from '../hdr-look.js';
 import { pack } from '../../walk/raster.js';
 import { sizedPair } from './size-pair.js';
 import { fitDevice } from './device-canvas.js';
@@ -153,6 +155,42 @@ void main() {${PRELUDE}
   float h = smoothstep(${TONE.shoulder.map((v) => v.toFixed(2)).join(', ')}, max(max(y.r, y.g), y.b)) * uT.y;
   y = mix(y, vec3(dot(y, LW)), h);
   oColor = vec4(pow(clamp(y, 0.0, 1.0), vec3(${(1 / TONE.gamma).toFixed(6)})), base.a);
+  oDepth = zEncode(bz);
+}`,
+  // the color grade by place and mood (src/render/grade.js has its twin gradeRgb and the data), with the eye's exposure where the float frame's boundary could not take it:
+  // white balance and the exposure on linear light, then the contrast's S, the shadows' tint, the midtones and the highlights by channel, the saturation; black stays black
+  grade: `${HEAD}
+uniform sampler2D uEye; // the eye: 1 x 1, its exposure in r (post-gl.js eye)
+uniform vec4 uG0; // white balance rgb, contrast
+uniform vec4 uG1; // shadows rgb, saturation
+uniform vec4 uG2; // the midtones' exponent rgb, 1: the eye's exposure taken
+uniform vec4 uG3; // highs rgb, 1: dither (no palette after)
+const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+const float KN = ${EXPO_KNEE.toFixed(3)};
+void main() {${PRELUDE}
+  vec3 l = pow(clamp(base.rgb, 0.0, 1.0), vec3(2.2)) * uG0.rgb;
+  if (uG2.w > 0.5) {
+    float e = clamp(texelFetch(uEye, ivec2(0), 0).r, ${EYE.eMin.toFixed(3)}, ${EYE.eMax.toFixed(3)});
+    if (isnan(e)) e = 1.0;
+    l *= e;
+    if (e > 1.0) {
+      float W = (e - KN) / (1.0 - KN);
+      vec3 t = max(l - KN, 0.0) / (1.0 - KN);
+      l = mix(l, KN + (1.0 - KN) * (t * (1.0 + t / (W * W))) / (1.0 + t), step(KN, l));
+    }
+  }
+  vec3 c = pow(clamp(l, 0.0, 1.0), vec3(1.0 / 2.2));
+  c = clamp(c + (c - ${GRADE_PIVOT.toFixed(3)}) * (uG0.w - 1.0) * 4.0 * c * (1.0 - c), 0.0, 1.0);
+  c += uG1.rgb * c * (1.0 - c) * (1.0 - c) * 6.75;
+  c = pow(max(c, 0.0), uG2.rgb) * uG3.rgb;
+  float y = dot(c, LW);
+  c = clamp(mix(vec3(y), c, uG1.w), 0.0, 1.0) * 255.0;
+  float d = 0.5;
+  if (uG3.w > 0.5) {
+    int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); // (the palette's 4 x 4 order, fixed to the screen: the grade's steps on bytes broken up)
+    d = (float(m[(P.x & 3) + (P.y & 3) * 4]) + 0.5) / 16.0;
+  }
+  oColor = vec4(min(floor(c + d), 255.0) / 255.0, base.a);
   oDepth = zEncode(bz);
 }`,
 };
@@ -330,7 +368,7 @@ export class GpuCompose {
     for (const [name, fs] of Object.entries(FS)) {
       const p = this.prog[name] = build(gl, VS, fs, this.mode, name);
       gl.useProgram(p);
-      for (const [n, u] of [['uBase', UNITS.c], ['uBaseZ', UNITS.z], ['uLC', UNITS.lc], ['uLZ', UNITS.lz], ['uTA', UNITS.t0], ['uTT', UNITS.t1], ['uTC', UNITS.t2]]) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
+      for (const [n, u] of [['uBase', UNITS.c], ['uBaseZ', UNITS.z], ['uLC', UNITS.lc], ['uLZ', UNITS.lz], ['uTA', UNITS.t0], ['uTT', UNITS.t1], ['uTC', UNITS.t2], ['uEye', UNITS.t0]]) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
     }
     this.prog.pts = build(gl, PTS_VS, PTS_FS, this.mode, 'points');
     this.prog.disc = build(gl, DISC_VS, DISC_FS, this.mode, 'discs');
@@ -527,6 +565,22 @@ export class GpuCompose {
   /** The filmic tone curve over the whole picture (src/render/tone.js: u = toneUniform's [exposure, desat, 0, 0]), before the palette. */
   tone(F, u) {
     this.pass(F, 'tone', [0, F.h - 1], (g, p) => g.uniform4f(uLoc(g, p, 'uT'), u[0], u[1], u[2], u[3]));
+    return true;
+  }
+  /**
+   * The color grade over the whole picture (src/render/grade.js: u = gradeUniform's 16 numbers), after the tone curve and before the palette; eye: the eye's 1 x 1 texture
+   * (post-gl.js eye) where u asks for its exposure; dither: no palette follows (the grade's steps on bytes broken up by the palette's fixed 4 x 4 order).
+   */
+  grade(F, u, eye = null, dither = true) {
+    this.pass(F, 'grade', [0, F.h - 1], (g, p) => {
+      g.uniform4f(uLoc(g, p, 'uG0'), u[0], u[1], u[2], u[3]);
+      g.uniform4f(uLoc(g, p, 'uG1'), u[4], u[5], u[6], u[7]);
+      g.uniform4f(uLoc(g, p, 'uG2'), u[8], u[9], u[10], eye ? u[11] : 0);
+      g.uniform4f(uLoc(g, p, 'uG3'), u[12], u[13], u[14], dither ? 1 : 0);
+      g.activeTexture(g.TEXTURE0 + UNITS.t0); g.bindTexture(g.TEXTURE_2D, eye);
+    });
+    const g = this.gl;
+    g.activeTexture(g.TEXTURE0 + UNITS.t0); g.bindTexture(g.TEXTURE_2D, null);
     return true;
   }
   /** The palette and the dither (q: { palette, dither }, graphics.js quantOf's), over the whole picture. */

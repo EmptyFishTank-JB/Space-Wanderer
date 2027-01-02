@@ -5,6 +5,7 @@ import { drawSpeederHud } from '../speederhud.js';
 import { drawDiveHud } from '../divehud.js';
 import { hudStyle } from '../../render/ui.js';
 import { hudState } from '../hudstate.js';
+import { setGradeAlert } from '../grade-context.js';
 import { drawRedline } from '../redline-hud.js';
 import * as consoleStyle from './console.js';
 import * as visorStyle from './visor.js';
@@ -29,8 +30,10 @@ export function drawHudAny(ctx, o) {
   const hair = ctx.hair;
   if (ctx.grid && ctx.k > 1) ctx.hair = ctx.k;
   try {
+    const S = hudState(o);
+    setGradeAlert(S.alert); // (the alert also tints the next frame's color grade, subtly: grade-context.js)
     if (st === 'classic') drawHud(ctx, o);
-    else STYLES[st].draw(ctx, o, hudState(o)); // (the banner, the steer-to-mark cue, the ground word and the idle hint are lines of the style's message panel: src/flight/msgpanel.js)
+    else STYLES[st].draw(ctx, o, S); // (the banner, the steer-to-mark cue, the ground word and the idle hint are lines of the style's message panel: src/flight/msgpanel.js)
     if (o.redline) drawRedline(ctx, o); // (the Redline Burn's gauge, margin, vector and warnings over any style: src/flight/redline-hud.js)
     return st;
   } finally { if (ctx.grid) ctx.hair = hair; }
