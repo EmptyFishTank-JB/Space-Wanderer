@@ -8,6 +8,7 @@ import { zModeFor, colorModeFor, setLoopRule } from './frame.js';
 import { drainGl } from './gl-check.js';
 import { report as reportBackend } from './backend-ui.js';
 import { watchGl } from './readback-watch.js';
+import { cacheGl } from './state-cache.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
 import { parallelBuild, kickAll, programsReady, dropPrograms, sweepRetired } from './shader-build.js';
@@ -105,6 +106,7 @@ export function gpuDevice() {
     // (zMode: how the shared frame holds depth, 'float' where the card renders to float textures, else 'bytes': frame.js)
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
     watchGl(gl); // (its readbacks and waits counted into the frame's own counts: readback-watch.js)
+    cacheGl(gl); // (the calls that would change nothing left out: state-cache.js)
     const d = { gl, canvas, probe: probeOf(gl), rendererTrue: rawRendererName(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
     setLoopRule(d.rendererTrue); // (which loops are hidden from the compiler: Direct3D's FXC writes out every loop it can count, the other backends' unroll well: frame.js noUnroll)
     d.colorMode = colorModeFor(gl, d.zMode, typeof location !== 'undefined' ? location.search : ''); // ('hdr': the shared frame's color is RGBA16F; else 'ldr', RGBA8: frame.js)
