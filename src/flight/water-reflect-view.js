@@ -13,7 +13,7 @@ import { GpuFrame, withFrame, frameOf } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { setClip, clearClip } from '../render/gpu/clip-plane.js';
-import { readbackWatch, takeStrays } from '../render/gpu/readback-watch.js';
+import { readbackWatch, takeStrays, quiet } from '../render/gpu/readback-watch.js';
 import { makeCanvas } from '../render/celestial.js';
 import { gfx } from '../render/graphics.js';
 import { v3, solid } from './world3d.js';
@@ -280,8 +280,10 @@ export function reflectCapture() {
   const gl = G.gl, { w, h } = S.size, out = new Uint8Array(w * h * 4);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, G.fb);
   gl.readBuffer(gl.COLOR_ATTACHMENT0);
-  if (G.float) { const f = new Float32Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, f); for (let i = 0; i < f.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(f[i] * 255))); }
-  else gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  quiet(() => { // (a capture for the tools, never part of a frame: the watch's strays leave it out, as frame.js capture)
+    if (G.float) { const f = new Float32Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, f); for (let i = 0; i < f.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(f[i] * 255))); }
+    else gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  });
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   const view = S.F && S.F.slots && S.F.w === w && S.F.h === h ? S.F.capture() : null;
   return { w, h, view: view ? Array.from(view) : null, out: Array.from(out) };
